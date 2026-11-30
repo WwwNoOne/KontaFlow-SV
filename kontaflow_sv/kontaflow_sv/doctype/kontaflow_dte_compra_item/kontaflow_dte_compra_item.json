@@ -93,6 +93,7 @@
    "fieldname": "venta_no_suj",
    "fieldtype": "Float",
    "label": "Venta no sujeta",
+   "depends_on": "eval:parent.tipo_dte!=\"14\"",
    "precision": "8",
    "read_only": 1,
    "no_copy": 1
@@ -101,6 +102,7 @@
    "fieldname": "venta_exenta",
    "fieldtype": "Float",
    "label": "Venta exenta",
+   "depends_on": "eval:parent.tipo_dte!=\"14\"",
    "precision": "8",
    "read_only": 1,
    "no_copy": 1
@@ -110,6 +112,7 @@
    "fieldtype": "Float",
    "label": "Venta gravada",
    "in_list_view": 1,
+   "depends_on": "eval:parent.tipo_dte!=\"14\"",
    "precision": "8",
    "read_only": 1,
    "no_copy": 1
@@ -118,6 +121,7 @@
    "fieldname": "compra",
    "fieldtype": "Currency",
    "label": "Compra a sujeto excluido",
+   "depends_on": "eval:parent.tipo_dte==\"14\"",
    "precision": "8",
    "read_only": 1,
    "no_copy": 1
@@ -126,6 +130,7 @@
    "fieldname": "no_gravado",
    "fieldtype": "Float",
    "label": "No gravado",
+   "depends_on": "eval:parent.tipo_dte!=\"14\"",
    "precision": "8",
    "read_only": 1,
    "no_copy": 1
@@ -134,6 +139,7 @@
    "fieldname": "tributos",
    "fieldtype": "Data",
    "label": "Códigos de tributo",
+   "depends_on": "eval:parent.tipo_dte!=\"14\"",
    "read_only": 1,
    "no_copy": 1
   },
@@ -149,6 +155,7 @@
    "fieldname": "iva",
    "label": "IVA del ítem",
    "fieldtype": "Currency",
+   "depends_on": "eval:parent.tipo_dte!=\"14\"",
    "read_only": 1,
    "no_copy": 1,
    "precision": "8"
@@ -157,6 +164,7 @@
    "fieldname": "iva_percibido",
    "label": "IVA percibido del ítem",
    "fieldtype": "Currency",
+   "depends_on": "eval:parent.tipo_dte!=\"14\"",
    "read_only": 1,
    "no_copy": 1,
    "precision": "8"
@@ -165,6 +173,7 @@
    "fieldname": "iva_retenido",
    "label": "IVA retenido del ítem",
    "fieldtype": "Currency",
+   "depends_on": "eval:parent.tipo_dte!=\"14\"",
    "read_only": 1,
    "no_copy": 1,
    "precision": "8"

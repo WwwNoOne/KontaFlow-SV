@@ -515,6 +515,24 @@ y R quedan vacías en la fila del 14. O conserva la fórmula sobre G:N y se mues
 El pie suma Q y AB por separado y compara ambas columnas con su fila de control. Q queda fuera
 del total de O. E4 toma el NRC de la empresa cuando es único para el período.
 
+### Formulario del borrador (KF-07-1)
+
+El formulario rotula los datos según la normalización de KF-07, igual en todos los tipos: la
+sección **Proveedor y empresa** muestra a la izquierda el proveedor (`emisor_*`) y a la derecha la
+empresa (`receptor_*`). En un 14 la empresa es quien emite el DTE y el proveedor es su receptor.
+
+La tabla de ítems de un 14 muestra **Compra a sujeto excluido** en lugar de **Venta gravada**, y al
+abrir una fila solo aparecen los importes que aplican al tipo. El cambio de columnas lo hace
+`kontaflow_dte_compra.js` en cada `refresh`, también al pasar de un documento a otro sin recargar.
+**Límite:** si una persona personalizó las columnas de la tabla (ajustes de la cuadrícula de
+Frappe), se respeta su selección y el script no la cambia; el `depends_on` del ítem sigue ocultando
+el valor que no aplica. Para volver a las columnas por defecto, restablece los ajustes de la
+cuadrícula.
+
+En un sitio que no pasó por el asistente de configuración, los importes de los ítems pueden
+mostrarse con el símbolo de la moneda por defecto del sitio (por ejemplo `₹`), porque los campos
+`Currency` no indican moneda. En un sitio configurado para El Salvador se muestran en USD.
+
 ### Recorrido en Desk con datos ficticios
 
 1. En un sitio de desarrollo, usa una Company ficticia con Tax ID `00000000000002`. Abre

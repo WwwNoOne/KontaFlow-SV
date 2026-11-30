@@ -172,12 +172,13 @@
   {
    "fieldname": "sb_emisor",
    "fieldtype": "Section Break",
-   "label": "Emisor (proveedor)"
+   "label": "Proveedor y empresa",
+   "description": "El proveedor y la empresa se muestran igual en todos los tipos. En la factura de sujeto excluido (14) la empresa es quien emite el DTE y el proveedor es su receptor."
   },
   {
    "fieldname": "emisor_nit",
    "fieldtype": "Data",
-   "label": "NIT del emisor",
+   "label": "NIT o DUI del proveedor",
    "in_standard_filter": 1,
    "read_only": 1,
    "no_copy": 1
@@ -185,7 +186,7 @@
   {
    "fieldname": "emisor_nrc",
    "fieldtype": "Data",
-   "label": "NRC del emisor",
+   "label": "NRC del proveedor",
    "read_only": 1,
    "no_copy": 1
   },
@@ -200,7 +201,7 @@
   {
    "fieldname": "emisor_nombre",
    "fieldtype": "Data",
-   "label": "Nombre del emisor",
+   "label": "Nombre del proveedor",
    "in_list_view": 1,
    "read_only": 1,
    "no_copy": 1,
@@ -213,21 +214,21 @@
   {
    "fieldname": "receptor_nit",
    "fieldtype": "Data",
-   "label": "NIT del receptor",
+   "label": "NIT de la empresa",
    "read_only": 1,
    "no_copy": 1
   },
   {
    "fieldname": "receptor_nrc",
    "fieldtype": "Data",
-   "label": "NRC del receptor",
+   "label": "NRC de la empresa",
    "read_only": 1,
    "no_copy": 1
   },
   {
    "fieldname": "receptor_nombre",
    "fieldtype": "Data",
-   "label": "Nombre del receptor",
+   "label": "Nombre de la empresa según el DTE",
    "read_only": 1,
    "no_copy": 1,
    "length": 250
