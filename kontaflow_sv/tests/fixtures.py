@@ -14,7 +14,7 @@ from decimal import Decimal
 import frappe
 
 from kontaflow_sv.tests.limpieza import borrar_dte
-from kontaflow_sv.tests.utilidades import ELIMINAR, NIT_EMPRESA_A, a_json, codigo, construir_ccf
+from kontaflow_sv.tests.utilidades import ELIMINAR, NIT_EMPRESA_A, a_json, base_ccf, codigo, construir_ccf
 
 
 class FixtureYaExiste(RuntimeError):
@@ -227,4 +227,79 @@ def _nota_con_importes(
 		montoTotalOperacion=monto,
 		totalPagar=monto + percibido - retenido,
 	)
+	return a_json(doc)
+
+
+def fse_con_importes(
+	n=1,
+	emisor_nit=NIT_EMPRESA_A,
+	*,
+	fecha="2026-09-15",
+	compra="100.24",
+	descuento_item="0.11",
+	descu="1.13",
+	renta="9.91",
+	tipo_documento="13",
+	num_documento=None,
+	sello=None,
+):
+	"""Factura de sujeto excluido v2 ficticia con descuentos por ítem y global."""
+	compra, descuento_item, descu, renta = map(Decimal, (compra, descuento_item, descu, renta))
+	subtotal = compra - descu
+	identificacion = base_ccf(n)["identificacion"]
+	identificacion.update(version=2, tipoDte="14", numeroControl=f"DTE-14-M001P001-{n:015d}", fecEmi=fecha)
+	direccion = {"departamento": "01", "municipio": "01", "distrito": "01", "complemento": "Calle ficticia"}
+	doc = {
+		"identificacion": identificacion,
+		"emisor": {
+			"nit": emisor_nit,
+			"nrc": "200002",
+			"nombre": "EMPRESA DE PRUEBA, S.A. DE C.V.",
+			"codActividad": "62020",
+			"descActividad": "Actividad ficticia de prueba",
+			"direccion": direccion,
+			"telefono": "22221111",
+			"codEstable": "M001",
+			"codPuntoVenta": "P001",
+			"correo": "empresa@example.com",
+		},
+		"receptor": {
+			"tipoDocumento": tipo_documento,
+			"numDocumento": num_documento or ("00000000-1" if tipo_documento == "13" else "00000000000001"),
+			"nombre": "PROVEEDOR EXCLUIDO DE PRUEBA",
+			"codActividad": None,
+			"descActividad": None,
+			"direccion": direccion,
+			"telefono": None,
+			"correo": None,
+		},
+		"cuerpoDocumento": [
+			{
+				"numItem": 1,
+				"tipoItem": 1,
+				"cantidad": 1,
+				"codigo": None,
+				"uniMedida": 59,
+				"descripcion": "Artículo ficticio sin IVA",
+				"precioUni": compra + descuento_item,
+				"montoDescu": descuento_item,
+				"compra": compra,
+			},
+		],
+		"resumen": {
+			"totalCompra": compra,
+			"descu": descu,
+			"totalDescu": descu + descuento_item,
+			"subTotal": subtotal,
+			"reteRenta": renta,
+			"totalPagar": subtotal - renta,
+			"totalLetras": None,
+			"condicionOperacion": 1,
+			"pagos": None,
+			"observaciones": None,
+		},
+		"apendice": None,
+	}
+	if sello:
+		doc["selloRecibido"] = sello
 	return a_json(doc)

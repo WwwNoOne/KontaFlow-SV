@@ -458,3 +458,76 @@ signos al exportar las notas corresponden a KF-06.2.
 - No se probaron `bench start`, el workers, ni la interfaz web.
 - La licencia de la app (`mit`, valor por defecto del generador) es una decisión pendiente. ERPNext y Frappe son GPL-3.0 y MIT respectivamente; confirmar antes de publicar.
 - El correo de autor en `pyproject.toml` es ficticio (`dev@kontaflow.invalid`).
+
+## KF-07 · Ingerir y revisar una factura de sujeto excluido (14 v2)
+
+Desde el directorio del bench y con los servicios de desarrollo iniciados, ejecuta la migración
+antes de ingerir o consultar DTE con esta versión de la app.
+
+```bash
+bench --site kf.localhost migrate
+```
+
+La migración agrega `emisor_tipo_documento` y `total_compra` a **KontaFlow DTE Compra** y
+`compra` a **KontaFlow DTE Compra Item**. Los tres campos son opcionales en los DocTypes.
+El parser exige sus valores para el tipo 14 v2.
+
+El POST `kontaflow_sv.api.ingestar_dte_compra` conserva los parámetros `company` y `dte_json`.
+Para el tipo 14 valida el NIT del **emisor del JSON** contra el Tax ID de la empresa seleccionada.
+El borrador guarda el NIT, NRC y nombre de la empresa en `receptor_*`. Guarda los datos del
+proveedor, que llegan en el `receptor` del JSON, en `emisor_*`. `numDocumento` va en
+`emisor_nit`, `nombre` en `emisor_nombre` y `tipoDocumento` en `emisor_tipo_documento`
+(13 para DUI, 36 para NIT). `emisor_nrc` queda vacío. El JSON original se conserva íntegro.
+
+| Campo del DTE | Campo del borrador | Libro de Compras A:AE |
+| --- | --- | --- |
+| `cuerpoDocumento[].compra` | `items[].compra` | |
+| `resumen.totalCompra` | `total_compra` | |
+| `resumen.totalDescu` | `total_descuentos` | |
+| `resumen.subTotal` | `sub_total` y `monto_total_operacion` | Q y AC |
+| `resumen.reteRenta` | `retencion_renta` | AB |
+| `resumen.totalPagar` | `total_pagar` | |
+| `receptor.numDocumento`, `receptor.nombre`, `receptor.tipoDocumento` | Datos del proveedor | E, F y AE |
+| `identificacion.codigoGeneracion`, `tipoDte`, `version`, `numeroControl` y sello si se recibió | Identificación del borrador | C, S, T, U y V |
+
+Si `resumen.totalDescu` difiere en más de `0,01` de `resumen.descu` más la suma de `montoDescu`
+de los ítems, se crea el borrador con el valor recibido y una advertencia que indica ambos importes.
+El esquema oficial solo describe `totalDescu` como «Total de Descuentos» y falta un DTE real
+verificable que confirme esa fórmula.
+
+Los importes del 14 se guardan sin signo negativo y suman en la salida. El subtotal de Q es el
+total de los ítems menos el descuento global, antes de retener la renta. La vista previa separa
+**Compras a sujetos excluidos** y **Retención de renta** en sus propias columnas. Las bases gravada,
+exenta y no sujeta y el IVA quedan en cero en el borrador y la vista previa. En el XLSX, D, G:N, P
+y R quedan vacías en la fila del 14. O conserva la fórmula sobre G:N y se muestra vacía en esa fila.
+El pie suma Q y AB por separado y compara ambas columnas con su fila de control. Q queda fuera
+del total de O. E4 toma el NRC de la empresa cuando es único para el período.
+
+### Recorrido en Desk con datos ficticios
+
+1. En un sitio de desarrollo, usa una Company ficticia con Tax ID `00000000000002`. Abre
+   `bench --site kf.localhost console` y ejecuta el siguiente ejemplo. Sustituye el nombre de la
+   empresa por el que creaste. Para combinarlo con el recorrido de los tipos 03, 05 y 06, usa la
+   misma empresa y mes y un código de generación libre.
+
+   ```python
+   from kontaflow_sv.api import ingestar_dte_compra
+   from kontaflow_sv.tests.fixtures import fse_con_importes
+
+   resultado = ingestar_dte_compra("Empresa ficticia", fse_con_importes(14007, sello="SELLO FICTICIO"))
+   print(resultado)
+   frappe.db.commit()
+   ```
+2. Repite la ingesta con el mismo texto. Debe responder `existente` con el mismo nombre.
+   En Desk, abre el borrador. Debe mostrar el proveedor ficticio, DUI `00000000-1`, tipo
+   `13`, compra de `100.24`, descuentos de `1.24`, subtotal de `99.11`, renta de `9.91`
+   y total a pagar de `89.20`.
+3. Abre **Vista previa del Libro de Compras**, selecciona la empresa y el mes `2026-09`.
+   La fila del 14 muestra `99.11` en compras a sujetos excluidos, `9.91` en retención de
+   renta y cero en las bases y el IVA.
+4. Pulsa **Exportar libro de compras (Excel)** y abre el XLSX en una hoja de cálculo que
+   recalcule las fórmulas. Comprueba Q y AC (`99.11`), AB (`9.91`), E (DUI), AE (`13`),
+   S (`14`), T (`2`), U (número de control) y V (sello). Con solo este borrador, la
+   fila TOTAL muestra `99.11` en Q, `9.91` en AB y cero en O. Edita Q y luego AB,
+   restaurando el dato entre ediciones, y comprueba que el estado del control cambie y
+   se resalte el total afectado.

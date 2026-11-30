@@ -7,7 +7,7 @@ import frappe
 
 def signo(tipo_dte: str | None) -> int:
 	"""Devuelve el signo del tipo de DTE o falla si aún no tiene regla."""
-	if tipo_dte in ("03", "06"):
+	if tipo_dte in ("03", "06", "14"):
 		return 1
 	if tipo_dte == "05":
 		return -1

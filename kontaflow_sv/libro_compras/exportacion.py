@@ -16,9 +16,10 @@ from openpyxl.styles.differential import DifferentialStyle
 from openpyxl.utils.cell import column_index_from_string
 from openpyxl.worksheet.cell_range import CellRange
 
+from kontaflow_sv.ingesta.dte_compra import TIPO_FSE
 from kontaflow_sv.libro_compras.consulta import DOCTYPE, consultar_borradores
 from kontaflow_sv.libro_compras.signos import aplicar_signo
-from kontaflow_sv.libro_compras.vista_previa import COLUMNAS_MONETARIAS, _documentos_relacionados
+from kontaflow_sv.libro_compras.vista_previa import CAMPOS_IMPORTES, _documentos_relacionados
 
 _PLANTILLA = Path(__file__).with_name("plantilla_libro_compras.xlsx")
 _PRIMER_DETALLE = 8
@@ -59,8 +60,8 @@ COLUMNAS = (
 	"iva",  # N
 	"total_compras",  # O
 	"iva_retenido",  # P
-	None,  # Q
-	"emisor_nit",  # R
+	"compras_sujetos_excluidos",  # Q
+	"nit_proveedor",  # R
 	"tipo_dte",  # S
 	"version",  # T
 	"numero_control",  # U
@@ -73,13 +74,12 @@ COLUMNAS = (
 	"retencion_renta",  # AB
 	"monto_total_operacion",  # AC
 	"documento_relacionado",  # AD
-	None,  # AE
+	"emisor_tipo_documento",  # AE
 )
 IMPORTES_DTE = (
-	*COLUMNAS_MONETARIAS,
+	*CAMPOS_IMPORTES,
 	"iva_percibido",
 	"iva_retenido",
-	"retencion_renta",
 	"monto_total_operacion",
 )
 _COLUMNAS_TOTALES = (*"GHIJKLMNOPQ", "Y", "Z", "AA", "AB")
@@ -93,19 +93,26 @@ def generar_libro_compras(company: str, mes: str) -> tuple[str, bytes]:
 		frappe.throw(_("No hay borradores del Libro de Compras para la empresa y el mes indicados"))
 
 	importes, nrc = _leer_importes([borrador.name for borrador in borradores])
-	relacionados = _documentos_relacionados([b.name for b in borradores if b.tipo_dte != "03"])
+	relacionados = _documentos_relacionados([b.name for b in borradores if b.tipo_dte in ("05", "06")])
 	filas = []
 	for borrador in borradores:
 		montos = aplicar_signo(borrador.tipo_dte, importes[borrador.name])
-		filas.append(
-			{
-				**borrador,
-				**montos,
-				"emisor_nit": str(borrador.emisor_nit) if borrador.emisor_nit is not None else None,
-				"exentas_y_no_sujetas": montos["total_exenta"] + montos["total_no_suj"],
-				"documento_relacionado": "; ".join(relacionados.get(borrador.name, ())) or None,
-			}
-		)
+		nit = str(borrador.emisor_nit) if borrador.emisor_nit is not None else None
+		fila = {**borrador, "emisor_nit": nit}
+		if borrador.tipo_dte == TIPO_FSE:
+			fila.update(
+				compras_sujetos_excluidos=montos["sub_total"],
+				retencion_renta=montos["retencion_renta"],
+				monto_total_operacion=montos["sub_total"],
+			)
+		else:
+			fila.update(
+				montos,
+				nit_proveedor=nit,
+				exentas_y_no_sujetas=montos["total_exenta"] + montos["total_no_suj"],
+				documento_relacionado="; ".join(relacionados.get(borrador.name, ())) or None,
+			)
+		filas.append(fila)
 
 	nombre_empresa, nit = frappe.db.get_value("Company", company, ["company_name", "tax_id"])
 	cabecera = {

@@ -71,6 +71,8 @@ class TestVistaPrevia(IntegrationTestCase):
 				"total_exenta",
 				"total_no_suj",
 				"iva",
+				"compras_sujetos_excluidos",
+				"retencion_renta",
 				"advertencias",
 			),
 		)
@@ -126,9 +128,9 @@ class TestVistaPrevia(IntegrationTestCase):
 		for fila, importes in zip(
 			resultado["filas"],
 			[
-				("10.11", "1.02", "2.10", "1.31"),
-				("-30.22", "-4.03", "-3.10", "-3.92"),
-				("5.33", "0.10", "0", "0.69"),
+				("10.11", "1.02", "2.10", "1.31", "0", "0"),
+				("-30.22", "-4.03", "-3.10", "-3.92", "0", "0"),
+				("5.33", "0.10", "0", "0.69", "0", "0"),
 			],
 			strict=True,
 		):
@@ -140,6 +142,8 @@ class TestVistaPrevia(IntegrationTestCase):
 				"total_exenta": D("-2.91"),
 				"total_no_suj": D("-1.00"),
 				"iva": D("-1.92"),
+				"compras_sujetos_excluidos": D(0),
+				"retencion_renta": D(0),
 			},
 		)
 		self.assertTrue(all(isinstance(valor, Decimal) for valor in resultado["totales"].values()))
@@ -153,7 +157,7 @@ class TestVistaPrevia(IntegrationTestCase):
 		[fila] = resultado["filas"]
 		self.assertEqual(
 			{c: fila[c] for c in vp.COLUMNAS_MONETARIAS},
-			{"total_gravada": D("0"), "total_exenta": D("100.00"), "total_no_suj": D("0"), "iva": D("0")},
+			CERO | {"total_exenta": D("100.00")},
 		)
 		self.assertEqual(fila["advertencias"], [])
 		self.assertEqual(resultado["totales"]["iva"], D("0"))
@@ -240,6 +244,8 @@ class TestVistaPrevia(IntegrationTestCase):
 				"total_exenta": D("0.70"),
 				"total_no_suj": D("0.30"),
 				"iva": D("0.10"),
+				"compras_sujetos_excluidos": D(0),
+				"retencion_renta": D(0),
 			},
 		)
 		self._comprobar_cuadre(resultado)

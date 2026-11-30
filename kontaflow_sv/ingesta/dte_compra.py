@@ -1,4 +1,4 @@
-"""Lectura y validación de CCF v3/v4 y notas de crédito y débito v4.
+"""Lectura y validación de CCF v3/v4, notas de crédito y débito v4 y facturas de sujeto excluido v2.
 
 Este módulo no depende de Frappe: recibe el JSON tal como llegó y devuelve un diccionario ya
 validado o lanza ``DTEInvalido``. Todos los importes se leen como ``Decimal`` directamente del texto
@@ -32,9 +32,11 @@ from decimal import Decimal
 from kontaflow_sv.ingesta.catalogos import TRIBUTOS_INFORMATIVOS, TRIBUTOS_RESUMEN
 
 TIPO_DTE = "03"
+TIPO_FSE = "14"
 
 TOLERANCIA = Decimal("0.01")
 LIMITE_IMPORTE = Decimal("1e10")
+LIMITE_FSE = Decimal("1e11")
 DECIMALES_RESUMEN = 2
 DECIMALES_ITEM = 8
 MAX_BYTES = 2_000_000
@@ -98,7 +100,7 @@ PERFIL_V4 = PerfilVersion(
 PERFILES = {perfil.version: perfil for perfil in (PERFIL_V3, PERFIL_V4)}
 
 
-def _perfil_nota(tipo: str) -> PerfilVersion:
+def _perfil_con_tipo(tipo: str) -> PerfilVersion:
 	return replace(
 		PERFIL_V4,
 		tipo_dte=tipo,
@@ -109,14 +111,85 @@ def _perfil_nota(tipo: str) -> PerfilVersion:
 
 _PERFILES_POR_TIPO = {
 	TIPO_DTE: PERFILES,
-	"05": {4: _perfil_nota("05")},
-	"06": {4: _perfil_nota("06")},
+	"05": {4: _perfil_con_tipo("05")},
+	"06": {4: _perfil_con_tipo("06")},
+	TIPO_FSE: {2: replace(_perfil_con_tipo(TIPO_FSE), version=2)},
 }
 
 
 # Nombres con los que el sello de recepción llega en el JSON recibido. Solo se acepta como dato
 # opcional cuando es texto; el resto de variantes (objetos de respuesta de Hacienda) se ignoran.
 _CLAVES_SELLO = ("selloRecibido", "selloRecepcion", "SelloRecepcion")
+
+
+_CAMPOS_RAIZ_FSE = {
+	"identificacion",
+	"emisor",
+	"receptor",
+	"cuerpoDocumento",
+	"resumen",
+	"apendice",
+	*_CLAVES_SELLO,
+}
+_CAMPOS_IDENTIFICACION_FSE = {
+	"version",
+	"ambiente",
+	"tipoDte",
+	"numeroControl",
+	"codigoGeneracion",
+	"tipoModelo",
+	"tipoOperacion",
+	"tipoContingencia",
+	"motivoContin",
+	"fecEmi",
+	"horEmi",
+	"tipoMoneda",
+}
+_CAMPOS_EMISOR_FSE = {
+	"nit",
+	"nrc",
+	"nombre",
+	"codActividad",
+	"descActividad",
+	"direccion",
+	"telefono",
+	"codEstable",
+	"codPuntoVenta",
+	"correo",
+}
+_CAMPOS_PROVEEDOR_FSE = {
+	"tipoDocumento",
+	"numDocumento",
+	"nombre",
+	"codActividad",
+	"descActividad",
+	"direccion",
+	"telefono",
+	"correo",
+}
+_CAMPOS_ITEM_FSE = {
+	"numItem",
+	"tipoItem",
+	"cantidad",
+	"codigo",
+	"uniMedida",
+	"descripcion",
+	"precioUni",
+	"montoDescu",
+	"compra",
+}
+_CAMPOS_RESUMEN_FSE = {
+	"totalCompra",
+	"descu",
+	"totalDescu",
+	"subTotal",
+	"reteRenta",
+	"totalPagar",
+	"totalLetras",
+	"condicionOperacion",
+	"pagos",
+	"observaciones",
+}
 
 
 class DTEInvalido(ValueError):
@@ -238,6 +311,7 @@ def _importe(
 	obligatorio=False,
 	positivo=False,
 	permitir_negativo=False,
+	limite=LIMITE_IMPORTE,
 ) -> Decimal:
 	"""Importe exacto. Si falta y no es obligatorio vale 0. Nunca redondea: lo que no cabe se rechaza.
 
@@ -255,7 +329,7 @@ def _importe(
 		raise DTEInvalido(f"{ruta}{clave} no puede ser negativo")
 	if positivo and valor == 0:
 		raise DTEInvalido(f"{ruta}{clave} debe ser mayor que cero")
-	if abs(valor) >= LIMITE_IMPORTE:
+	if abs(valor) >= limite:
 		raise DTEInvalido(f"{ruta}{clave} excede el máximo permitido")
 	if _escala(valor) > decimales:
 		raise DTEInvalido(f"{ruta}{clave} tiene más de {decimales} decimales")
@@ -306,6 +380,70 @@ def _parte(padre: dict, clave: str, perfil: PerfilVersion, *, clave_nit="nit") -
 # ---------------------------------------------------------------------------
 
 
+def _solo_campos(datos: dict, permitidos: set[str], ruta: str) -> None:
+	sobrantes = sorted(datos.keys() - permitidos)
+	if sobrantes:
+		raise DTEInvalido(f"{ruta}{sobrantes[0]} no se admite en el DTE 14")
+
+
+def _proveedor_fse(datos: dict, perfil: PerfilVersion) -> dict:
+	proveedor = _objeto(datos, "receptor", "")
+	_solo_campos(proveedor, _CAMPOS_PROVEEDOR_FSE, "receptor.")
+	tipo_documento = _texto(proveedor, "tipoDocumento", "receptor.", max_largo=2)
+	if tipo_documento not in ("13", "36"):
+		raise DTEInvalido("receptor.tipoDocumento debe ser 13 (DUI) o 36 (NIT)")
+	return {
+		"nit": _texto(proveedor, "numDocumento", "receptor.", max_largo=20),
+		"nombre": _texto(proveedor, "nombre", "receptor.", max_largo=perfil.max_nombre["receptor"]),
+		"nrc": None,
+		"tipo_documento": tipo_documento,
+	}
+
+
+def _resumen_fse(res: dict, items: list[dict]) -> tuple[dict, list[str]]:
+	_solo_campos(res, _CAMPOS_RESUMEN_FSE, "resumen.")
+
+	def imp(clave):
+		return _importe(
+			res, clave, "resumen.", decimales=DECIMALES_RESUMEN, obligatorio=True, limite=LIMITE_FSE
+		)
+
+	compra = imp("totalCompra")
+	descuento = imp("descu")
+	descuentos = imp("totalDescu")
+	subtotal = imp("subTotal")
+	renta = imp("reteRenta")
+	pagar = imp("totalPagar")
+	cero = Decimal(0)
+	for campo, valor, esperado in (
+		("totalCompra", compra, sum((item["compra"] for item in items), cero)),
+		("subTotal", subtotal, compra - descuento),
+		("totalPagar", pagar, subtotal - renta),
+	):
+		if abs(valor - esperado) > TOLERANCIA:
+			raise DTEInvalido(f"resumen.{campo} ({valor}) no cuadra con el importe esperado ({esperado})")
+
+	advertencias = []
+	descuentos_esperados = descuento + sum((item["monto_descu"] for item in items), cero)
+	if abs(descuentos - descuentos_esperados) > TOLERANCIA:
+		advertencias.append(
+			f"resumen.totalDescu ({descuentos}) no cuadra con el importe esperado ({descuentos_esperados})"
+		)
+	resumen = {
+		"total_compra": compra,
+		"total_descuentos": descuentos,
+		"sub_total": subtotal,
+		"retencion_renta": renta,
+		"total_pagar": pagar,
+		"monto_total_operacion": subtotal,
+		"total_gravada": cero,
+		"total_exenta": cero,
+		"total_no_suj": cero,
+		"iva": cero,
+	}
+	return resumen, advertencias
+
+
 def _documentos_relacionados(datos: dict) -> list[dict]:
 	referencias = datos.get("documentoRelacionado")
 	if not isinstance(referencias, list) or not 1 <= len(referencias) <= 50:
@@ -343,7 +481,12 @@ def _parsear(datos: dict, perfil: PerfilVersion) -> dict:
 		raise DTEInvalido(
 			f"Solo se admite la versión {perfil.version} del DTE {perfil.tipo_dte} (recibida: {version!r})"
 		)
-	es_nota = tipo != TIPO_DTE
+	es_fse = tipo == TIPO_FSE
+	es_nota = tipo in ("05", "06")
+	if es_fse:
+		_solo_campos(datos, _CAMPOS_RAIZ_FSE, "")
+		_solo_campos(ident, _CAMPOS_IDENTIFICACION_FSE, "identificacion.")
+		_solo_campos(_objeto(datos, "emisor", ""), _CAMPOS_EMISOR_FSE, "emisor.")
 
 	codigo = normalizar_codigo_generacion(_texto(ident, "codigoGeneracion", "identificacion."))
 	if not _RE_CODIGO_GENERACION.match(codigo):
@@ -367,7 +510,12 @@ def _parsear(datos: dict, perfil: PerfilVersion) -> dict:
 			break
 
 	emisor = _parte(datos, "emisor", perfil)
-	receptor = _parte(datos, "receptor", perfil, clave_nit="numDocumento" if es_nota else "nit")
+	if es_fse:
+		emisor, receptor = _proveedor_fse(datos, perfil), emisor
+		if digitos(emisor["nit"]) == receptor["nit"]:
+			raise DTEInvalido("El proveedor del DTE 14 no puede ser la propia empresa emisora")
+	else:
+		receptor = _parte(datos, "receptor", perfil, clave_nit="numDocumento" if es_nota else "nit")
 	relacionados = _documentos_relacionados(datos) if es_nota else []
 	# Se compara el valor original (sin recortar): "00017 " no equivale a "00017".
 	numeros_relacionados = (
@@ -382,10 +530,13 @@ def _parsear(datos: dict, perfil: PerfilVersion) -> dict:
 		raise DTEInvalido("cuerpoDocumento supera el máximo de 2000 ítems")
 
 	items = []
+	limite_item = LIMITE_FSE if es_fse else LIMITE_IMPORTE
 	for pos, it in enumerate(cuerpo, start=1):
 		ruta = f"cuerpoDocumento[{pos}]."
 		if not isinstance(it, dict):
 			raise DTEInvalido(f"cuerpoDocumento[{pos}] no es un objeto")
+		if es_fse:
+			_solo_campos(it, _CAMPOS_ITEM_FSE, ruta)
 		tributos_item = it.get("tributos")
 		if tributos_item is not None and (
 			not isinstance(tributos_item, list) or not all(isinstance(t, str) for t in tributos_item)
@@ -407,20 +558,43 @@ def _parsear(datos: dict, perfil: PerfilVersion) -> dict:
 				("iva_retenido", "ivaRete"),
 			):
 				notas_item[campo] = _importe(it, clave, ruta, decimales=DECIMALES_ITEM, obligatorio=True)
-		items.append(
+		item = {
+			"num_item": num_item,
+			"tipo_item": _entero(it, "tipoItem", ruta),
+			"codigo": _texto(it, "codigo", ruta, obligatorio=False, max_largo=25 if es_fse else 140),
+			"descripcion": _texto(it, "descripcion", ruta, max_largo=perfil.max_descripcion_item),
+			"uni_medida": _entero(it, "uniMedida", ruta),
+			"cantidad": _importe(
+				it,
+				"cantidad",
+				ruta,
+				decimales=DECIMALES_ITEM,
+				obligatorio=True,
+				positivo=True,
+				limite=limite_item,
+			),
+			"precio_uni": _importe(
+				it, "precioUni", ruta, decimales=DECIMALES_ITEM, obligatorio=True, limite=limite_item
+			),
+			"monto_descu": _importe(
+				it,
+				"montoDescu",
+				ruta,
+				decimales=DECIMALES_ITEM,
+				obligatorio=es_nota or es_fse,
+				limite=limite_item,
+			),
+		}
+		if es_fse:
+			item["compra"] = _importe(
+				it, "compra", ruta, decimales=DECIMALES_ITEM, obligatorio=True, limite=LIMITE_FSE
+			)
+			if not 1 <= num_item <= 2000 or item["uni_medida"] < 1:
+				raise DTEInvalido(f"{ruta}numItem o uniMedida fuera de rango")
+			items.append(item)
+			continue
+		item.update(
 			{
-				"num_item": num_item,
-				"tipo_item": _entero(it, "tipoItem", ruta),
-				"codigo": _texto(it, "codigo", ruta, obligatorio=False),
-				"descripcion": _texto(it, "descripcion", ruta, max_largo=perfil.max_descripcion_item),
-				"uni_medida": _entero(it, "uniMedida", ruta),
-				"cantidad": _importe(
-					it, "cantidad", ruta, decimales=DECIMALES_ITEM, obligatorio=True, positivo=True
-				),
-				"precio_uni": _importe(it, "precioUni", ruta, decimales=DECIMALES_ITEM, obligatorio=True),
-				"monto_descu": _importe(
-					it, "montoDescu", ruta, decimales=DECIMALES_ITEM, obligatorio=es_nota
-				),
 				"venta_no_suj": _importe(
 					it, "ventaNoSuj", ruta, decimales=DECIMALES_ITEM, obligatorio=es_nota
 				),
@@ -442,12 +616,43 @@ def _parsear(datos: dict, perfil: PerfilVersion) -> dict:
 				**notas_item,
 			}
 		)
+		items.append(item)
 	numeros = [i["num_item"] for i in items]
 	if len(set(numeros)) != len(numeros):
 		raise DTEInvalido("cuerpoDocumento tiene números de ítem repetidos")
 
-	# --- Resumen
 	res = _objeto(datos, "resumen", "")
+	if es_fse:
+		resumen, advertencias = _resumen_fse(res, items)
+		tributos = []
+	else:
+		resumen, tributos, advertencias = _resumen_fiscal(res, items, perfil)
+
+	return {
+		"identificacion": {
+			"codigo_generacion": codigo,
+			"numero_control": numero_control,
+			"sello_recibido": sello,
+			"fecha_emision": fecha,
+			"hora_emision": hora,
+			"tipo_dte": perfil.tipo_dte,
+			"version": perfil.version,
+			"moneda": moneda,
+			"ambiente": ambiente,
+		},
+		"emisor": emisor,
+		"receptor": receptor,
+		"resumen": resumen,
+		"items": items,
+		"tributos": tributos,
+		"advertencias": advertencias,
+		**({"documentos_relacionados": relacionados} if es_nota else {}),
+	}
+
+
+def _resumen_fiscal(res: dict, items: list[dict], perfil: PerfilVersion) -> tuple[dict, list, list]:
+	tipo = perfil.tipo_dte
+	es_nota = tipo != TIPO_DTE
 
 	def imp(clave, **kw):
 		if clave is None:  # campo que esta versión ya no trae
@@ -559,27 +764,7 @@ def _parsear(datos: dict, perfil: PerfilVersion) -> dict:
 			+ "."
 		)
 	resumen["iva"] = iva
-
-	return {
-		"identificacion": {
-			"codigo_generacion": codigo,
-			"numero_control": numero_control,
-			"sello_recibido": sello,
-			"fecha_emision": fecha,
-			"hora_emision": hora,
-			"tipo_dte": perfil.tipo_dte,
-			"version": perfil.version,
-			"moneda": moneda,
-			"ambiente": ambiente,
-		},
-		"emisor": emisor,
-		"receptor": receptor,
-		"resumen": resumen,
-		"items": items,
-		"tributos": tributos,
-		"advertencias": advertencias,
-		**({"documentos_relacionados": relacionados} if es_nota else {}),
-	}
+	return resumen, tributos, advertencias
 
 
 def parsear_ccf_v3(crudo) -> dict:
@@ -599,7 +784,7 @@ def parsear_dte_compra(crudo) -> dict:
 	tipo = ident.get("tipoDte")
 	perfiles = _PERFILES_POR_TIPO.get(tipo) if isinstance(tipo, str) else None
 	if perfiles is None:
-		raise DTEInvalido(f"Solo se admite el tipo de DTE 03, 05 o 06 (recibido: {tipo!r})")
+		raise DTEInvalido(f"Solo se admite el tipo de DTE 03, 05, 06 o 14 (recibido: {tipo!r})")
 	version = ident.get("version")
 	perfil = perfiles.get(version) if type(version) is int else None
 	if perfil is None:

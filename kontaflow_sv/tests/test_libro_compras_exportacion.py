@@ -22,10 +22,16 @@ from werkzeug.wrappers import Request
 
 from kontaflow_sv.ingesta.dte_compra import parsear_dte_compra
 from kontaflow_sv.ingesta.servicio import ingestar_dte_compra
-from kontaflow_sv.libro_compras import exportacion
+from kontaflow_sv.libro_compras import consulta, exportacion
 from kontaflow_sv.libro_compras.consulta import DOCTYPE
-from kontaflow_sv.libro_compras.vista_previa import vista_previa
-from kontaflow_sv.tests.fixtures import FixturesDePrueba, ccf_con_importes, nc_con_importes, nd_con_importes
+from kontaflow_sv.libro_compras.vista_previa import CAMPOS_IMPORTES, vista_previa
+from kontaflow_sv.tests.fixtures import (
+	FixturesDePrueba,
+	ccf_con_importes,
+	fse_con_importes,
+	nc_con_importes,
+	nd_con_importes,
+)
 from kontaflow_sv.tests.formulas_libro_compras import diferencia, evaluar
 from kontaflow_sv.tests.limpieza import borrar_dte
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B, a_json, codigo
@@ -91,6 +97,9 @@ def _documentos():
 		}
 	)
 	return ccf, nc, a_json(nd)
+
+
+FSE = fse_con_importes(4, fecha="2026-09-30", sello="SELLO FICTICIO")
 
 
 class _ComprobacionesXlsx:
@@ -221,9 +230,10 @@ class _ComprobacionesXlsx:
 				self.assertEqual(hoja[f"{letra}{fila}"].data_type, "s")
 			self.assertEqual(hoja[f"T{fila}"].data_type, "n")
 			self.assertEqual(hoja[f"B{fila}"].data_type, "d")
+		self._comprobar_fse(contenido, hoja, 11)
 		self._comprobar_pie(
 			hoja,
-			11,
+			12,
 			{
 				"G": "-3.91",
 				"J": "-14.78",
@@ -233,10 +243,34 @@ class _ComprobacionesXlsx:
 				"Y": "-0.90",
 				"Z": "-0.10",
 				"AA": "-0.20",
-				"AB": str(D("0.07") + D(renta_nc)),
+				"Q": "99.11",
+				"AB": str(D("9.98") + D(renta_nc)),
 			},
 		)
 		return hoja
+
+	def _comprobar_fse(self, contenido, hoja, fila, tipo_documento="13"):
+		esperados = {
+			"C": codigo(4),
+			"E": "00000000-1" if tipo_documento == "13" else "00000000000001",
+			"F": "PROVEEDOR EXCLUIDO DE PRUEBA",
+			"S": "14",
+			"T": 2,
+			"U": "DTE-14-M001P001-000000000000004",
+			"V": "SELLO FICTICIO" if tipo_documento == "13" else None,
+			"AE": tipo_documento,
+		}
+		for letra, valor in esperados.items():
+			self.assertEqual(hoja[f"{letra}{fila}"].value, valor)
+		for letra in ("C", "E", "S", "AE"):
+			self.assertEqual(hoja[f"{letra}{fila}"].data_type, "s")
+		for letra in (*"DGHIJKLMNPRWXYZ", "AA", "AD"):
+			self.assertIsNone(hoja[f"{letra}{fila}"].value, letra)
+		self.assertEqual(evaluar(hoja, f"O{fila}"), "")
+		for letra, importe in (("Q", "99.11"), ("AB", "9.91"), ("AC", "99.11")):
+			celda = _celda_xml(contenido, f"{letra}{fila}")
+			self.assertEqual(celda.get("t"), "n")
+			self.assertEqual(celda.findtext("x:v", namespaces=XML), importe)
 
 
 class TestExportacionPura(_ComprobacionesXlsx, UnitTestCase):
@@ -267,15 +301,16 @@ class TestExportacionPura(_ComprobacionesXlsx, UnitTestCase):
 			self.assertEqual(celda.get("t"), "n")
 			self.assertEqual(celda.findtext("x:v", namespaces=XML), "123456789012345.68")
 
-	def test_mapea_y_firma_importes_de_los_tres_tipos(self):
+	def _exportar_y_previsualizar(self, documentos):
 		borradores, importes, tributos, relacionados = [], [], [], []
-		for n, texto in enumerate(_documentos(), start=1):
+		for n, texto in enumerate(documentos, start=1):
 			datos = parsear_dte_compra(texto)
 			nombre = f"BORRADOR-{n}"
 			borradores.append(
 				frappe._dict(
 					datos["identificacion"]
-					| {"name": nombre}
+					| {"name": nombre, "company": "Empresa ficticia"}
+					| {"emisor_tipo_documento": datos["emisor"].get("tipo_documento")}
 					| {f"emisor_{campo}": datos["emisor"][campo] for campo in ("nit", "nrc", "nombre")}
 				)
 			)
@@ -307,21 +342,75 @@ class TestExportacionPura(_ComprobacionesXlsx, UnitTestCase):
 				return relacionados
 			return [
 				frappe._dict(
-					{campo: monto[campo] for campo in ("name", "receptor_nrc", *exportacion.IMPORTES_DTE)}
+					{
+						campo: monto.get(campo, "0")
+						for campo in ("name", "receptor_nrc", *CAMPOS_IMPORTES, *exportacion.IMPORTES_DTE)
+					}
 				)
 				for monto in importes
 				if monto.name in parametros["nombres"]
 			]
 
 		db = SimpleNamespace(sql=sql, get_value=lambda *args: ("Empresa ficticia", NIT_EMPRESA_A))
+
+		def listar(doctype, *, filters, **kwargs):
+			self.assertEqual(doctype, DOCTYPE)
+			[tipos] = [valor for campo, op, valor in filters if (campo, op) == ("tipo_dte", "in")]
+			return [b for b in borradores if b.tipo_dte in tipos]
+
 		with (
 			patch.object(frappe, "db", db),
 			patch.object(frappe, "has_permission"),
-			patch.object(exportacion, "consultar_borradores", return_value=borradores),
+			patch.object(consulta, "_tiene_acceso", return_value=True),
+			patch.object(frappe, "get_list", side_effect=listar),
 		):
 			_, contenido = exportacion.generar_libro_compras("Empresa ficticia", MES)
+			previa = vista_previa("Empresa ficticia", MES)
+		return contenido, previa
+
+	def test_mapea_y_firma_importes_de_los_cuatro_tipos(self):
+		contenido, previa = self._exportar_y_previsualizar((*_documentos(), FSE))
 		hoja = self._comprobar_documentos(contenido, renta_nc="-0.23")
 		self._comprobar_cabecera(hoja, "Empresa ficticia", "200002")
+		self.assertEqual([fila["tipo_dte"] for fila in previa["filas"]], ["03", "05", "06", "14"])
+		fse = previa["filas"][-1]
+		self.assertEqual(fse["compras_sujetos_excluidos"], D("99.11"))
+		self.assertEqual(fse["retencion_renta"], D("9.91"))
+		for campo in ("total_gravada", "total_exenta", "total_no_suj", "iva"):
+			self.assertEqual(fse[campo], D(0), campo)
+		self.assertEqual(evaluar(hoja, "Q12"), previa["totales"]["compras_sujetos_excluidos"])
+		self.assertEqual(evaluar(hoja, "AB12"), previa["totales"]["retencion_renta"])
+
+	def test_periodo_con_solo_fse_con_nit(self):
+		contenido, _ = self._exportar_y_previsualizar([fse_con_importes(4, tipo_documento="36")])
+		hoja = load_workbook(BytesIO(contenido)).active
+		self._comprobar_cabecera(hoja, "Empresa ficticia", "200002")
+		self._comprobar_fse(contenido, hoja, 8, tipo_documento="36")
+		self._comprobar_pie(hoja, 9, {"Q": "99.11", "AB": "9.91"})
+
+	def test_total_de_q_conserva_centavos_en_xml(self):
+		filas = [
+			{"codigo_generacion": codigo(n), "compras_sujetos_excluidos": importe}
+			for n, importe in enumerate((D("100000000000000"), D("0.01")), start=1)
+		]
+		contenido = exportacion._crear_xlsx({}, filas)
+		celda = _celda_xml(contenido, "Q11")
+		self.assertEqual(celda.get("t"), "n")
+		self.assertEqual(celda.findtext("x:v", namespaces=XML), "100000000000000.01")
+
+	def test_extiende_la_plantilla_con_38_borradores_de_los_cuatro_tipos(self):
+		documentos = (*_documentos(), FSE, *(fse_con_importes(n) for n in range(5, 39)))
+		contenido, previa = self._exportar_y_previsualizar(documentos)
+		hoja = load_workbook(BytesIO(contenido)).active
+		self.assertEqual(len(previa["filas"]), 38)
+		self.assertEqual(evaluar(hoja, "A45"), 38)
+		self.assertEqual(hoja["S45"].value, "14")
+		self.assertIsNone(hoja["J45"].value)
+		self.assertEqual(evaluar(hoja, "O45"), "")
+		self.assertEqual(evaluar(hoja, "O46"), D("-20.61"))
+		self.assertEqual(evaluar(hoja, "Q46"), D("3468.85"))
+		self.assertEqual(evaluar(hoja, "AB46"), D("346.69"))
+		self.assertEqual(evaluar(hoja, "R47"), CUADRA)
 
 	def test_pie_y_duplicados_siguen_el_detalle(self):
 		filas = [{"codigo_generacion": codigo(n), "total_gravada": D("0.10")} for n in range(1, 41)]
@@ -393,16 +482,21 @@ class TestExportacionPura(_ComprobacionesXlsx, UnitTestCase):
 		self.assertFalse(diferencia(hoja, formula_n))
 
 	def test_el_estado_compara_cada_columna_de_control(self):
-		for columna in exportacion._COLUMNAS_TOTALES:
+		archivo, _ = self._exportar_y_previsualizar((*_documentos(), FSE))
+		for columna in COLUMNAS_TOTAL:
 			with self.subTest(columna=columna):
-				archivo = exportacion._crear_xlsx(
-					{}, [{"codigo_generacion": codigo(1), "total_gravada": D("0.10")}]
-				)
 				hoja = load_workbook(BytesIO(archivo)).active
-				self.assertEqual(evaluar(hoja, "R10"), CUADRA)
+				self.assertEqual(evaluar(hoja, "R13"), CUADRA)
+				if columna in ("Q", "AB"):
+					self.assertGreater(evaluar(hoja, f"{columna}12"), D(0))
 				# Un control distinto del total de esa columna debe delatar la edición.
-				hoja[f"{columna}10"] = D("5.00")
-				self.assertEqual(evaluar(hoja, "R10"), EDITADO)
+				hoja[f"{columna}13"] = D("5.00")
+				self.assertEqual(evaluar(hoja, "R13"), EDITADO)
+				rango = "G12:Q12" if columna in "GHIJKLMNOPQ" else "Y12:AB12"
+				[regla] = hoja.conditional_formatting[rango]
+				origen = rango.split(":")[0]
+				formula = Translator("=" + regla.formula[0], origin=origen)
+				self.assertTrue(diferencia(hoja, formula.translate_formula(f"{columna}12")[1:]))
 
 
 class TestDescargaLibroCompras(_ComprobacionesXlsx, IntegrationTestCase):
@@ -444,9 +538,9 @@ class TestDescargaLibroCompras(_ComprobacionesXlsx, IntegrationTestCase):
 		return libro.active
 
 	def test_columnas_plantilla_mapeo_y_descarga(self):
-		for texto in _documentos():
+		for texto in (*_documentos(), FSE):
 			ingestar_dte_compra(self.empresa_a, texto)
-		self._ingestar(4, "2026-10-01", gravada="30.00", version_dte=4)
+		ingestar_dte_compra(self.empresa_a, fse_con_importes(5, fecha="2026-10-01"))
 		respuesta = self._descargar()
 		self.assertEqual(
 			respuesta.mimetype, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -458,10 +552,13 @@ class TestDescargaLibroCompras(_ComprobacionesXlsx, IntegrationTestCase):
 		hoja = self._comprobar_documentos(respuesta.data)
 		self._comprobar_cabecera(hoja, self.empresa_a, "200002")
 
-	def test_notas_y_ccf_cuadran_con_la_vista_previa(self):
-		_, nc, _ = [ingestar_dte_compra(self.empresa_a, texto)["name"] for texto in _documentos()]
+	def test_los_cuatro_tipos_cuadran_con_la_vista_previa(self):
+		_, nc, _, fse = [
+			ingestar_dte_compra(self.empresa_a, texto)["name"] for texto in (*_documentos(), FSE)
+		]
 		campos = ["modified", "total_exenta", "total_gravada", "iva", "monto_total_operacion"]
 		antes = frappe.db.get_value(DOCTYPE, nc, campos)
+		antes_fse = frappe.db.get_value(DOCTYPE, fse, campos)
 		frappe.set_user(self.contador)
 		hoja = self._hoja()
 		previa = vista_previa(self.empresa_a, MES)
@@ -469,12 +566,21 @@ class TestDescargaLibroCompras(_ComprobacionesXlsx, IntegrationTestCase):
 			tuple(D(str(valor)) for valor in antes[1:]), tuple(map(D, ("4.03", "30.22", "3.92", "41.80")))
 		)
 		self.assertEqual(frappe.db.get_value(DOCTYPE, nc, campos), antes)
-		self.assertEqual([fila["tipo_dte"] for fila in previa["filas"]], ["03", "05", "06"])
+		self.assertEqual(frappe.db.get_value(DOCTYPE, fse, campos), antes_fse)
+		self.assertEqual([fila["tipo_dte"] for fila in previa["filas"]], ["03", "05", "06", "14"])
+		fila_fse = previa["filas"][-1]
+		for campo in ("total_gravada", "total_exenta", "total_no_suj", "iva"):
+			self.assertEqual(fila_fse[campo], D(0), campo)
 		totales = previa["totales"]
-		self.assertEqual(evaluar(hoja, "J11"), totales["total_gravada"])
-		self.assertEqual(evaluar(hoja, "G11"), totales["total_exenta"] + totales["total_no_suj"])
-		self.assertEqual(evaluar(hoja, "N11"), totales["iva"])
-		self.assertLess(evaluar(hoja, "O11"), D(0))
+		self.assertEqual(evaluar(hoja, "J12"), totales["total_gravada"])
+		self.assertEqual(evaluar(hoja, "G12"), totales["total_exenta"] + totales["total_no_suj"])
+		self.assertEqual(evaluar(hoja, "N12"), totales["iva"])
+		self.assertEqual(evaluar(hoja, "Q12"), totales["compras_sujetos_excluidos"])
+		self.assertEqual(evaluar(hoja, "AB12"), totales["retencion_renta"])
+		self.assertEqual(
+			evaluar(hoja, "O12"),
+			sum(totales[c] for c in ("total_gravada", "total_exenta", "total_no_suj", "iva")),
+		)
 
 	def test_mas_de_36_borradores_y_nrc_no_unico(self):
 		for n in range(38, 0, -1):
@@ -484,6 +590,8 @@ class TestDescargaLibroCompras(_ComprobacionesXlsx, IntegrationTestCase):
 				ingestar_dte_compra(
 					self.empresa_a, crear_nota(n, fecha="2026-09-15", gravada="1.00", iva="0.13")
 				)
+			elif n == 3:
+				ingestar_dte_compra(self.empresa_a, fse_con_importes(n))
 			else:
 				self._ingestar(n, gravada="1.00", **cabecera)
 		hoja = self._hoja()
@@ -495,7 +603,7 @@ class TestDescargaLibroCompras(_ComprobacionesXlsx, IntegrationTestCase):
 			[str(formato.sqref) for formato in hoja.conditional_formatting],
 			["C8:C45", "G46:Q46", "Y46:AB46"],
 		)
-		self._comprobar_pie(hoja, 46, {"J": "36", "N": "4.68", "O": "40.68"})
+		self._comprobar_pie(hoja, 46, {"J": "35", "N": "4.55", "O": "39.55", "Q": "99.11", "AB": "9.91"})
 
 	def test_exporta_solo_los_registros_visibles_de_la_empresa(self):
 		self._ingestar(1, gravada="10")

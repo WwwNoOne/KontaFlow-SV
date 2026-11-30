@@ -13,8 +13,7 @@ from kontaflow_sv.ingesta.servicio import _tiene_acceso
 
 DOCTYPE = "KontaFlow DTE Compra"
 
-# CCF (v3 y v4), notas de crédito y débito (v4). Sujeto excluido queda para KF-07.
-TIPOS_DTE = ("03", "05", "06")
+TIPOS_DTE = ("03", "05", "06", "14")
 
 CAMPOS = (
 	"name",
@@ -27,6 +26,7 @@ CAMPOS = (
 	"emisor_nombre",
 	"emisor_nit",
 	"emisor_nrc",
+	"emisor_tipo_documento",
 	"sello_recibido",
 	"advertencias",
 )
@@ -50,7 +50,7 @@ def periodo_del_mes(mes) -> tuple[date, date]:
 
 
 def consultar_borradores(company: str, mes: str) -> list[dict]:
-	"""Borradores de CCF y notas de crédito y débito de ``company`` emitidos en ``mes`` (``"AAAA-MM"``).
+	"""Borradores de DTE de compra de ``company`` emitidos en ``mes`` (``"AAAA-MM"``).
 
 	Orden estable: fecha de emisión y, a igualdad, nombre del documento. Aplica los permisos del
 	usuario: sin acceso a la empresa (o si no existe) se lanza ``frappe.PermissionError`` con el mismo

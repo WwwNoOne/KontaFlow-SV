@@ -15,6 +15,7 @@
   "venta_no_suj",
   "venta_exenta",
   "venta_gravada",
+  "compra",
   "no_gravado",
   "tributos",
   "numero_documento",
@@ -109,6 +110,14 @@
    "fieldtype": "Float",
    "label": "Venta gravada",
    "in_list_view": 1,
+   "precision": "8",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "compra",
+   "fieldtype": "Currency",
+   "label": "Compra a sujeto excluido",
    "precision": "8",
    "read_only": 1,
    "no_copy": 1

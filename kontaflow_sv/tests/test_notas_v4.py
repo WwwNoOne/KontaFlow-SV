@@ -53,7 +53,7 @@ class TestNotasV4(UnitTestCase):
 
 	def test_tipo_y_version_no_admitidos(self):
 		for tipo, version, mensaje, fixture in (
-			("14", 4, "tipo de DTE", nc_con_importes),
+			("04", 4, "tipo de DTE", nc_con_importes),
 			("05", 3, "se admiten: 4", nc_con_importes),
 			("06", 3, "se admiten: 4", nd_con_importes),
 		):

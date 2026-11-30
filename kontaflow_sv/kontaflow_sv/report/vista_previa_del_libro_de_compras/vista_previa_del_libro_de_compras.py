@@ -55,12 +55,14 @@ def _columnas():
 		"documento_relacionado": (_("Documento relacionado"), 305),
 		"sello_recibido": (_("Sello de recepción"), 275),
 		"emisor_nombre": (_("Proveedor"), 240),
-		"emisor_nit": (_("NIT del emisor"), 135),
-		"emisor_nrc": (_("NRC del emisor"), 125),
+		"emisor_nit": (_("NIT o DUI del proveedor"), 135),
+		"emisor_nrc": (_("NRC del proveedor"), 125),
 		"total_gravada": (_("Gravadas"), 145),
 		"total_exenta": (_("Exentas"), 145),
 		"total_no_suj": (_("No sujetas"), 145),
 		"iva": (_("IVA del DTE con signo"), 165),
+		"compras_sujetos_excluidos": (_("Compras a sujetos excluidos"), 225),
+		"retencion_renta": (_("Retención de renta"), 165),
 		"advertencias": (_("Advertencias"), 440),
 	}
 	tipos = {

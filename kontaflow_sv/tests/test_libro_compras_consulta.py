@@ -7,7 +7,7 @@ from frappe.tests import IntegrationTestCase
 
 from kontaflow_sv.ingesta import servicio
 from kontaflow_sv.libro_compras import consulta
-from kontaflow_sv.tests.fixtures import FixturesDePrueba, nc_con_importes, nd_con_importes
+from kontaflow_sv.tests.fixtures import FixturesDePrueba, fse_con_importes, nc_con_importes, nd_con_importes
 from kontaflow_sv.tests.limpieza import borrar_dte
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B, construir_ccf
 
@@ -123,15 +123,15 @@ class TestConsultaDeBorradores(IntegrationTestCase):
 			self.assertEqual(fila.tipo_dte, "03")
 			self.assertEqual(set(fila), set(consulta.CAMPOS))
 
-	def test_orden_y_filtros_con_los_tres_tipos(self):
+	def test_orden_y_filtros_con_los_cuatro_tipos(self):
 		tarde = servicio.ingestar_dte_compra(self.empresa_a, nc_con_importes(1, fecha="2026-09-30"))["name"]
 		nd = servicio.ingestar_dte_compra(self.empresa_a, nd_con_importes(4, fecha="2026-09-01"))["name"]
 		nc = servicio.ingestar_dte_compra(self.empresa_a, nc_con_importes(3, fecha="2026-09-01"))["name"]
 		ccf = self._ingestar(2, "2026-09-01")
-		frappe.db.set_value(DOCTYPE, self._ingestar(5, "2026-09-01"), "tipo_dte", "14")
+		fse = servicio.ingestar_dte_compra(self.empresa_a, fse_con_importes(5, fecha="2026-09-01"))["name"]
 		frappe.db.set_value(DOCTYPE, self._ingestar(6, "2026-09-01"), "tipo_dte", "99")
-		servicio.ingestar_dte_compra(self.empresa_a, nc_con_importes(7, fecha="2026-08-31"))
-		servicio.ingestar_dte_compra(self.empresa_a, nd_con_importes(8, fecha="2026-10-01"))
+		servicio.ingestar_dte_compra(self.empresa_a, fse_con_importes(7, fecha="2026-08-31"))
+		servicio.ingestar_dte_compra(self.empresa_a, fse_con_importes(8, fecha="2026-10-01"))
 		servicio.ingestar_dte_compra(self.empresa_b, nd_con_importes(9, NIT_EMPRESA_B))
 		frappe.set_user(self.contador_a)
 		filas = consulta.consultar_borradores(self.empresa_a, "2026-09")
@@ -141,6 +141,7 @@ class TestConsultaDeBorradores(IntegrationTestCase):
 				(ccf, "03"),
 				(nc, "05"),
 				(nd, "06"),
+				(fse, "14"),
 				(tarde, "05"),
 			],
 		)

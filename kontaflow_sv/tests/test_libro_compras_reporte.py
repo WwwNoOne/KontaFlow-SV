@@ -12,7 +12,13 @@ from frappe.utils.response import as_json
 from kontaflow_sv.ingesta.servicio import ingestar_dte_compra
 from kontaflow_sv.libro_compras.consulta import DOCTYPE
 from kontaflow_sv.libro_compras.vista_previa import COLUMNAS, COLUMNAS_MONETARIAS, vista_previa
-from kontaflow_sv.tests.fixtures import FixturesDePrueba, ccf_con_importes, nc_con_importes, nd_con_importes
+from kontaflow_sv.tests.fixtures import (
+	FixturesDePrueba,
+	ccf_con_importes,
+	fse_con_importes,
+	nc_con_importes,
+	nd_con_importes,
+)
 from kontaflow_sv.tests.limpieza import borrar_dte
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B, codigo
 
@@ -69,12 +75,14 @@ class TestLibroComprasReporte(IntegrationTestCase):
 				"Documento relacionado",
 				"Sello de recepción",
 				"Proveedor",
-				"NIT del emisor",
-				"NRC del emisor",
+				"NIT o DUI del proveedor",
+				"NRC del proveedor",
 				"Gravadas",
 				"Exentas",
 				"No sujetas",
 				"IVA del DTE con signo",
+				"Compras a sujetos excluidos",
+				"Retención de renta",
 				"Advertencias",
 			],
 		)
@@ -88,6 +96,17 @@ class TestLibroComprasReporte(IntegrationTestCase):
 				self.assertEqual(columna["precision"], 2)
 				for fila in resultado["result"]:
 					self.assertEqual(fila[columna["options"]], "USD")
+
+	def test_desk_muestra_fse_en_columna_separada(self):
+		frappe.set_user(self.contador_a)
+		ingestar_dte_compra(self.empresa_a, fse_con_importes())
+		fse, total = self._ejecutar()["result"]
+		self.assertEqual(fse["tipo_dte"], "14")
+		for fila in (fse, total):
+			self.assertEqual(fila["compras_sujetos_excluidos"], Decimal("99.11"))
+			self.assertEqual(fila["retencion_renta"], Decimal("9.91"))
+			self.assertEqual(fila["total_gravada"], Decimal(0))
+			self.assertEqual(fila["iva"], Decimal(0))
 
 	def test_filtros_obligatorios_en_desk(self):
 		script = get_script(REPORTE)["script"]

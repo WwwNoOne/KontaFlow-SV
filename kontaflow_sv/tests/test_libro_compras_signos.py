@@ -12,14 +12,14 @@ class TestSignosLibroCompras(UnitTestCase):
 	def test_signo_por_tipo(self):
 		from kontaflow_sv.libro_compras.signos import signo
 
-		for tipo, esperado in (("03", 1), ("05", -1), ("06", 1)):
+		for tipo, esperado in (("03", 1), ("05", -1), ("06", 1), ("14", 1)):
 			with self.subTest(tipo=tipo):
 				self.assertEqual(signo(tipo), esperado)
 
 	def test_tipos_sin_regla_fallan_explicito(self):
 		from kontaflow_sv.libro_compras.signos import aplicar_signo, signo
 
-		for tipo in ("14", "99", None):
+		for tipo in ("04", "99", None):
 			mensaje = rf"No hay una regla de signo para el tipo de DTE {tipo}\."
 			with self.subTest(tipo=tipo):
 				with self.assertRaisesRegex(frappe.ValidationError, mensaje):
@@ -44,7 +44,7 @@ class TestSignosLibroCompras(UnitTestCase):
 		)
 		importes = dict.fromkeys(campos, D("2.10")) | {"cero": D("0.00")}
 		original = importes.copy()
-		for tipo, esperado in (("03", D("2.10")), ("05", D("-2.10")), ("06", D("2.10"))):
+		for tipo, esperado in (("03", D("2.10")), ("05", D("-2.10")), ("06", D("2.10")), ("14", D("2.10"))):
 			with self.subTest(tipo=tipo):
 				montos = aplicar_signo(tipo, importes)
 				self.assertEqual(montos, dict.fromkeys(campos, esperado) | {"cero": D("0.00")})

@@ -1,4 +1,4 @@
-"""Ingesta manual de un DTE de compra (CCF v3/v4, NC v4 o ND v4) como borrador de ``KontaFlow DTE Compra``."""
+"""Ingesta manual de un DTE de compra (CCF v3/v4, NC/ND v4 o FSE v2) como borrador de ``KontaFlow DTE Compra``."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import frappe
 from frappe import _
 
 from kontaflow_sv.ingesta.dte_compra import (
+	TIPO_FSE,
 	DTEInvalido,
 	digitos,
 	hash_contenido,
@@ -40,7 +41,8 @@ def ingestar_dte_compra(company: str, crudo) -> dict:
 		if not nit_empresa:
 			raise DTEInvalido("La empresa no tiene NIT configurado (campo Tax ID)")
 		if datos["receptor"]["nit"] != nit_empresa:
-			raise DTEInvalido("El receptor del DTE no corresponde a la empresa seleccionada")
+			parte_empresa = "emisor" if datos["identificacion"]["tipo_dte"] == TIPO_FSE else "receptor"
+			raise DTEInvalido(f"El {parte_empresa} del DTE no corresponde a la empresa seleccionada")
 	except DTEInvalido as e:
 		frappe.throw(str(e), title=_("DTE inválido"))
 
@@ -64,6 +66,7 @@ def ingestar_dte_compra(company: str, crudo) -> dict:
 			**{k: v for k, v in ident.items()},
 			"emisor_nit": datos["emisor"]["nit"],
 			"emisor_nrc": datos["emisor"]["nrc"],
+			"emisor_tipo_documento": datos["emisor"].get("tipo_documento"),
 			"emisor_nombre": datos["emisor"]["nombre"],
 			"receptor_nit": datos["receptor"]["nit"],
 			"receptor_nrc": datos["receptor"]["nrc"],
