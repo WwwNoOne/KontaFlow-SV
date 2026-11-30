@@ -605,3 +605,28 @@ class TestIngestaDTECompra(IntegrationTestCase):
 		r = api.ingestar_dte_compra(self.empresa_a, construir_ccf(2, version_dte=4))
 		self.assertEqual(r["resultado"], "creado")
 		self.assertEqual(frappe.db.get_value(DOCTYPE, r["name"], "version"), 4)
+
+	# --- sobre dteJson (KF-03-1)
+	def test_ccf_con_sobre_dte_json_crea_borrador_reintenta_y_choca_con_version_sin_sobre(self):
+		sin_sobre = construir_ccf(301)
+		con_sobre = a_json({"dteJson": json.loads(sin_sobre, parse_float=D), "firma": "FIRMA-FICTICIA"})
+
+		primero = servicio.ingestar_dte_compra(self.empresa_a, con_sobre)
+		self.assertEqual(primero["resultado"], "creado")
+		doc = frappe.get_doc(DOCTYPE, primero["name"])
+		self.assertEqual(doc.estado, "Borrador")
+		self.assertEqual(doc.dte_original, con_sobre)
+		self.assertEqual(doc.dte_sha256, hashlib.sha256(con_sobre.encode("utf-8")).hexdigest())
+		self.assertIn(
+			"El DTE venía dentro de un sobre dteJson; se procesó el documento interior.",
+			doc.advertencias or "",
+		)
+
+		segundo = servicio.ingestar_dte_compra(self.empresa_a, con_sobre)
+		self.assertEqual(segundo["resultado"], "existente")
+		self.assertEqual(segundo["name"], primero["name"])
+
+		with self.assertRaises(frappe.DuplicateEntryError):
+			servicio.ingestar_dte_compra(self.empresa_a, sin_sobre)
+		self.assertEqual(self._contar(DOCTYPE), 1)
+		self.assertEqual(frappe.db.get_value(DOCTYPE, primero["name"], "dte_original"), con_sobre)

@@ -120,6 +120,7 @@ _PERFILES_POR_TIPO = {
 # Nombres con los que el sello de recepción llega en el JSON recibido. Solo se acepta como dato
 # opcional cuando es texto; el resto de variantes (objetos de respuesta de Hacienda) se ignoran.
 _CLAVES_SELLO = ("selloRecibido", "selloRecepcion", "SelloRecepcion")
+_ADVERTENCIA_SOBRE_DTE_JSON = "El DTE venía dentro de un sobre dteJson; se procesó el documento interior."
 
 
 _CAMPOS_RAIZ_FSE = {
@@ -238,6 +239,26 @@ def leer_json(crudo) -> dict:
 	if not isinstance(datos, dict):
 		raise DTEInvalido("El JSON debe ser un objeto")
 	return datos
+
+
+def _leer_sello(origen: dict) -> str | None:
+	for clave in _CLAVES_SELLO:
+		valor = origen.get(clave)
+		if isinstance(valor, str) and valor.strip():
+			return valor.strip()[:100]
+	return None
+
+
+def _desenvolver(datos: dict) -> tuple[dict, dict | None]:
+	"""Si el DTE llegó dentro de un sobre ``{"dteJson": {...}}``, devuelve ``(dte, sobre)``."""
+	if "dteJson" not in datos:
+		return datos, None
+	if "identificacion" in datos:
+		raise DTEInvalido("El JSON es ambiguo: no puede incluir identificacion y dteJson a la vez")
+	interior = datos["dteJson"]
+	if not isinstance(interior, dict):
+		raise DTEInvalido("dteJson debe ser un objeto")
+	return interior, datos
 
 
 def hash_contenido(crudo) -> str:
@@ -531,11 +552,7 @@ def _parsear(datos: dict, perfil: PerfilVersion) -> dict:
 	if ambiente not in ("00", "01"):
 		raise DTEInvalido(f"identificacion.ambiente debe ser 00 o 01 (recibido: {ambiente!r})")
 
-	sello = None
-	for clave in _CLAVES_SELLO:
-		if isinstance(datos.get(clave), str) and datos[clave].strip():
-			sello = datos[clave].strip()[:100]
-			break
+	sello = _leer_sello(datos)
 
 	emisor = _parte(datos, "emisor", perfil)
 	if es_fse:
@@ -821,7 +838,7 @@ def parsear_ccf_v4(crudo) -> dict:
 
 def parsear_dte_compra(crudo) -> dict:
 	"""Valida una sola lectura del JSON según el tipo de DTE y su versión."""
-	datos = leer_json(crudo)
+	datos, sobre = _desenvolver(leer_json(crudo))
 	ident = _objeto(datos, "identificacion", "")
 	tipo = ident.get("tipoDte")
 	perfiles = _PERFILES_POR_TIPO.get(tipo) if isinstance(tipo, str) else None
@@ -834,4 +851,9 @@ def parsear_dte_compra(crudo) -> dict:
 		raise DTEInvalido(
 			f"La versión {version!r} del DTE {tipo} no está soportada (se admiten: {admitidas})"
 		)
-	return _parsear(datos, perfil)
+	resultado = _parsear(datos, perfil)
+	if sobre is not None:
+		if resultado["identificacion"]["sello_recibido"] is None:
+			resultado["identificacion"]["sello_recibido"] = _leer_sello(sobre)
+		resultado["advertencias"].append(_ADVERTENCIA_SOBRE_DTE_JSON)
+	return resultado

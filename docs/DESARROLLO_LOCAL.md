@@ -241,6 +241,14 @@ Lint con la configuración del `pyproject.toml` (`ruff` se instaló solo en el v
 
 `ruff format --check` marca `kontaflow_sv/hooks.py` (plantilla generada por Frappe en KF-01, sin cambios de formato en KF-02).
 
+### Sobre `dteJson` (KF-03-1)
+
+Algunos sistemas de facturación exportan el DTE envuelto en un objeto raíz `{"dteJson": {...}}` junto con metadatos adicionales (firma, respuesta de Hacienda, etc.). Al ingresar por `parsear_dte_compra` (todos los tipos: `03` v3/v4, `05` v4, `06` v4 y `14` v2):
+
+- **Desenvolvimiento:** si la raíz no tiene `identificacion` y tiene `dteJson` como objeto, se procesa un solo nivel del documento interior con las mismas reglas que un DTE sin sobre y se añade al final de `advertencias`: «El DTE venía dentro de un sobre dteJson; se procesó el documento interior.». Si `dteJson` no es un objeto (texto, lista, `null`…) o si la raíz incluye `identificacion` y `dteJson` a la vez, se rechaza.
+- **Sello de recepción:** se busca primero en el DTE interior (`selloRecibido`, `selloRecepcion`, `SelloRecepcion`); si no viene ahí, se toma de la raíz del sobre con las mismas claves, sin inspeccionar subobjetos (como `respuestaHacienda`).
+- **Original, hash y conflictos:** `dte_original` conserva el texto recibido completo (con el sobre), `dte_sha256` es el SHA-256 de ese texto y el límite `MAX_BYTES` se aplica al texto completo. Como consecuencia, si el mismo DTE llega una vez con sobre y otra sin sobre (en cualquier orden), sus hashes difieren y la segunda ingesta se rechaza como conflicto (`DuplicateEntryError`), conservando el primer registro intacto.
+
 ## Arranque diario
 
 En una terminal nueva `bench` **no** está en el `PATH`: vive en el venv de `~/frappe-kf/tools/venv`. MariaDB y Valkey tampoco arrancan solos tras un reinicio.

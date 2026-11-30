@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 from contextlib import redirect_stdout
 from decimal import Decimal
 from io import BytesIO
@@ -28,7 +29,7 @@ from kontaflow_sv.tests.fixtures import (
 )
 from kontaflow_sv.tests.formulas_libro_compras import evaluar
 from kontaflow_sv.tests.limpieza import borrar_dte
-from kontaflow_sv.tests.utilidades import ELIMINAR, NIT_EMPRESA_A, construir_ccf
+from kontaflow_sv.tests.utilidades import ELIMINAR, NIT_EMPRESA_A, a_json, construir_ccf
 
 D = Decimal
 MES = "2026-09"
@@ -304,6 +305,51 @@ class TestParcheDescuentosPuro(UnitTestCase):
 		self.assertEqual(len(errores), 1)
 		self.assertIn("A-INVALIDO", errores[0][0])
 		self.assertIn("A-INVALIDO", salida.getvalue())
+
+	def test_parche_rellena_descuentos_de_ccf_con_sobre_dte_json(self):
+		ccf_con_sobre = a_json(
+			{
+				"dteJson": json.loads(
+					_ccf_con_descuentos(
+						2,
+						descu_gravada="0.40",
+						descu_exenta="0.80",
+						descu_no_suj="1.20",
+					),
+					parse_float=D,
+				),
+				"firma": "FIRMA-FICTICIA",
+			}
+		)
+		borradores = [frappe._dict(name="A-SOBRE", dte_original=ccf_con_sobre)]
+		escrituras = []
+
+		def set_value(doctype, name, valores, *, update_modified):
+			escrituras.append((doctype, name, dict(valores), update_modified))
+
+		with (
+			patch.object(frappe, "get_all", return_value=borradores),
+			patch.object(frappe, "db", SimpleNamespace(set_value=set_value)),
+			patch.object(frappe, "log_error") as log_error_mock,
+		):
+			parche.execute()
+
+		log_error_mock.assert_not_called()
+		self.assertEqual(
+			escrituras,
+			[
+				(
+					DOCTYPE,
+					"A-SOBRE",
+					{
+						"descu_gravada": D("0.40"),
+						"descu_exenta": D("0.80"),
+						"descu_no_suj": D("1.20"),
+					},
+					False,
+				)
+			],
+		)
 
 
 class TestDescuentosGlobalesIntegracion(IntegrationTestCase):

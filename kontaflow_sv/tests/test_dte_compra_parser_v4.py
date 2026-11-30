@@ -341,7 +341,8 @@ class TestSelectorDeVersion(UnitTestCase):
 			("{no json", "JSON inválido"),
 			("[1]", "debe ser un objeto"),
 			("{}", "identificacion"),
-			(json.dumps({"dteJson": json.loads(v4())}), "identificacion"),
+			(json.dumps({"documento": json.loads(v4())}), "identificacion"),
+			(json.dumps({"dteJson": {"dteJson": json.loads(v4())}}), "identificacion"),
 		):
 			with self.subTest(texto=texto[:20]):
 				with self.assertRaises(DTEInvalido) as cm:
