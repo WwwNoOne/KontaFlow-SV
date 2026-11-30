@@ -1,6 +1,7 @@
 """Genera el Libro de Compras de los borradores autorizados, sin modificar el sitio."""
 
 import re
+from copy import copy
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
@@ -9,15 +10,20 @@ from unicodedata import normalize
 import frappe
 from frappe import _
 from openpyxl import load_workbook
+from openpyxl.formatting.rule import FormulaRule, Rule
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.styles.differential import DifferentialStyle
+from openpyxl.utils.cell import column_index_from_string
+from openpyxl.worksheet.cell_range import CellRange
 
 from kontaflow_sv.libro_compras.consulta import DOCTYPE, consultar_borradores
 from kontaflow_sv.libro_compras.signos import aplicar_signo
-from kontaflow_sv.libro_compras.vista_previa import COLUMNAS_MONETARIAS
+from kontaflow_sv.libro_compras.vista_previa import COLUMNAS_MONETARIAS, _documentos_relacionados
 
 _PLANTILLA = Path(__file__).with_name("plantilla_libro_compras.xlsx")
 _PRIMER_DETALLE = 8
 _FILA_TOTAL_PLANTILLA = 44
-_FILAS_EJEMPLO = _FILA_TOTAL_PLANTILLA - _PRIMER_DETALLE - 1
+_FILAS_EJEMPLO = _FILA_TOTAL_PLANTILLA - _PRIMER_DETALLE
 _MESES = (
 	"ENERO",
 	"FEBRERO",
@@ -35,30 +41,49 @@ _MESES = (
 _TRIBUTOS = {"D1": "fovial", "C8": "cotrans"}
 _CERO = Decimal(0)
 
-# Columnas contables de A a T. None indica que no hay un dato aplicable para estos tipos de DTE.
+# Columnas de A a AE. None identifica las celdas sin dato para estos tipos de DTE.
 COLUMNAS = (
 	"correlativo",  # A
 	"fecha_emision",  # B
-	"numero_documento",  # C
+	"codigo_generacion",  # C
 	"emisor_nrc",  # D
 	"emisor_nit",  # E
 	"emisor_nombre",  # F
-	"total_exenta",  # G
+	"exentas_y_no_sujetas",  # G
 	None,  # H
 	None,  # I
 	"total_gravada",  # J
 	None,  # K
 	None,  # L
-	"iva",  # M
-	"fovial",  # N
-	"cotrans",  # O
-	None,  # P
-	"iva_percibido",  # Q
-	"total_compras",  # R
-	"iva_retenido",  # S
-	None,  # T
+	None,  # M
+	"iva",  # N
+	"total_compras",  # O
+	"iva_retenido",  # P
+	None,  # Q
+	"emisor_nit",  # R
+	"tipo_dte",  # S
+	"version",  # T
+	"numero_control",  # U
+	"sello_recibido",  # V
+	None,  # W
+	None,  # X
+	"iva_percibido",  # Y
+	"fovial",  # Z
+	"cotrans",  # AA
+	"retencion_renta",  # AB
+	"monto_total_operacion",  # AC
+	"documento_relacionado",  # AD
+	None,  # AE
 )
-IMPORTES_DTE = (*COLUMNAS_MONETARIAS, "iva_percibido", "iva_retenido")
+IMPORTES_DTE = (
+	*COLUMNAS_MONETARIAS,
+	"iva_percibido",
+	"iva_retenido",
+	"retencion_renta",
+	"monto_total_operacion",
+)
+_COLUMNAS_TOTALES = (*"GHIJKLMNOPQ", "Y", "Z", "AA", "AB")
+_TOLERANCIA_CONTROL = "0.005"
 
 
 def generar_libro_compras(company: str, mes: str) -> tuple[str, bytes]:
@@ -68,33 +93,29 @@ def generar_libro_compras(company: str, mes: str) -> tuple[str, bytes]:
 		frappe.throw(_("No hay borradores del Libro de Compras para la empresa y el mes indicados"))
 
 	importes, nrc = _leer_importes([borrador.name for borrador in borradores])
+	relacionados = _documentos_relacionados([b.name for b in borradores if b.tipo_dte != "03"])
 	filas = []
-	for correlativo, borrador in enumerate(borradores, start=1):
+	for borrador in borradores:
 		montos = aplicar_signo(borrador.tipo_dte, importes[borrador.name])
 		filas.append(
 			{
 				**borrador,
 				**montos,
-				"correlativo": correlativo,
-				"numero_documento": borrador.codigo_generacion,
-				"total_compras": _total_compras(montos),
+				"emisor_nit": str(borrador.emisor_nit) if borrador.emisor_nit is not None else None,
+				"exentas_y_no_sujetas": montos["total_exenta"] + montos["total_no_suj"],
+				"documento_relacionado": "; ".join(relacionados.get(borrador.name, ())) or None,
 			}
 		)
 
 	nombre_empresa, nit = frappe.db.get_value("Company", company, ["company_name", "tax_id"])
 	cabecera = {
-		"A1": nombre_empresa,
+		"C2": nombre_empresa,
 		"B3": _MESES[int(mes[5:]) - 1],
-		"Q3": int(mes[:4]),
+		"E3": int(mes[:4]),
 		"B4": nit,
-		"Q4": nrc,
+		"E4": nrc,
 	}
 	return _nombre_archivo(company, mes), _crear_xlsx(cabecera, filas)
-
-
-def _total_compras(importes: dict[str, Decimal]) -> Decimal:
-	# G:M incluye exentas, gravadas y crédito fiscal. Las subcolumnas vacías aportan cero.
-	return sum((importes.get(campo, _CERO) for campo in COLUMNAS[6:13]), _CERO)
 
 
 def _leer_importes(nombres: list[str]) -> tuple[dict[str, dict[str, Decimal]], str | None]:
@@ -136,18 +157,6 @@ def _nombre_archivo(company: str, mes: str) -> str:
 	return f"{empresa}_Libro de compras_{mes}_borradores.xlsx"
 
 
-def _nota_no_sujetas(filas: list[dict]) -> str | None:
-	importes = [fila["total_no_suj"] for fila in filas if fila["total_no_suj"] != _CERO]
-	if importes:
-		neto = sum(importes, _CERO)
-		importe = format(neto.copy_abs(), ".2f").replace(".", ",")
-		moneda = "-$" if neto < _CERO else "$"
-		cantidad = len(importes)
-		documentos = "documento" if cantidad == 1 else "documentos"
-		return f"Compras no sujetas no incluidas: {cantidad} {documentos} por {moneda}{importe}"
-	return None
-
-
 def _escribir_celda(celda, valor) -> None:
 	if isinstance(valor, Decimal):
 		# openpyxl escribe el lexema directamente como número en el XML, sin redondear a float.
@@ -161,50 +170,105 @@ def _escribir_celda(celda, valor) -> None:
 
 def _crear_xlsx(cabecera: dict, filas: list[dict]) -> bytes:
 	libro = load_workbook(_PLANTILLA)
+	libro.calculation.fullCalcOnLoad = True
 	hoja = libro["LibroCompras"]
 	for coordenada, valor in cabecera.items():
 		_escribir_celda(hoja[coordenada], valor)
 
-	estilos_detalle = [celda._style for celda in hoja[_PRIMER_DETALLE]]
-	desplazamiento = len(filas) - _FILAS_EJEMPLO
-	# openpyxl desplaza las celdas del pie pero las dimensiones de fila se mueven aparte.
+	numero_total = _PRIMER_DETALLE + len(filas)
+	_ajustar_detalle(hoja, len(filas))
+	# Colores de la regla duplicateValues de la plantilla anterior.
+	estilo_duplicados = DifferentialStyle(font=Font(color="FF9C0006"), fill=PatternFill(bgColor="FFFFC7CE"))
+	hoja.conditional_formatting.add(
+		f"C{_PRIMER_DETALLE}:C{numero_total - 1}", Rule(type="duplicateValues", dxf=estilo_duplicados)
+	)
+
+	for numero, fila in enumerate(filas, start=_PRIMER_DETALLE):
+		for columna, campo in enumerate(COLUMNAS, start=1):
+			_escribir_celda(hoja.cell(numero, columna), fila.get(campo))
+		hoja[f"A{numero}"] = f'=IF(C{numero}="","",COUNTA($C${_PRIMER_DETALLE}:C{numero}))'
+		rango_importes = f"G{numero}:N{numero}"
+		hoja[f"O{numero}"] = (
+			f'=IF(OR(C{numero}="",COUNT({rango_importes})=0),"",ROUND(SUM({rango_importes}),2))'
+		)
+
+	_escribir_totales(hoja, numero_total, filas)
+	with BytesIO() as salida:
+		libro.save(salida)
+		return salida.getvalue()
+
+
+def _ajustar_detalle(hoja, cantidad: int) -> None:
+	desplazamiento = cantidad - _FILAS_EJEMPLO
+	if not desplazamiento:
+		return
+
+	# openpyxl mueve celdas, pero no las combinaciones ni las dimensiones de fila.
+	combinaciones = sorted(
+		str(rango) for rango in hoja.merged_cells.ranges if rango.min_row >= _FILA_TOTAL_PLANTILLA
+	)
+	for rango in combinaciones:
+		hoja.unmerge_cells(rango)
 	dimensiones_pie = {
-		fila: hoja.row_dimensions.pop(fila) for fila in list(hoja.row_dimensions) if fila >= _PRIMER_DETALLE
+		fila: hoja.row_dimensions.pop(fila)
+		for fila in list(hoja.row_dimensions)
+		if fila >= _FILA_TOTAL_PLANTILLA
 	}
-	hoja.delete_rows(_PRIMER_DETALLE, _FILAS_EJEMPLO)
-	hoja.insert_rows(_PRIMER_DETALLE, len(filas))
-	# Las reglas de duplicados de la plantilla comparten el mismo estilo.
-	formatos = hoja.conditional_formatting
-	regla_duplicados = formatos[f"C{_PRIMER_DETALLE}"][0]
-	for formato in list(formatos):
-		reglas = formatos[formato]
-		restantes = [regla for regla in reglas if regla.type != "duplicateValues"]
-		if restantes:
-			reglas[:] = restantes
-		else:
-			del formatos[str(formato.sqref)]
-	ultimo_detalle = _PRIMER_DETALLE + len(filas) - 1
-	formatos.add(f"C{_PRIMER_DETALLE}:C{ultimo_detalle}", regla_duplicados)
+	if desplazamiento < 0:
+		inicio = _PRIMER_DETALLE + cantidad
+		for fila in range(inicio, _FILA_TOTAL_PLANTILLA):
+			hoja.row_dimensions.pop(fila, None)
+		hoja.delete_rows(inicio, -desplazamiento)
+	else:
+		hoja.insert_rows(_FILA_TOTAL_PLANTILLA, desplazamiento)
+		fila_modelo = _FILA_TOTAL_PLANTILLA - 1
+		for fila in range(_FILA_TOTAL_PLANTILLA, _FILA_TOTAL_PLANTILLA + desplazamiento):
+			dimension = copy(hoja.row_dimensions[fila_modelo])
+			dimension.index = fila
+			hoja.row_dimensions[fila] = dimension
+			for modelo in hoja[fila_modelo]:
+				hoja.cell(fila, modelo.column)._style = modelo._style
 
 	for fila, dimension in dimensiones_pie.items():
 		dimension.index = fila + desplazamiento
 		hoja.row_dimensions[dimension.index] = dimension
+	for rango in combinaciones:
+		desplazado = CellRange(rango)
+		desplazado.shift(row_shift=desplazamiento)
+		hoja.merge_cells(str(desplazado))
 
-	for numero, fila in enumerate(filas, start=_PRIMER_DETALLE):
-		for columna, (campo, estilo) in enumerate(zip(COLUMNAS, estilos_detalle, strict=True), start=1):
-			celda = hoja.cell(numero, columna)
-			celda._style = estilo
-			_escribir_celda(celda, fila.get(campo))
 
-	numero_total = _FILA_TOTAL_PLANTILLA + desplazamiento
-	for columna, campo in enumerate(COLUMNAS[6:], start=7):
-		total = sum((fila.get(campo, _CERO) for fila in filas), _CERO)
-		_escribir_celda(hoja.cell(numero_total, columna), total)
+def _escribir_totales(hoja, numero_total: int, filas: list[dict]) -> None:
+	control = numero_total + 1
+	hoja.merge_cells(f"A{control}:F{control}")
+	hoja.merge_cells(f"R{control}:X{control}")
+	hoja[f"A{control}"] = "Total exportado por KontaFlow (control)"
+	diferencias = []
+	fuente = Font(name="Arial", size=9, color="FF666666", italic=True)
+	for columna in _COLUMNAS_TOTALES:
+		celda_total = f"{columna}{numero_total}"
+		hoja[celda_total] = f"=ROUND(SUM({columna}{_PRIMER_DETALLE}:{columna}{numero_total - 1}),2)"
+		columnas = COLUMNAS[6:14] if columna == "O" else (COLUMNAS[column_index_from_string(columna) - 1],)
+		total = sum((fila.get(campo, _CERO) for fila in filas for campo in columnas), _CERO)
+		celda_control = hoja[f"{columna}{control}"]
+		_escribir_celda(celda_control, total)
+		celda_control.number_format = hoja[celda_total].number_format.replace("[Red]", "")
+		celda_control.font = fuente
+		diferencias.append(f"ABS({celda_total}-{celda_control.coordinate})<{_TOLERANCIA_CONTROL}")
 
-	nota = _nota_no_sujetas(filas)
-	if nota:
-		hoja.cell(numero_total + 5, 1, nota)
-
-	with BytesIO() as salida:
-		libro.save(salida)
-		return salida.getvalue()
+	estado = hoja[f"R{control}"]
+	estado.value = (
+		f'=IF(AND({",".join(diferencias)}),"Cuadra con la exportación","Editado a mano: revisa los totales")'
+	)
+	for celda in (hoja[f"A{control}"], estado):
+		celda.font = fuente
+		celda.alignment = Alignment(horizontal="left")
+	for primera, ultima in (("G", "Q"), ("Y", "AB")):
+		hoja.conditional_formatting.add(
+			f"{primera}{numero_total}:{ultima}{numero_total}",
+			FormulaRule(
+				formula=[f"ABS({primera}{numero_total}-{primera}{control})>={_TOLERANCIA_CONTROL}"],
+				font=Font(color="FF9C0006"),
+				fill=PatternFill(patternType="solid", fgColor="FFFFC7CE", bgColor="FFFFC7CE"),
+			),
+		)

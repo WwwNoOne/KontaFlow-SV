@@ -1,10 +1,12 @@
 """Pruebas del archivo y de la descarga de KF-05 con datos ficticios."""
 
 import json
+from collections import Counter
 from datetime import datetime
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 from xml.etree import ElementTree
 from zipfile import ZipFile
@@ -14,26 +16,28 @@ from frappe.handler import execute_cmd
 from frappe.tests import IntegrationTestCase, UnitTestCase
 from frappe.utils.response import build_response
 from openpyxl import load_workbook
+from openpyxl.formula.translate import Translator
+from openpyxl.utils.cell import get_column_letter
 from werkzeug.wrappers import Request
 
+from kontaflow_sv.ingesta.dte_compra import parsear_dte_compra
 from kontaflow_sv.ingesta.servicio import ingestar_dte_compra
+from kontaflow_sv.libro_compras import exportacion
 from kontaflow_sv.libro_compras.consulta import DOCTYPE
 from kontaflow_sv.libro_compras.vista_previa import vista_previa
 from kontaflow_sv.tests.fixtures import FixturesDePrueba, ccf_con_importes, nc_con_importes, nd_con_importes
+from kontaflow_sv.tests.formulas_libro_compras import diferencia, evaluar
 from kontaflow_sv.tests.limpieza import borrar_dte
-from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B, codigo
+from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B, a_json, codigo
 
 D = Decimal
 MES = "2026-09"
 API = "kontaflow_sv.api.exportar_libro_compras"
 XML = {"x": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 PLANTILLA = Path(__file__).resolve().parents[2] / "docs" / "formato-libros-contables.xlsx"
-TRIBUTOS = [
-	{"codigo": "20", "descripcion": "IVA", "valor": D("12.00")},
-	{"codigo": "D1", "descripcion": "FOVIAL", "valor": D("0.21")},
-	{"codigo": "C8", "descripcion": "COTRANS", "valor": D("0.32")},
-	{"codigo": "C5", "descripcion": "Informativo", "valor": D("8.90")},
-]
+COLUMNAS_TOTAL = (*"GHIJKLMNOPQ", "Y", "Z", "AA", "AB")
+CUADRA = "Cuadra con la exportación"
+EDITADO = "Editado a mano: revisa los totales"
 
 
 def _celda_xml(contenido: bytes, ref: str):
@@ -42,63 +46,366 @@ def _celda_xml(contenido: bytes, ref: str):
 	return xml.find(f".//x:c[@r='{ref}']", XML)
 
 
-class TestExportacionPura(UnitTestCase):
-	def test_nombre_sanea_caracteres_reservados(self):
-		from kontaflow_sv.libro_compras.exportacion import _nombre_archivo
+def _documentos():
+	ccf = ccf_con_importes(
+		1,
+		"2026-09-01",
+		gravada="10.11",
+		exenta="1.02",
+		no_suj="2.10",
+		iva="1.31",
+		**{"resumen.reteRenta": D("0.07")},
+	)
+	nc = nc_con_importes(
+		2,
+		fecha="2026-09-10",
+		gravada="30.22",
+		exenta="4.03",
+		no_suj="3.10",
+		iva="3.92",
+		fovial="0.21",
+		cotrans="0.32",
+		percibido="1.20",
+		retenido="0.80",
+	)
+	nd = json.loads(
+		nd_con_importes(
+			3,
+			fecha="2026-09-30",
+			gravada="5.33",
+			exenta="0.10",
+			iva="0.69",
+			fovial="0.11",
+			cotrans="0.12",
+			percibido="0.30",
+			retenido="0.20",
+		),
+		parse_float=D,
+	)
+	nd["documentoRelacionado"].append(
+		{
+			"tipoDocumento": "03",
+			"tipoGeneracion": 1,
+			"numeroDocumento": "00017",
+			"fechaEmision": "2026-09-02",
+		}
+	)
+	return ccf, nc, a_json(nd)
 
-		nombre = _nombre_archivo("Compañía: A/B*", MES)
+
+class _ComprobacionesXlsx:
+	def _comprobar_cabecera(self, hoja, empresa, nrc):
+		referencia = load_workbook(PLANTILLA)["LibroCompras"]
+		cabecera = {"C2": empresa, "B3": "SEPTIEMBRE", "E3": 2026, "B4": NIT_EMPRESA_A, "E4": nrc}
+		self.assertEqual(hoja.max_column, 31)
+		self.assertEqual(hoja.freeze_panes, "A8")
+		self.assertEqual(hoja["A1"].value, "LIBRO DE COMPRAS")
+		for fila in referencia.iter_rows(max_row=7):
+			for celda in fila:
+				actual = hoja[celda.coordinate]
+				self.assertEqual(actual.value, cabecera.get(celda.coordinate, celda.value), celda.coordinate)
+				self.assertEqual(actual._style, celda._style, celda.coordinate)
+		for letra, dimension in referencia.column_dimensions.items():
+			self.assertEqual(hoja.column_dimensions[letra].width, dimension.width)
+
+	def _comprobar_pie(self, hoja, fila_total, sumas):
+		control = fila_total + 1
+		modelo = load_workbook(PLANTILLA)["LibroCompras"]
+		# Las combinaciones de cabecera se conservan y las del pie se trasladan juntas.
+		cabecera = {str(r) for r in modelo.merged_cells.ranges if r.min_row < 44}
+		pie = {
+			f"A{fila_total}:F{fila_total}",
+			f"A{control}:F{control}",
+			f"R{control}:X{control}",
+			f"A{fila_total + 2}:F{fila_total + 2}",
+			f"G{fila_total + 2}:Q{fila_total + 2}",
+			f"A{fila_total + 3}:F{fila_total + 3}",
+		}
+		self.assertEqual(set(map(str, hoja.merged_cells.ranges)), cabecera | pie)
+		self.assertEqual(hoja[f"A{fila_total}"].value, modelo["A44"].value)
+		self.assertEqual(hoja[f"A{control}"].value, "Total exportado por KontaFlow (control)")
+		for desfase in (0, 2, 3, 4):
+			self.assertEqual(
+				hoja.row_dimensions[fila_total + desfase].height,
+				modelo.row_dimensions[44 + desfase].height,
+			)
+			self.assertEqual(
+				[c._style for c in hoja[fila_total + desfase]], [c._style for c in modelo[44 + desfase]]
+			)
+		for letra, desfase in (("A", 2), ("G", 2), ("A", 3)):
+			self.assertEqual(
+				hoja[f"{letra}{fila_total + desfase}"].value, modelo[f"{letra}{44 + desfase}"].value
+			)
+		for col in range(2, 32):
+			letra = get_column_letter(col)
+			celda = hoja.cell(fila_total, col)
+			if letra in COLUMNAS_TOTAL:
+				self.assertEqual(celda.data_type, "f", celda.coordinate)
+				self.assertEqual(celda.value, f"=ROUND(SUM({letra}8:{letra}{fila_total - 1}),2)")
+				esperado = D(sumas.get(letra, "0"))
+				self.assertEqual(evaluar(hoja, celda.coordinate), esperado, celda.coordinate)
+				fijo = hoja[f"{letra}{control}"]
+				self.assertEqual(fijo.data_type, "n")
+				self.assertEqual(D(str(fijo.value)), esperado, fijo.coordinate)
+				self.assertTrue(fijo.font.italic)
+				self.assertEqual(fijo.font.color.rgb, "FF666666")
+				self.assertNotIn("[Red]", fijo.number_format)
+			else:
+				self.assertIsNone(celda.value, celda.coordinate)
+				if letra != "R":
+					self.assertIsNone(hoja.cell(control, col).value)
+		self.assertEqual(hoja[f"R{control}"].data_type, "f")
+		self.assertEqual(evaluar(hoja, f"R{control}"), CUADRA)
+		self.assertFalse(
+			any(c.value is not None for fila in hoja.iter_rows(min_row=fila_total + 4) for c in fila)
+		)
+
+	def _comprobar_documentos(self, contenido, renta_nc="0.00"):
+		libro = load_workbook(BytesIO(contenido))
+		hoja = libro.active
+		self.assertEqual(libro.sheetnames, ["LibroCompras"])
+		self.assertTrue(libro.calculation.fullCalcOnLoad)
+		montos = (
+			("3.12", "10.11", "1.31", "14.54", "0.00", "0.00", None, None, "0.07", "14.54"),
+			("-7.13", "-30.22", "-3.92", "-41.27", "-0.80", "-1.20", "-0.21", "-0.32", renta_nc, "-41.80"),
+			("0.10", "5.33", "0.69", "6.12", "0.20", "0.30", "0.11", "0.12", "0.00", "6.35"),
+		)
+		for n, (tipo, dia, importes, relacionado) in enumerate(
+			zip(
+				("03", "05", "06"),
+				(1, 10, 30),
+				montos,
+				(None, codigo(500), f"{codigo(500)}; 00017"),
+				strict=True,
+			),
+			start=1,
+		):
+			fila = 7 + n
+			sello = "2026ABCDEF0123456789ABCDEF0123456789ABCD" if tipo == "03" else None
+			valores = {
+				"A": n,
+				"B": datetime(2026, 9, dia),
+				"C": codigo(n),
+				"D": "100001",
+				"E": "00000000000001",
+				"F": "PROVEEDOR DE PRUEBA, S.A. DE C.V.",
+				"R": "00000000000001",
+				"S": tipo,
+				"T": 3 if tipo == "03" else 4,
+				"U": f"DTE-{tipo}-M001P001-{n:015d}",
+				"V": sello,
+				"AD": relacionado,
+			}
+			for col in range(1, 32):
+				letra = get_column_letter(col)
+				if letra not in ("G", "J", "N", "O", "P", "Y", "Z", "AA", "AB", "AC"):
+					self.assertEqual(evaluar(hoja, f"{letra}{fila}"), valores.get(letra), f"{letra}{fila}")
+			for letra, importe in zip(
+				("G", "J", "N", "O", "P", "Y", "Z", "AA", "AB", "AC"), importes, strict=True
+			):
+				ref = f"{letra}{fila}"
+				if letra == "O":
+					self.assertEqual(evaluar(hoja, ref), D(importe))
+				elif importe is None:
+					self.assertIsNone(hoja[ref].value, ref)
+				else:
+					celda = _celda_xml(contenido, ref)
+					self.assertEqual(celda.get("t"), "n", ref)
+					self.assertEqual(celda.findtext("x:v", namespaces=XML), importe, ref)
+			self.assertEqual(hoja[f"A{fila}"].value, f'=IF(C{fila}="","",COUNTA($C$8:C{fila}))')
+			rango = f"G{fila}:N{fila}"
+			self.assertEqual(
+				hoja[f"O{fila}"].value, f'=IF(OR(C{fila}="",COUNT({rango})=0),"",ROUND(SUM({rango}),2))'
+			)
+			for letra in ("R", "S", "U"):
+				self.assertEqual(hoja[f"{letra}{fila}"].data_type, "s")
+			self.assertEqual(hoja[f"T{fila}"].data_type, "n")
+			self.assertEqual(hoja[f"B{fila}"].data_type, "d")
+		self._comprobar_pie(
+			hoja,
+			11,
+			{
+				"G": "-3.91",
+				"J": "-14.78",
+				"N": "-1.92",
+				"O": "-20.61",
+				"P": "-0.60",
+				"Y": "-0.90",
+				"Z": "-0.10",
+				"AA": "-0.20",
+				"AB": str(D("0.07") + D(renta_nc)),
+			},
+		)
+		return hoja
+
+
+class TestExportacionPura(_ComprobacionesXlsx, UnitTestCase):
+	def test_nombre_sanea_caracteres_reservados(self):
+		nombre = exportacion._nombre_archivo("Compañía: A/B*", MES)
 		self.assertEqual(nombre, "Compania_ A_B__Libro de compras_2026-09_borradores.xlsx")
 
+	def test_plantilla_del_paquete_coincide_con_docs(self):
+		paquete = load_workbook(exportacion._PLANTILLA)
+		self.assertEqual(paquete.sheetnames, ["LibroCompras"])
+		referencia = load_workbook(PLANTILLA)["LibroCompras"]
+		hoja = paquete.active
+		self.assertEqual(hoja.dimensions, "A1:AE48")
+		self.assertEqual(hoja.merged_cells.ranges, referencia.merged_cells.ranges)
+		self.assertEqual(hoja.freeze_panes, referencia.freeze_panes)
+		for fila in referencia.iter_rows(min_row=6, max_row=43):
+			for modelo in fila:
+				celda = hoja[modelo.coordinate]
+				self.assertEqual((celda.value, celda._style), (modelo.value, modelo._style), celda.coordinate)
+		for fila in range(8, 44):
+			self.assertEqual(hoja.row_dimensions[fila].height, referencia.row_dimensions[fila].height)
+			self.assertEqual((hoja[f"A{fila}"].data_type, hoja[f"O{fila}"].data_type), ("f", "f"))
+
 	def test_importe_con_mas_digitos_que_la_precision_de_float(self):
-		from kontaflow_sv.libro_compras.exportacion import _crear_xlsx
+		archivo = exportacion._crear_xlsx({}, [{"total_gravada": D("123456789012345.68")}])
+		for ref in ("J8", "J10", "O10"):
+			celda = _celda_xml(archivo, ref)
+			self.assertEqual(celda.get("t"), "n")
+			self.assertEqual(celda.findtext("x:v", namespaces=XML), "123456789012345.68")
 
-		archivo = _crear_xlsx({}, [{"total_gravada": D("123456789012345.68"), "total_no_suj": D(0)}])
-		celda = _celda_xml(archivo, "J8")
-		self.assertEqual(celda.get("t"), "n")
-		self.assertEqual(celda.findtext("x:v", namespaces=XML), "123456789012345.68")
-
-	def test_nota_no_sujetas_en_singular_y_plural(self):
-		from kontaflow_sv.libro_compras.exportacion import _nota_no_sujetas
-
-		cero, compra, credito = ({"total_no_suj": D(valor)} for valor in ("0", "2.10", "-3.10"))
-		self.assertIsNone(_nota_no_sujetas([cero]))
-		self.assertEqual(
-			_nota_no_sujetas([cero, compra]), "Compras no sujetas no incluidas: 1 documento por $2,10"
-		)
-		self.assertEqual(
-			_nota_no_sujetas([credito]), "Compras no sujetas no incluidas: 1 documento por -$3,10"
-		)
-		self.assertEqual(
-			_nota_no_sujetas([compra, credito]), "Compras no sujetas no incluidas: 2 documentos por -$1,00"
-		)
-		self.assertEqual(
-			_nota_no_sujetas([compra, {"total_no_suj": D("-2.10")}]),
-			"Compras no sujetas no incluidas: 2 documentos por $0,00",
-		)
-
-	def test_formato_de_duplicados_cubre_solo_el_detalle(self):
-		from kontaflow_sv.libro_compras.exportacion import _crear_xlsx
-
-		filas = []
-		for n in range(1, 41):
-			ccf = json.loads(ccf_con_importes(n, MES + "-15"))
-			filas.append(
-				{"numero_documento": ccf["identificacion"]["codigoGeneracion"], "total_no_suj": D(0)}
+	def test_mapea_y_firma_importes_de_los_tres_tipos(self):
+		borradores, importes, tributos, relacionados = [], [], [], []
+		for n, texto in enumerate(_documentos(), start=1):
+			datos = parsear_dte_compra(texto)
+			nombre = f"BORRADOR-{n}"
+			borradores.append(
+				frappe._dict(
+					datos["identificacion"]
+					| {"name": nombre}
+					| {f"emisor_{campo}": datos["emisor"][campo] for campo in ("nit", "nrc", "nombre")}
+				)
 			)
-		for cantidad, rango in ((1, "C8"), (35, "C8:C42"), (40, "C8:C47")):
-			with self.subTest(cantidad=cantidad):
-				archivo = _crear_xlsx({}, filas[:cantidad])
-				formatos = load_workbook(BytesIO(archivo)).active.conditional_formatting
-				duplicados = [
-					str(formato.sqref)
-					for formato in formatos
-					for regla in formatos[formato]
-					if regla.type == "duplicateValues"
-				]
-				self.assertEqual(duplicados, [rango])
+			# Simula renta guardada para ejercitar el signo de AB incluso en una nota v4.
+			if n == 2:
+				datos["resumen"]["retencion_renta"] = D("0.23")
+			importes.append(
+				frappe._dict(
+					{name: str(valor) for name, valor in datos["resumen"].items()}
+					| {"name": nombre, "receptor_nrc": datos["receptor"]["nrc"]}
+				)
+			)
+			tributos.extend(
+				frappe._dict(parent=nombre, codigo=t["codigo"], valor=str(t["valor"]))
+				for t in datos["tributos"]
+				if t["codigo"] in ("D1", "C8")
+			)
+			relacionados.extend(
+				frappe._dict(parent=nombre, numero_documento=r["numero_documento"])
+				for r in datos.get("documentos_relacionados", ())
+			)
+
+		def sql(consulta, parametros, *, as_dict):
+			self.assertTrue(as_dict)
+			if "CAST(`valor` AS CHAR)" in consulta:
+				return [t for t in tributos if t.parent in parametros["nombres"]]
+			if "numero_documento" in consulta:
+				self.assertEqual(parametros["nombres"], ("BORRADOR-2", "BORRADOR-3"))
+				return relacionados
+			return [
+				frappe._dict(
+					{campo: monto[campo] for campo in ("name", "receptor_nrc", *exportacion.IMPORTES_DTE)}
+				)
+				for monto in importes
+				if monto.name in parametros["nombres"]
+			]
+
+		db = SimpleNamespace(sql=sql, get_value=lambda *args: ("Empresa ficticia", NIT_EMPRESA_A))
+		with (
+			patch.object(frappe, "db", db),
+			patch.object(frappe, "has_permission"),
+			patch.object(exportacion, "consultar_borradores", return_value=borradores),
+		):
+			_, contenido = exportacion.generar_libro_compras("Empresa ficticia", MES)
+		hoja = self._comprobar_documentos(contenido, renta_nc="-0.23")
+		self._comprobar_cabecera(hoja, "Empresa ficticia", "200002")
+
+	def test_pie_y_duplicados_siguen_el_detalle(self):
+		filas = [{"codigo_generacion": codigo(n), "total_gravada": D("0.10")} for n in range(1, 41)]
+		for cantidad, rango in ((1, "C8"), (35, "C8:C42"), (36, "C8:C43"), (37, "C8:C44"), (40, "C8:C47")):
+			for repetir in (False, True) if cantidad > 1 else (False,):
+				with self.subTest(cantidad=cantidad, repetir=repetir):
+					detalle = filas[:cantidad]
+					if repetir:
+						detalle[-1] = detalle[-1] | {"codigo_generacion": codigo(1)}
+					archivo = exportacion._crear_xlsx({}, detalle)
+					hoja = load_workbook(BytesIO(archivo)).active
+					fila_total = 8 + cantidad
+					total = str(D("0.10") * cantidad)
+					self._comprobar_pie(hoja, fila_total, {"J": total, "O": total})
+					self.assertEqual(hoja.freeze_panes, "A8")
+					self.assertEqual(
+						[hoja.row_dimensions[f].height for f in range(8, fila_total)], [16] * cantidad
+					)
+					self.assertEqual(evaluar(hoja, f"A{fila_total - 1}"), cantidad)
+					formatos = hoja.conditional_formatting
+					self.assertEqual(
+						[str(formato.sqref) for formato in formatos],
+						[
+							rango,
+							f"G{fila_total}:Q{fila_total}",
+							f"Y{fila_total}:AB{fila_total}",
+						],
+					)
+					[regla] = formatos[rango]
+					self.assertEqual(regla.type, "duplicateValues")
+					self.assertEqual(regla.dxf.font.color.rgb, "FF9C0006")
+					self.assertEqual(regla.dxf.fill.bgColor.rgb, "FFFFC7CE")
+					conteos = Counter(
+						celda.value for fila in hoja[rango if cantidad > 1 else "C8:C8"] for celda in fila
+					)
+					self.assertEqual(
+						[valor for valor, conteo in conteos.items() if conteo > 1],
+						[codigo(1)] if repetir else [],
+					)
+
+	def test_estado_y_resaltado_cambian_al_editar_un_importe(self):
+		archivo = exportacion._crear_xlsx({}, [{"codigo_generacion": codigo(1), "total_gravada": D("0.10")}])
+		hoja = load_workbook(BytesIO(archivo)).active
+		(formato,) = hoja.conditional_formatting["G9:Q9"]
+		(formato_documental,) = hoja.conditional_formatting["Y9:AB9"]
+		self.assertEqual(formato.type, "expression")
+		self.assertEqual(formato.dxf.font.color.rgb, "FF9C0006")
+		self.assertEqual(formato.dxf.fill.bgColor.rgb, "FFFFC7CE")
+		self.assertEqual(formato.dxf.fill.fgColor.rgb, "FFFFC7CE")
+		self.assertEqual(formato.formula, ["ABS(G9-G10)>=0.005"])
+		self.assertEqual(formato_documental.formula, ["ABS(Y9-Y10)>=0.005"])
+		formula_j = Translator("=" + formato.formula[0], origin="G9").translate_formula("J9")[1:]
+		formula_n = Translator("=" + formato.formula[0], origin="G9").translate_formula("N9")[1:]
+		self.assertEqual(evaluar(hoja, "R10"), CUADRA)
+		self.assertFalse(diferencia(hoja, formula_j))
+		hoja["J10"] = D("0.104")
+		self.assertEqual(evaluar(hoja, "R10"), CUADRA)
+		self.assertFalse(diferencia(hoja, formula_j))
+		hoja["J10"] = D("0.105")
+		self.assertEqual(evaluar(hoja, "R10"), EDITADO)
+		self.assertTrue(diferencia(hoja, formula_j))
+		hoja["J10"] = D("0.10")
+		# Una edición de Excel deja un valor numérico en la celda.
+		hoja["J8"] = D("0.11")
+		self.assertEqual(evaluar(hoja, "J9"), D("0.11"))
+		self.assertEqual(evaluar(hoja, "O9"), D("0.11"))
+		self.assertEqual(evaluar(hoja, "R10"), EDITADO)
+		self.assertTrue(diferencia(hoja, formula_j))
+		self.assertFalse(diferencia(hoja, formula_n))
+
+	def test_el_estado_compara_cada_columna_de_control(self):
+		for columna in exportacion._COLUMNAS_TOTALES:
+			with self.subTest(columna=columna):
+				archivo = exportacion._crear_xlsx(
+					{}, [{"codigo_generacion": codigo(1), "total_gravada": D("0.10")}]
+				)
+				hoja = load_workbook(BytesIO(archivo)).active
+				self.assertEqual(evaluar(hoja, "R10"), CUADRA)
+				# Un control distinto del total de esa columna debe delatar la edición.
+				hoja[f"{columna}10"] = D("5.00")
+				self.assertEqual(evaluar(hoja, "R10"), EDITADO)
 
 
-class TestDescargaLibroCompras(IntegrationTestCase):
+class TestDescargaLibroCompras(_ComprobacionesXlsx, IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
@@ -136,41 +443,10 @@ class TestDescargaLibroCompras(IntegrationTestCase):
 		self.assertEqual(libro.sheetnames, ["LibroCompras"])
 		return libro.active
 
-	def _comprobar_pie(self, hoja, fila_total, sumas):
-		self.assertEqual(tuple(c.value for c in hoja[fila_total - 1]), (None,) * 20)
-		self.assertEqual(
-			tuple(c.value for c in hoja[fila_total]),
-			(None, None, None, None, "TOTAL", None, *sumas),
-		)
-		self.assertEqual(hoja[f"E{fila_total + 3}"].value, "__________________________")
-		self.assertEqual(hoja[f"E{fila_total + 4}"].value, "  Nombre y Firma de Contador")
-		self.assertEqual(sum(c.value == "TOTAL" for c in hoja["E"]), 1)
-		self.assertFalse(any(c.data_type == "f" for fila in hoja.iter_rows() for c in fila))
-		self.assertFalse(
-			any(c.value is not None for fila in hoja.iter_rows(min_row=fila_total + 6) for c in fila)
-		)
-
 	def test_columnas_plantilla_mapeo_y_descarga(self):
-		primero = self._ingestar(
-			1,
-			"2026-09-01",
-			gravada="100.00",
-			exenta="5.05",
-			no_suj="2.10",
-			iva="12.00",
-			**{
-				"resumen.ivaPerci1": D("1.20"),
-				"resumen.ivaRete1": D("0.80"),
-				"resumen.tributos": TRIBUTOS,
-				"resumen.montoTotalOperacion": D("119.68"),
-				"resumen.totalPagar": D("120.08"),
-			},
-		)
-		self._ingestar(2, "2026-09-30", gravada="10.00", version_dte=4)
-		self._ingestar(3, "2026-10-01", gravada="30.00")
-		doc = frappe.get_doc(DOCTYPE, primero["name"])
-		self.assertCountEqual([t.codigo for t in doc.tributos], ["20", "D1", "C8", "C5"])
-
+		for texto in _documentos():
+			ingestar_dte_compra(self.empresa_a, texto)
+		self._ingestar(4, "2026-10-01", gravada="30.00", version_dte=4)
 		respuesta = self._descargar()
 		self.assertEqual(
 			respuesta.mimetype, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -179,124 +455,28 @@ class TestDescargaLibroCompras(IntegrationTestCase):
 			f"{self.empresa_a}_Libro de compras_{MES}_borradores.xlsx",
 			respuesta.headers["Content-Disposition"],
 		)
-		hoja = self._hoja(respuesta.data)
-		referencia = load_workbook(PLANTILLA)["LibroCompras"]
-		self.assertEqual(hoja.max_column, 20)
-		self.assertEqual(len(hoja.merged_cells.ranges), 15)
-		self.assertEqual(hoja.merged_cells.ranges, referencia.merged_cells.ranges)
-		cabecera = {"A1": self.empresa_a, "B3": "SEPTIEMBRE", "Q3": 2026, "B4": NIT_EMPRESA_A, "Q4": "200002"}
-		for fila in referencia.iter_rows(max_row=7):
-			for celda in fila:
-				actual = hoja[celda.coordinate]
-				self.assertEqual(actual.value, cabecera.get(celda.coordinate, celda.value))
-				self.assertEqual(actual._style, celda._style)
-		for letra, dimension in referencia.column_dimensions.items():
-			self.assertEqual(hoja.column_dimensions[letra].width, dimension.width)
-		for actual, modelo in ((8, 8), (9, 8), (11, 44), (14, 47), (15, 48)):
-			self.assertEqual([c._style for c in hoja[actual]], [c._style for c in referencia[modelo]])
-
-		self.assertEqual(
-			tuple(c.value for c in hoja[8]),
-			(
-				1,
-				datetime(2026, 9, 1),
-				codigo(1),
-				"100001",
-				"00000000000001",
-				"PROVEEDOR DE PRUEBA, S.A. DE C.V.",
-				5.05,
-				None,
-				None,
-				100,
-				None,
-				None,
-				12,
-				0.21,
-				0.32,
-				None,
-				1.2,
-				117.05,
-				0.8,
-				None,
-			),
-		)
-		self.assertEqual(hoja["J8"].data_type, "n")
-		self.assertEqual((hoja["A9"].value, hoja["C9"].value), (2, codigo(2)))
-		self.assertEqual([hoja[f"{letra}9"].value for letra in "NOP"], [None, None, None])
-		self._comprobar_pie(hoja, 11, (5.05, 0, 0, 110, 0, 0, 13.3, 0.21, 0.32, 0, 1.2, 128.35, 0.8, 0))
-		self.assertEqual(hoja["A16"].value, "Compras no sujetas no incluidas: 1 documento por $2,10")
+		hoja = self._comprobar_documentos(respuesta.data)
+		self._comprobar_cabecera(hoja, self.empresa_a, "200002")
 
 	def test_notas_y_ccf_cuadran_con_la_vista_previa(self):
-		self._ingestar(1, "2026-09-01", gravada="10.11", exenta="1.02", no_suj="2.10", iva="1.31")
-		nc = ingestar_dte_compra(
-			self.empresa_a,
-			nc_con_importes(
-				2,
-				fecha="2026-09-10",
-				gravada="30.22",
-				exenta="4.03",
-				no_suj="3.10",
-				iva="3.92",
-				fovial="0.21",
-				cotrans="0.32",
-				percibido="1.20",
-				retenido="0.80",
-			),
-		)["name"]
-		ingestar_dte_compra(
-			self.empresa_a,
-			nd_con_importes(
-				3,
-				fecha="2026-09-30",
-				gravada="5.33",
-				exenta="0.10",
-				iva="0.69",
-				fovial="0.11",
-				cotrans="0.12",
-				percibido="0.30",
-				retenido="0.20",
-			),
-		)
-		self._ingestar(4, "2026-10-01", gravada="500")
-		antes = frappe.db.get_value(DOCTYPE, nc, ["modified", "total_exenta", "total_gravada", "iva"])
+		_, nc, _ = [ingestar_dte_compra(self.empresa_a, texto)["name"] for texto in _documentos()]
+		campos = ["modified", "total_exenta", "total_gravada", "iva", "monto_total_operacion"]
+		antes = frappe.db.get_value(DOCTYPE, nc, campos)
 		frappe.set_user(self.contador)
-		contenido = self._descargar().data
-		hoja = self._hoja(contenido)
+		hoja = self._hoja()
 		previa = vista_previa(self.empresa_a, MES)
-		self.assertEqual(tuple(D(str(valor)) for valor in antes[1:]), (D("4.03"), D("30.22"), D("3.92")))
 		self.assertEqual(
-			frappe.db.get_value(DOCTYPE, nc, ["modified", "total_exenta", "total_gravada", "iva"]), antes
+			tuple(D(str(valor)) for valor in antes[1:]), tuple(map(D, ("4.03", "30.22", "3.92", "41.80")))
 		)
-		self.assertEqual([hoja[f"C{fila}"].value for fila in (8, 9, 10)], [codigo(n) for n in (1, 2, 3)])
-		self.assertEqual([f["tipo_dte"] for f in previa["filas"]], ["03", "05", "06"])
+		self.assertEqual(frappe.db.get_value(DOCTYPE, nc, campos), antes)
+		self.assertEqual([fila["tipo_dte"] for fila in previa["filas"]], ["03", "05", "06"])
+		totales = previa["totales"]
+		self.assertEqual(evaluar(hoja, "J11"), totales["total_gravada"])
+		self.assertEqual(evaluar(hoja, "G11"), totales["total_exenta"] + totales["total_no_suj"])
+		self.assertEqual(evaluar(hoja, "N11"), totales["iva"])
+		self.assertLess(evaluar(hoja, "O11"), D(0))
 
-		def monto_xml(columna, fila):
-			return _celda_xml(contenido, f"{columna}{fila}").findtext("x:v", namespaces=XML)
-
-		for fila, importes in (
-			(9, ("-4.03", "-30.22", "-3.92", "-0.21", "-0.32", "-1.20", "-38.17", "-0.80")),
-			(10, ("0.10", "5.33", "0.69", "0.11", "0.12", "0.30", "6.12", "0.20")),
-			(12, ("-2.91", "-14.78", "-1.92", "-0.10", "-0.20", "-0.90", "-19.61", "-0.60")),
-		):
-			for columna, importe in zip("GJMNOQRS", importes, strict=True):
-				with self.subTest(fila=fila, columna=columna):
-					self.assertEqual(monto_xml(columna, fila), importe)
-
-		for fila in (8, 9, 10):
-			importes = [monto_xml(columna, fila) for columna in "GJM"]
-			self.assertEqual(D(monto_xml("R", fila)), sum(map(D, importes), D(0)))
-		self._comprobar_pie(
-			hoja, 12, (-2.91, 0, 0, -14.78, 0, 0, -1.92, -0.10, -0.20, 0, -0.90, -19.61, -0.60, 0)
-		)
-		for campo, columna in (("total_gravada", "J"), ("total_exenta", "G"), ("iva", "M")):
-			self.assertEqual(previa["totales"][campo], D(monto_xml(columna, 12)))
-		nota = hoja["A17"].value
-		self.assertEqual(nota, "Compras no sujetas no incluidas: 2 documentos por -$1,00")
-		self.assertEqual(
-			previa["totales"]["total_no_suj"], D(nota.split(" por ")[1].replace("$", "").replace(",", "."))
-		)
-
-	def test_mas_de_35_borradores_y_nrc_no_unico(self):
+	def test_mas_de_36_borradores_y_nrc_no_unico(self):
 		for n in range(38, 0, -1):
 			cabecera = {"receptor.nrc": "200003"} if n == 38 else {}
 			if n in (1, 2):
@@ -307,16 +487,15 @@ class TestDescargaLibroCompras(IntegrationTestCase):
 			else:
 				self._ingestar(n, gravada="1.00", **cabecera)
 		hoja = self._hoja()
-		self.assertIsNone(hoja["Q4"].value)
-		self.assertEqual([hoja[f"A{fila}"].value for fila in range(8, 46)], list(range(1, 39)))
+		self.assertIsNone(hoja["E4"].value)
+		self.assertEqual([evaluar(hoja, f"A{fila}") for fila in range(8, 46)], list(range(1, 39)))
 		self.assertEqual([hoja[f"C{fila}"].value for fila in range(8, 46)], [codigo(n) for n in range(1, 39)])
 		self.assertEqual([hoja[f"J{fila}"].value for fila in (8, 9)], [-1, 1])
 		self.assertEqual(
 			[str(formato.sqref) for formato in hoja.conditional_formatting],
-			["C8:C45"],
+			["C8:C45", "G46:Q46", "Y46:AB46"],
 		)
-		self._comprobar_pie(hoja, 47, (0, 0, 0, 36, 0, 0, 4.68, 0, 0, 0, 0, 40.68, 0, 0))
-		self.assertIsNone(hoja["A52"].value)
+		self._comprobar_pie(hoja, 46, {"J": "36", "N": "4.68", "O": "40.68"})
 
 	def test_exporta_solo_los_registros_visibles_de_la_empresa(self):
 		self._ingestar(1, gravada="10")
@@ -333,13 +512,14 @@ class TestDescargaLibroCompras(IntegrationTestCase):
 		with patch.object(frappe, "get_list", side_effect=restringir_registros):
 			hoja = self._hoja()
 		self.assertEqual(hoja["C8"].value, codigo(1))
-		self._comprobar_pie(hoja, 10, (0, 0, 0, 10, 0, 0, 1.3, 0, 0, 0, 0, 11.3, 0, 0))
+		self._comprobar_pie(hoja, 9, {"J": "10", "N": "1.30", "O": "11.30"})
 
 	def test_diez_importes_fraccionarios_en_el_xml(self):
 		for n in range(1, 11):
-			self._ingestar(n, gravada="0.10")
+			self._ingestar(n, gravada="0.10", version_dte=4)
 		contenido = self._descargar().data
 		self.assertEqual(_celda_xml(contenido, "J8").findtext("x:v", namespaces=XML), "0.10")
+		self.assertEqual(_celda_xml(contenido, "AB8").findtext("x:v", namespaces=XML), "0.00")
 		self.assertEqual(_celda_xml(contenido, "J19").findtext("x:v", namespaces=XML), "1.00")
 
 	def test_total_grande_en_el_xml(self):

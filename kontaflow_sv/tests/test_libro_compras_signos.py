@@ -39,7 +39,8 @@ class TestSignosLibroCompras(UnitTestCase):
 			"cotrans",
 			"iva_percibido",
 			"iva_retenido",
-			"total_compras",
+			"retencion_renta",
+			"monto_total_operacion",
 		)
 		importes = dict.fromkeys(campos, D("2.10")) | {"cero": D("0.00")}
 		original = importes.copy()

@@ -385,11 +385,29 @@ servicios y Desk como en KF-04.3 y usa los mismos borradores ficticios. Haz la
 descarga antes de ejecutar la limpieza de esa sección.
 
 1. Abre **Vista previa del Libro de Compras**. Selecciona la empresa de prueba, escribe `2026-09` y pulsa **Exportar libro de compras (Excel)**.
-2. Abre `<empresa>_Libro de compras_2026-09_borradores.xlsx`. Comprueba que tenga una sola hoja, **LibroCompras**, con las columnas A–T y la cabecera de la empresa, **SEPTIEMBRE**, **2026**, NIT y NRC. Los tres borradores deben ocupar las filas 8 a 10, en orden de emisión. La columna C muestra el código de generación de cada borrador.
-3. Comprueba que **TOTAL COMPRAS** (R) suma G a M por fila. El CCF aporta `12,33`, la nota de crédito `-38,17` y la nota de débito `6,12`. La fila **TOTAL** (E12) muestra `-2,91` en exentas (G), `-14,78` en gravadas (J), `-2,03` en crédito fiscal (M) y `-19,72` en **TOTAL COMPRAS** (R). Bajo el espacio para la firma debe aparecer «Compras no sujetas no incluidas: 2 documentos por -$1,00». Coteja G, J, M y la nota con los totales de la vista previa.
-4. Repite la descarga en una sesión privada con el usuario temporal limitado a la empresa A. La descarga requiere permiso **Exportar** sobre **KontaFlow DTE Compra**, permiso de lectura y acceso a la empresa. Comprueba que una empresa ajena se rechace.
-5. Con la misma empresa, cambia el mes a un período vacío, como `2026-10`, y pulsa **Exportar libro de compras (Excel)**. El navegador permanece en el reporte y Desk muestra «No hay borradores del Libro de Compras para la empresa y el mes indicados».
-6. Elimina los datos ficticios siguiendo la limpieza de KF-04.3.
+2. Abre `<empresa>_Libro de compras_2026-09_borradores.xlsx` en Excel o LibreOffice Calc y deja que se recalculen las fórmulas. Comprueba que tenga una sola hoja, **LibroCompras**, con columnas A–AE. La cabecera muestra el título en A1, la empresa en C2, **SEPTIEMBRE** en B3, **2026** en E3, el NIT en B4 y el NRC en E4. Los tres borradores ocupan las filas 8 a 10 en orden de emisión.
+3. Comprueba que O suma G a N por fila. El CCF aporta `14,43`, la nota de crédito `-41,27` y la nota de débito `6,12`. La fila **TOTALES DEL PERÍODO** (11) muestra `-3,91` en G, `-14,78` en J, `-2,03` en N y `-20,72` en O. Coteja G con la suma de **Exentas** y **No sujetas** de la vista previa, J con **Gravadas** y N con **IVA del DTE con signo**.
+4. En la fila 12, verifica que aparezca «Cuadra con la exportación». Cambia J8 de `10,11` a `10,12` y comprueba que J11 y O11 se recalculen y se resalten en rojo. Los valores de control en la fila 12 permanecen fijos y el estado cambia a «Editado a mano: revisa los totales». Deshaz la edición y comprueba que se restablezca el estado inicial.
+5. Repite la descarga en una sesión privada con el usuario temporal limitado a la empresa A. La descarga requiere permiso **Exportar** sobre **KontaFlow DTE Compra**, permiso de lectura y acceso a la empresa. Comprueba que una empresa ajena se rechace.
+6. Con la misma empresa, cambia el mes a un período vacío, como `2026-10`, y pulsa **Exportar libro de compras (Excel)**. El navegador permanece en el reporte y Desk muestra «No hay borradores del Libro de Compras para la empresa y el mes indicados».
+7. Elimina los datos ficticios siguiendo la limpieza de KF-04.3.
+
+| Columnas | Contenido exportado para los DTE 03, 05 y 06 |
+| --- | --- |
+| A–F | Correlativo con fórmula, fecha de emisión, código de generación con guiones, NRC, NIT y nombre del proveedor. La columna C resalta códigos duplicados dentro del detalle. |
+| G–I | Suma de exentas y no sujetas internas en G. H e I quedan vacías. |
+| J–M | Gravadas internas en J. K, L y M quedan vacías. |
+| N–Q | IVA guardado en N, total de compras con IVA en O, IVA retenido a terceros en P y Q vacía. |
+| R–V | NIT del proveedor como texto, tipo de DTE de dos caracteres, versión numérica, número de control y sello de recepción, si consta. |
+| W–X | Serie y resolución de documento impreso. Ambas quedan vacías. |
+| Y–AB | IVA percibido, FOVIAL (D1), COTRANS (C8) y retención de renta. AB usa `resumen.reteRenta` guardado del CCF v3. Para CCF v4 y notas v4 escribe cero porque esas versiones carecen del campo. |
+| AC–AE | Monto de operación del DTE en AC, referencias relacionadas en orden de registro en AD (separadas por punto y coma, vacío para CCF) y AE vacía. |
+
+El total en O comprende las bases y el crédito fiscal. Las compras a sujetos excluidos (Q), la retención de IVA (P), el IVA percibido (Y), las contribuciones (Z y AA) y la retención de renta (AB) tienen totales separados. AC es un dato de conciliación de cada DTE. Los importes de las notas de crédito se exportan con signo negativo.
+
+Las fórmulas (A, O, totales y estado de control) no llevan valor en caché: un visor que no recalcula (vista protegida, previsualizador del navegador o del correo) las muestra vacías hasta habilitar la edición; Excel y LibreOffice las calculan al abrir.
+
+G y J usan los importes guardados. Aplicar los descuentos de resumen por categoría (`descuGravada`, `descuExenta` y `descuNoSuj`) queda pendiente en KF-05-5.
 
 ## KF-06.1 · Ingerir una nota de crédito y una nota de débito
 

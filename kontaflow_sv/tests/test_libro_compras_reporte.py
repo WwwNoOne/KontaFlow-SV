@@ -97,6 +97,12 @@ class TestLibroComprasReporte(IntegrationTestCase):
 		)
 		self.assertRegex(script, r'fieldname:\s*"mes"[^}]*fieldtype:\s*"Data"[^}]*reqd:\s*1\b')
 
+	def test_boton_de_exportacion_en_desk(self):
+		script = get_script(REPORTE)["script"]
+		self.assertIn('add_inner_button(__("Exportar libro de compras (Excel)")', script)
+		self.assertIn('fetch("/api/method/kontaflow_sv.api.exportar_libro_compras"', script)
+		self.assertIn('method: "POST"', script)
+
 	def test_detalle_y_un_total_de_v3_y_v4(self):
 		self._ingestar(1, gravada="1.10", exenta="2.30")
 		self._ingestar(2, "2026-09-30", gravada="2.20", no_suj="0.40", version_dte=4)
