@@ -1,10 +1,10 @@
 # Contexto actual de KontaFlow SV
 
-Actualizado el 9 de noviembre de 2026. Punto de entrada para una sesión nueva o para retomar después de una compactación.
+Actualizado el 30 de noviembre de 2026. Punto de entrada para una sesión nueva o para retomar después de una compactación.
 
 ## Dónde continuar
 
-- Desde el 2026-11-19 `main` de esta carpeta contiene la app completa hasta `7f165d2` (KF-04.3, el reporte en Desk, sobre KF-04.2 aprobada en `668659f`). El bench sigue cargando la app desde el worktree `vivid-delphinium` (rama `claudette/kf-04-2-docs-review`, mismo código que `main`); consulta el [tablero](ARRANQUE.md) antes de ejecutar pruebas. No ejecutes dos suites a la vez sobre `kf.localhost`: provocan errores de MariaDB (1020 y 1213). Verifica `git status` antes de editar.
+- Al 2026-11-30 `main` (publicado en `origin/main`, `f1ee8f9`) contiene la app completa hasta KF-07. El bench carga la app desde la carpeta de `main`. Consulta el [tablero](ARRANQUE.md) antes de ejecutar pruebas. No ejecutes dos suites a la vez sobre `kf.localhost`: comprueba antes con `ps -eo pid,args | grep bench_helper`.
 - KF-04 a KF-06.2 están **hechas** y commiteadas en `main` (KF-06.1 `f9ec664`; menores `3c77353`; KF-06.2 `3fd4bcb`). KF-04-R se **cerró el 2026-11-30** por decisión de la persona responsable: el recorrido en Desk se hizo con los pasos de la [guía local](DESARROLLO_LOCAL.md) sin completar el asistente inicial (limitación anotada en el [tablero](ARRANQUE.md)). Desde el 2026-11-30 el bench carga la app desde la carpeta de `main`. KF-05-4 (exportación a la plantilla A:AE, `7b1abb5`) y KF-07 (sujeto excluido tipo 14, `2c43d75`) están **hechas** el 2026-11-30. Quedan sin tarea KF-05-5 (guardar descuentos por categoría para J y G) y las deudas de «KF-07 · Entrega y revisión» en el [tablero](ARRANQUE.md); pendiente el recorrido en Desk con un 14. KF-05 fue la exportación a Excel del Libro de Compras sobre la plantilla `docs/formato-libros-contables.xlsx` (mapeo y matriz de signos en el [tablero](ARRANQUE.md)). Con los roles vigentes, Claude planifica y delega a Codex (Sol 6.2) con `codex exec`, y dos revisores de solo lectura (Sonnet y Sol) auditan.
 - Los encargos vigentes están en [`docs/encargos/`](encargos/); el estado y los dictámenes, en el [tablero](ARRANQUE.md). La [visión original](Project_Context.md) y el [historial de entregas](HISTORIAL_KF01_KF03.md) quedan como referencia. El tablero refleja el estado actual.
 
