@@ -507,6 +507,17 @@ de los ítems, se crea el borrador con el valor recibido y una advertencia que i
 El esquema oficial solo describe `totalDescu` como «Total de Descuentos» y falta un DTE real
 verificable que confirme esa fórmula.
 
+Además, el parser del 14 añade advertencias (sin rechazar el borrador) en estos dos casos,
+a continuación de la de `resumen.totalDescu` (KF-07-2):
+
+- **Importe de cada ítem:** si `cuerpoDocumento[numItem].compra` difiere en más de `0,01` de
+  `cantidad × precioUni − montoDescu` (calculado con `Decimal` exacto, sin redondear antes de
+  comparar), se advierte indicando el número de ítem, la compra recibida y el importe esperado.
+- **Formato del documento del proveedor:** se guarda `receptor.numDocumento` tal como viene, sin
+  normalizar, y se advierte si con `tipoDocumento` `13` (DUI) no tiene exactamente el formato
+  `#########` o `########-#`, o si con `36` (NIT) no tiene exactamente el formato
+  `##############` o `####-######-###-#` (solo dígitos ASCII).
+
 Los importes del 14 se guardan sin signo negativo y suman en la salida. El subtotal de Q es el
 total de los ítems menos el descuento global, antes de retener la renta. La vista previa separa
 **Compras a sujetos excluidos** y **Retención de renta** en sus propias columnas. Las bases gravada,

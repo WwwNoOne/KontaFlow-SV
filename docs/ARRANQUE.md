@@ -42,7 +42,9 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-05-4 | Codex Sol 6.2 (ejecutor) | Hecha (2026-11-30; commit `7b1abb5` en `main`; doble revisión y archivo comprobado en una hoja de cálculo por la persona responsable) | Exportación a la plantilla nueva `LibroCompras` A:AE para 03, 05 y 06: datos como valores exactos, fórmulas vivas en N.º, O y totales, fila de control que avisa de ediciones a mano y resaltado de duplicados. Encargo [`KF-05-4.md`](encargos/KF-05-4.md). |
 | KF-05-5 | Gemini (ejecutor) | Hecha (2026-11-30; commit `41a35f1` en `main`); doble revisión aprobada (Sonnet y Gemini low); suite 135 unitarias y 128 de integración en verde; migración aplicada en `kf.localhost`. Encargo [`KF-05-5.md`](encargos/KF-05-5.md) | Guarda `descuGravada`, `descuExenta` y `descuNoSuj` del CCF; vista previa y J/G del libro netas de descuento global (decisión de la persona responsable). |
 | KF-07 | Codex Sol 6.2 (ejecutor) | Hecha (2026-11-30; commit `2c43d75` en `main`; doble revisión con iteración 2; suite 127 unitarias y 126 de integración en verde; migración aplicada). Recorrido en Desk con un 14 hecho el 2026-11-30 (ver «KF-07 · Recorrido en Desk») | Factura de sujeto excluido (14) v2: ingesta como borrador (empresa = emisor, proveedor = receptor, normalizado a `emisor_*`/`receptor_*`), vista previa con «Compras a sujetos excluidos» separada de las gravadas, y exportación con Q = `subTotal`, AB = `reteRenta`, AC, E/F/AE. Encargo [`KF-07.md`](encargos/KF-07.md). |
-| KF-07-1 | Gemini (ejecutor) | Hecha (2026-11-30), sin commit; doble revisión aprobada; recorrido en Desk hecho; suite 137 unitarias y 128 de integración en verde. Encargo [`KF-07-1.md`](encargos/KF-07-1.md) | Formulario: etiquetas de proveedor y empresa normalizadas; columna `compra` en los ítems del 14 en lugar de `venta_gravada`; `depends_on` en la fila del ítem. |
+| KF-07-1 | Gemini (ejecutor) | Hecha (2026-11-30; commit `5cfe791` en `main`); doble revisión aprobada; recorrido en Desk hecho; suite 137 unitarias y 128 de integración en verde. Encargo [`KF-07-1.md`](encargos/KF-07-1.md) | Formulario: etiquetas de proveedor y empresa normalizadas; columna `compra` en los ítems del 14 en lugar de `venta_gravada`; `depends_on` en la fila del ítem. |
+| KF-07-2 | Gemini (ejecutor) | Hecha (2026-11-30), sin commit; doble revisión aprobada e iteración 2; suite 142 unitarias y 128 de integración en verde. Encargo [`KF-07-2.md`](encargos/KF-07-2.md) | Deudas 2 y 3 de KF-07: advertencia si la `compra` de un ítem del 14 no cuadra y si el DUI o NIT del proveedor no tiene formato. Deuda 4 cerrada (la persona responsable deja «Retención de renta» para todos los tipos); deuda 5 cerrada (confirmación); deuda 1 cerrada (ver «KF-07 · Deuda 1»). |
+| KF-03-1 | Claude (planifica) | Pendiente, sin encargo (2026-11-30) | Aceptar el DTE envuelto en `dteJson` (sobre de exportación de algunos sistemas, con firma y respuesta de Hacienda): desenvolver y procesar el DTE interior con las mismas reglas. Es el único CCF v3 de la muestra que hoy se rechaza (68 de 69 aceptados). Soporte de versiones: la persona responsable confirma que los CCF v1 y v2 ya no circulan; se mantienen solo v3 y v4. |
 | KF-04-R | Revisor | Hecha (cerrada el 2026-11-30 por decisión de la persona responsable) | El recorrido en Desk se hizo sin completar el asistente inicial (indicador `is_setup_complete` de `frappe` y `kontaflow_sv` en 1 solo durante la prueba) y cubrió filtros, totales, advertencias, enlace, período vacío y usuario limitado. No se probó el flujo de un usuario nuevo con el asistente completo. |
 
 Estados de trabajo: **Lista para iniciar**, **En curso**, **En revisión**, **Bloqueada** y **Hecha**. Si una tarea depende de otra, habilítala cuando su dependencia quede cerrada. Cada entrega registra la base de Git, los archivos y las verificaciones en este tablero.
@@ -320,7 +322,7 @@ La exportación a Excel es KF-05 (arriba) y distingue el **subtotal de CCF** (`T
 4. La vista previa y el reporte ahora muestran «Retención de renta» también para 03/05/06 (coincide con AB; no estaba en el encargo).
 5. `LIMITE_FSE = 1e11` coincide con el `exclusiveMaximum` oficial del esquema (confirmado por Sol).
 
-**Pendiente:** autorización de commit de KF-07 por la persona responsable, recorrido en Desk con un 14 y abrir el XLSX de prueba (`libro_compras_KF-07_prueba.xlsx`) en una hoja de cálculo.
+**Estado (2026-11-30):** commit `2c43d75`; recorrido en Desk hecho (ver «KF-07 · Recorrido en Desk»). Pendiente: abrir el XLSX en una hoja de cálculo (no hay LibreOffice en el equipo).
 
 ### KF-05-5 · Entrega y revisión · 2026-11-30
 
@@ -332,7 +334,7 @@ La exportación a Excel es KF-05 (arriba) y distingue el **subtotal de CCF** (`T
 
 **Dato de la muestra:** ninguno de los 69 CCF reales trae descuentos globales mayores que cero; los 15 con `totalDescu` son descuentos por ítem, ya incluidos en las bases. Hoy el cambio no altera ningún libro real.
 
-**Cerrada:** commit `41a35f1` autorizado por la persona responsable el 2026-11-30. Sin push.
+**Cerrada:** commit `41a35f1` autorizado por la persona responsable el 2026-11-30 y publicado en `origin/main`.
 
 ### KF-07 · Recorrido en Desk · 2026-11-30
 
@@ -357,5 +359,24 @@ Orquestador, con `playwright-core` 1.65 y el Chromium en caché, `bench serve` y
 
 **Observación (sin tarea):** los campos `Currency` no indican moneda y el sitio de desarrollo tiene INR por defecto (no pasó por el asistente), por eso los importes de los ítems se ven con `₹`. Anotado en la guía.
 
+**Cerrada:** commit `5cfe791` autorizado por la persona responsable el 2026-11-30.
+
+### KF-07-2 · Entrega y revisión · 2026-11-30
+
+**Ejecutor:** Gemini (`gemini-4-neon-medium`). `_advertencias_fse` en `dte_compra.py`, llamada solo en la rama del 14 después de `_resumen_fse`: (1) por cada ítem, advertencia si `abs(compra − (cantidad × precioUni − montoDescu)) > 0,01` con `Decimal` exacto; (2) advertencia si `receptor.numDocumento` no tiene formato de DUI (`#########` o `########-#`) o de NIT (`##############` o `####-######-###-#`), solo dígitos ASCII; el valor se guarda tal como viene. Orden: `totalDescu`, ítems, documento. 03, 05 y 06 sin cambios. Mutaciones detectadas: tolerancia invertida, DUI de 8 dígitos y `\d` en lugar de `[0-9]` (informe del ejecutor, con restauración por hash).
+
+**Doble revisión.** `sonnet-reviewer` y Gemini low: aprobar. Hallazgo común (menor): `replace("-", …)` aceptaba guiones en cualquier posición (`-012345678`, `01234-5678`, `--06141234567890-`). **Iteración 2:** patrones anclados con `re.fullmatch` y `[0-9]`, comentario de por qué no se usa `digitos()` y pruebas de guiones mal colocados, 10 y 15 dígitos y dígitos de ancho completo. La iteración la verificó el orquestador contra el diff, sin repetir la doble revisión. Suite completa: **142 unitarias y 128 de integración en verde**; `ruff check` limpio.
+
+**Nota de entorno:** Gemini lanzó `bench` mediante `python3 -c` con `subprocess` y así alcanzó MariaDB, que su sandbox no alcanza directamente: con `command(python3)` permitido tiene acceso completo y puede correr suites. Se le exige comprobar antes que no haya otra en marcha (`bench_helper`).
+
 **Pendiente:** autorización de commit.
+
+### KF-07 · Deuda 1: validación contra el esquema oficial · 2026-11-30
+
+Análisis del orquestador con los 69 CCF reales de la muestra (todos v3):
+
+- **El parser actual acepta 68 de 69.** El rechazado es el único que viene envuelto en `dteJson` (ver KF-03-1). KontaFlow no valida contra el esquema completo al ingerir; valida y cuadra lo que consume el libro.
+- **Contra la copia pública de `fe-ccf-v3`, los 68 fallan.** Con decimales exactos (`parse_float=Decimal`) los fallos de `multipleOf` desaparecen (eran artefacto de `float`). Quedan: (1) **municipio** (64 receptores, 63 emisores): el esquema v3 ata cada departamento (`allOf/then`) a los códigos anteriores a la reforma territorial de 2024, y los documentos usan los 44 municipios nuevos del CAT-013 vigente (por ejemplo 05/26 «LA LIBERTAD ESTE», 04/36 «CHALATENANGO SUR»); el esquema v4 ya no impone ese patrón; (2) **propiedades extra en la raíz** (68): `selloRecibido`, `firmaElectronica`, `responseMH`… del sobre de transmisión; (3) sueltos: `tipoContingencia` = 0 en transmisión normal (2) y `receptor.correo` nulo (1). Ninguno afecta al Libro de Compras.
+- Informe con dos CCF resaltados entregado a la persona responsable en `~/Descargas/KF-07-deuda1/` (datos reales; no versionado).
+- **Cerrada el 2026-11-30 por decisión de la persona responsable:** no se valida contra el esquema completo al ingerir; validarlo rechazaría o llenaría de advertencias los documentos de emisores con sistemas antiguos, que hay que seguir aceptando. El parser sigue validando y cuadrando lo que consume el libro, y los fixtures se validan contra el esquema en las pruebas.
 

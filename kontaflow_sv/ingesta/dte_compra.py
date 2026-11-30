@@ -400,6 +400,31 @@ def _proveedor_fse(datos: dict, perfil: PerfilVersion) -> dict:
 	}
 
 
+# No se usa digitos(): descartaría letras y guiones de más y ocultaría el error de formato.
+_FORMATO_DOCUMENTO_FSE = {
+	"13": ("DUI", 9, re.compile(r"^(?:[0-9]{9}|[0-9]{8}-[0-9])$")),
+	"36": ("NIT", 14, re.compile(r"^(?:[0-9]{14}|[0-9]{4}-[0-9]{6}-[0-9]{3}-[0-9])$")),
+}
+
+
+def _advertencias_fse(proveedor: dict, items: list[dict]) -> list[str]:
+	advertencias = []
+	for item in items:
+		esperado = item["cantidad"] * item["precio_uni"] - item["monto_descu"]
+		if abs(item["compra"] - esperado) > TOLERANCIA:
+			advertencias.append(
+				f"cuerpoDocumento[{item['num_item']}].compra ({item['compra']}) "
+				f"no cuadra con cantidad * precioUni - montoDescu ({esperado})"
+			)
+	etiqueta, largo, patron = _FORMATO_DOCUMENTO_FSE[proveedor["tipo_documento"]]
+	num_doc = proveedor["nit"]
+	if not re.fullmatch(patron, num_doc):
+		advertencias.append(
+			f"receptor.numDocumento ({num_doc}) no tiene el formato de un {etiqueta} ({largo} dígitos)"
+		)
+	return advertencias
+
+
 def _resumen_fse(res: dict, items: list[dict]) -> tuple[dict, list[str]]:
 	_solo_campos(res, _CAMPOS_RESUMEN_FSE, "resumen.")
 
@@ -627,6 +652,7 @@ def _parsear(datos: dict, perfil: PerfilVersion) -> dict:
 	res = _objeto(datos, "resumen", "")
 	if es_fse:
 		resumen, advertencias = _resumen_fse(res, items)
+		advertencias.extend(_advertencias_fse(emisor, items))
 		tributos = []
 	else:
 		resumen, tributos, advertencias = _resumen_fiscal(res, items, perfil)

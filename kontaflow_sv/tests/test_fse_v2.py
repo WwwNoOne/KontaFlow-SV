@@ -169,6 +169,132 @@ class TestFseV2(UnitTestCase):
 			datos["advertencias"], ["resumen.totalDescu (1.26) no cuadra con el importe esperado (1.24)"]
 		)
 
+	def test_compra_de_item_advierte_si_descuadre_supera_un_centavo(self):
+		# Ítem que cuadra (fixture por defecto): sin advertencias.
+		self.assertEqual(parsear_dte_compra(fse_con_importes())["advertencias"], [])
+		# Descuadre de 0.01: dentro de la tolerancia, sin advertencia.
+		doc = _doc()
+		doc["cuerpoDocumento"][0]["precioUni"] = D("100.36")
+		datos = parsear_dte_compra(a_json(doc))
+		self.assertEqual(datos["advertencias"], [])
+		self.assertEqual(datos["items"][0]["compra"], D("100.24"))
+		# Descuadre de 0.02: se acepta el borrador con advertencia.
+		doc["cuerpoDocumento"][0]["precioUni"] = D("100.37")
+		datos = parsear_dte_compra(a_json(doc))
+		self.assertEqual(datos["items"][0]["compra"], D("100.24"))
+		self.assertEqual(
+			datos["advertencias"],
+			["cuerpoDocumento[1].compra (100.24) no cuadra con cantidad * precioUni - montoDescu (100.26)"],
+		)
+
+	def test_compra_de_item_dos_items_solo_advierte_el_descuadrado(self):
+		doc = _doc()
+		item_1 = doc["cuerpoDocumento"][0]
+		item_2 = item_1.copy()
+		item_1.update(numItem=1, cantidad=1, precioUni=D("50.00"), montoDescu=D("0"), compra=D("50.00"))
+		item_2.update(numItem=2, cantidad=2, precioUni=D("25.50"), montoDescu=D("0.50"), compra=D("50.24"))
+		doc["cuerpoDocumento"] = [item_1, item_2]
+		doc["resumen"].update(
+			totalCompra=D("100.24"),
+			descu=D("0"),
+			totalDescu=D("0.50"),
+			subTotal=D("100.24"),
+			reteRenta=D("10.02"),
+			totalPagar=D("90.22"),
+		)
+		datos = parsear_dte_compra(a_json(doc))
+		self.assertEqual(len(datos["items"]), 2)
+		self.assertEqual(
+			datos["advertencias"],
+			["cuerpoDocumento[2].compra (50.24) no cuadra con cantidad * precioUni - montoDescu (50.50)"],
+		)
+
+	def test_compra_de_item_con_decimales_usa_decimal_exacto(self):
+		# 3 * 1.3333 - 0 = 3.9999: con compra 4.00 difiere 0.0001 (sin advertencia);
+		# con compra 4.01 difiere 0.0101 > 0.01 (advierte; si se redondeara 3.9999 a 4.00 no advertiría).
+		for cantidad, precio, compra, esperado in (
+			(D("3"), D("1.3333"), D("4.00"), None),
+			(D("3"), D("1.3333"), D("4.01"), "3.9999"),
+			(D("1.5"), D("2.6666"), D("4.00"), None),
+			(D("1.5"), D("2.6666"), D("4.01"), "3.99990"),
+		):
+			with self.subTest(cantidad=cantidad, precio=precio, compra=compra):
+				doc = _doc()
+				doc["cuerpoDocumento"][0].update(
+					cantidad=cantidad, precioUni=precio, montoDescu=D("0"), compra=compra
+				)
+				doc["resumen"].update(
+					totalCompra=compra,
+					descu=D("0"),
+					totalDescu=D("0"),
+					subTotal=compra,
+					reteRenta=D("0"),
+					totalPagar=compra,
+				)
+				datos = parsear_dte_compra(a_json(doc))
+				if esperado is not None:
+					self.assertEqual(
+						datos["advertencias"],
+						[
+							f"cuerpoDocumento[1].compra ({compra}) "
+							f"no cuadra con cantidad * precioUni - montoDescu ({esperado})"
+						],
+					)
+				else:
+					self.assertEqual(datos["advertencias"], [])
+
+	def test_formato_documento_proveedor_solo_advierte_y_conserva_valor(self):
+		# Formatos válidos sin advertencia (DUI con y sin guion; NIT con y sin guiones).
+		for tipo, numero in (
+			("13", "012345678"),
+			("13", "01234567-8"),
+			("36", "06141234567890"),
+			("36", "0614-123456-789-0"),
+		):
+			with self.subTest(valido=(tipo, numero)):
+				datos = parsear_dte_compra(fse_con_importes(tipo_documento=tipo, num_documento=numero))
+				self.assertEqual(datos["emisor"]["nit"], numero)
+				self.assertEqual(datos["advertencias"], [])
+		# Formatos inválidos: se acepta el borrador, se conserva tal cual y se advierte.
+		for tipo, numero, esperado in (
+			("13", "01234567", "DUI (9 dígitos)"),
+			("13", "01234567A", "DUI (9 dígitos)"),
+			("13", "012345678A", "DUI (9 dígitos)"),
+			("13", "0123-4567-8", "DUI (9 dígitos)"),
+			("13", "-012345678", "DUI (9 dígitos)"),
+			("13", "012345678-", "DUI (9 dígitos)"),
+			("13", "01234-5678", "DUI (9 dígitos)"),
+			("13", "0123456789", "DUI (9 dígitos)"),
+			("13", "\uff10\uff11\uff12\uff13\uff14\uff15\uff16\uff17\uff18", "DUI (9 dígitos)"),
+			("36", "0614123456789", "NIT (14 dígitos)"),
+			("36", "0614123456789A", "NIT (14 dígitos)"),
+			("36", "06141234567890-", "NIT (14 dígitos)"),
+			("36", "0614-1234567890", "NIT (14 dígitos)"),
+			("36", "061412345678901", "NIT (14 dígitos)"),
+			("36", "--06141234567890-", "NIT (14 dígitos)"),
+		):
+			with self.subTest(invalido=(tipo, numero)):
+				datos = parsear_dte_compra(fse_con_importes(tipo_documento=tipo, num_documento=numero))
+				self.assertEqual(datos["emisor"]["nit"], numero)
+				self.assertEqual(
+					datos["advertencias"],
+					[f"receptor.numDocumento ({numero}) no tiene el formato de un {esperado}"],
+				)
+
+	def test_orden_de_advertencias_fse_conserva_total_descu_primero(self):
+		doc = _doc(tipo_documento="13", num_documento="1234")
+		doc["resumen"]["totalDescu"] = D("1.26")
+		doc["cuerpoDocumento"][0]["precioUni"] = D("100.37")
+		datos = parsear_dte_compra(a_json(doc))
+		self.assertEqual(
+			datos["advertencias"],
+			[
+				"resumen.totalDescu (1.26) no cuadra con el importe esperado (1.24)",
+				"cuerpoDocumento[1].compra (100.24) no cuadra con cantidad * precioUni - montoDescu (100.26)",
+				"receptor.numDocumento (1234) no tiene el formato de un DUI (9 dígitos)",
+			],
+		)
+
 	def test_limites_de_items_y_bytes(self):
 		doc = _doc()
 		doc["cuerpoDocumento"] *= 2000
