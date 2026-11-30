@@ -12,10 +12,9 @@ from frappe.utils.response import as_json
 from kontaflow_sv.ingesta.servicio import ingestar_dte_compra
 from kontaflow_sv.libro_compras.consulta import DOCTYPE
 from kontaflow_sv.libro_compras.vista_previa import COLUMNAS, COLUMNAS_MONETARIAS, vista_previa
-from kontaflow_sv.tests.fixtures import FixturesDePrueba
+from kontaflow_sv.tests.fixtures import FixturesDePrueba, ccf_con_importes, nc_con_importes, nd_con_importes
 from kontaflow_sv.tests.limpieza import borrar_dte
-from kontaflow_sv.tests.test_libro_compras_vista_previa import ccf_con_importes
-from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B
+from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B, codigo
 
 REPORTE = "Vista previa del Libro de Compras"
 MES = "2026-09"
@@ -64,8 +63,10 @@ class TestLibroComprasReporte(IntegrationTestCase):
 			[
 				"Borrador",
 				"Fecha de emisión",
+				"Tipo",
 				"Código de generación",
 				"Número de control",
+				"Documento relacionado",
 				"Sello de recepción",
 				"Proveedor",
 				"NIT del emisor",
@@ -73,7 +74,7 @@ class TestLibroComprasReporte(IntegrationTestCase):
 				"Gravadas",
 				"Exentas",
 				"No sujetas",
-				"IVA del DTE",
+				"IVA del DTE con signo",
 				"Advertencias",
 			],
 		)
@@ -114,6 +115,18 @@ class TestLibroComprasReporte(IntegrationTestCase):
 		self.assertEqual({campo: total[campo] for campo in COLUMNAS_MONETARIAS}, esperado["totales"])
 		self.assertEqual(total["total_gravada"], Decimal("3.30"))
 
+	def test_desk_muestra_notas_con_signo_y_referencia(self):
+		ingestar_dte_compra(self.empresa_a, nc_con_importes(1, gravada="20.00", iva="2.60"))
+		ingestar_dte_compra(self.empresa_a, nd_con_importes(2, gravada="10.00", iva="1.30"))
+		nc, nd, total = self._ejecutar()["result"]
+		self.assertEqual(
+			[(fila["tipo_dte"], fila["documento_relacionado"], fila["iva"]) for fila in (nc, nd)],
+			[("05", codigo(500), Decimal("-2.60")), ("06", codigo(500), Decimal("1.30"))],
+		)
+		self.assertEqual((total["emisor_nombre"], total["iva"]), ("Total", Decimal("-1.30")))
+		self.assertFalse(total.get("tipo_dte"))
+		self.assertFalse(total.get("documento_relacionado"))
+
 	def test_advertencias_se_unen_y_el_aviso_cuenta_borradores(self):
 		self._ingestar(
 			1,
@@ -140,7 +153,9 @@ class TestLibroComprasReporte(IntegrationTestCase):
 		self._ingestar(1, "2026-08-31", gravada="1.10")
 		resultado = self._ejecutar()
 		self.assertEqual(resultado["result"], [])
-		self.assertEqual(resultado["message"], "No hay borradores de CCF para la empresa y el mes indicados")
+		self.assertEqual(
+			resultado["message"], "No hay borradores del Libro de Compras para la empresa y el mes indicados"
+		)
 
 	def test_filtros_obligatorios_en_ejecucion_directa(self):
 		for filtros, mensaje in (

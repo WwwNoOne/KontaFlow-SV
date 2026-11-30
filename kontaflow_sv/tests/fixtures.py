@@ -14,7 +14,7 @@ from decimal import Decimal
 import frappe
 
 from kontaflow_sv.tests.limpieza import borrar_dte
-from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, a_json, codigo, construir_ccf
+from kontaflow_sv.tests.utilidades import ELIMINAR, NIT_EMPRESA_A, a_json, codigo, construir_ccf
 
 
 class FixtureYaExiste(RuntimeError):
@@ -104,21 +104,65 @@ class FixturesDePrueba:
 		self.empresas.clear()
 
 
-def nc_con_importes(n=1, receptor_nit=NIT_EMPRESA_A, *, gravada="100.00", iva="12.00"):
+def ccf_con_importes(
+	n, fecha, gravada="0", exenta="0", no_suj="0", iva=None, receptor_nit=NIT_EMPRESA_A, **kw
+):
+	"""CCF coherente de un solo ítem con los importes indicados. Sin ``iva`` se usa el 13 % redondeado,
+	que no produce advertencia; un ``iva`` distinto la produce."""
+	g, e, ns = Decimal(gravada), Decimal(exenta), Decimal(no_suj)
+	iva = (g * Decimal("0.13")).quantize(Decimal("0.01")) if iva is None else Decimal(iva)
+	sub_total = g + e + ns
+	cambios = {
+		"identificacion.fecEmi": fecha,
+		"cuerpoDocumento.1": ELIMINAR,
+		"cuerpoDocumento.0.cantidad": Decimal("1"),
+		"cuerpoDocumento.0.precioUni": sub_total,
+		"cuerpoDocumento.0.ventaGravada": g,
+		"cuerpoDocumento.0.ventaExenta": e,
+		"cuerpoDocumento.0.ventaNoSuj": ns,
+		"resumen.totalGravada": g,
+		"resumen.totalExenta": e,
+		"resumen.totalNoSuj": ns,
+		"resumen.subTotalVentas": sub_total,
+		"resumen.subTotal": sub_total,
+		"resumen.tributos": [{"codigo": "20", "descripcion": "IVA 13%", "valor": iva}],
+		"resumen.montoTotalOperacion": sub_total + iva,
+		"resumen.totalPagar": sub_total + iva,
+	}
+	return construir_ccf(n, receptor_nit=receptor_nit, **{**cambios, **kw})
+
+
+def nc_con_importes(n=1, receptor_nit=NIT_EMPRESA_A, **opciones):
 	"""Nota de crédito v4 ficticia; el IVA por defecto permite comprobar advertencias."""
-	return _nota_con_importes("05", n, receptor_nit, gravada, iva)
+	return _nota_con_importes("05", n, receptor_nit, **opciones)
 
 
-def nd_con_importes(n=2, receptor_nit=NIT_EMPRESA_A, *, gravada="100.00", iva="12.00"):
+def nd_con_importes(n=2, receptor_nit=NIT_EMPRESA_A, **opciones):
 	"""Nota de débito v4 ficticia."""
-	return _nota_con_importes("06", n, receptor_nit, gravada, iva)
+	return _nota_con_importes("06", n, receptor_nit, **opciones)
 
 
-def _nota_con_importes(tipo, n, receptor_nit, gravada, iva):
+def _nota_con_importes(
+	tipo,
+	n,
+	receptor_nit,
+	*,
+	fecha="2026-09-04",
+	gravada="100.00",
+	iva="12.00",
+	exenta="0",
+	no_suj="0",
+	fovial="0",
+	cotrans="0",
+	percibido="0",
+	retenido="0",
+):
 	doc = json.loads(construir_ccf(n, receptor_nit, version_dte=4), parse_float=Decimal)
 	for clave in ("otrosDocumentos", "selloRecibido"):
 		del doc[clave]
-	doc["identificacion"].update(tipoDte=tipo, numeroControl=f"DTE-{tipo}-M001P001-{n:015d}", fusion=None)
+	doc["identificacion"].update(
+		tipoDte=tipo, numeroControl=f"DTE-{tipo}-M001P001-{n:015d}", fecEmi=fecha, fusion=None
+	)
 	emisor = doc["emisor"]
 	del emisor["codEstable"], emisor["codPuntoVenta"]
 	receptor = doc["receptor"]
@@ -129,20 +173,32 @@ def _nota_con_importes(tipo, n, receptor_nit, gravada, iva):
 			"tipoDocumento": "03",
 			"tipoGeneracion": 2,
 			"numeroDocumento": codigo_relacionado,
-			"fechaEmision": "2026-09-01",
+			"fechaEmision": min(fecha, "2026-09-01"),
 		}
 	]
-	gravada, iva = Decimal(gravada), Decimal(iva)
+	gravada, iva, exenta, no_suj = map(Decimal, (gravada, iva, exenta, no_suj))
+	percibido, retenido = map(Decimal, (percibido, retenido))
+	subtotal = gravada + exenta + no_suj
+	tributos = [{"codigo": "20", "descripcion": "IVA", "valor": iva}]
+	monto = subtotal + iva
+	for codigo_tributo, descripcion, importe in (("D1", "FOVIAL", fovial), ("C8", "COTRANS", cotrans)):
+		valor = Decimal(importe)
+		if valor:
+			tributos.append({"codigo": codigo_tributo, "descripcion": descripcion, "valor": valor})
+			monto += valor
 	item = doc["cuerpoDocumento"][0]
 	del item["psv"]
 	item.update(
 		cantidad=1,
-		precioUni=gravada,
+		precioUni=subtotal,
 		ventaGravada=gravada,
+		ventaExenta=exenta,
+		ventaNoSuj=no_suj,
 		numeroDocumento=codigo_relacionado,
-		ivaPerci=0,
-		ivaRete=0,
+		ivaPerci=percibido,
+		ivaRete=retenido,
 		totalIva=iva,
+		tributos=[tributo["codigo"] for tributo in tributos],
 	)
 	doc["cuerpoDocumento"] = [item]
 	resumen = doc["resumen"]
@@ -160,11 +216,15 @@ def _nota_con_importes(tipo, n, receptor_nit, gravada, iva):
 		del resumen["numPagoElectronico"]
 	resumen.update(
 		totalGravada=gravada,
-		subTotalVentas=gravada,
+		totalExenta=exenta,
+		totalNoSuj=no_suj,
+		subTotalVentas=subtotal,
 		totalIva=iva,
+		ivaPerci=percibido,
+		ivaRete=retenido,
 		codigoRetencionMH=None,
-		tributos=[{"codigo": "20", "descripcion": "IVA", "valor": iva}],
-		montoTotalOperacion=gravada + iva,
-		totalPagar=gravada + iva,
+		tributos=tributos,
+		montoTotalOperacion=monto,
+		totalPagar=monto + percibido - retenido,
 	)
 	return a_json(doc)

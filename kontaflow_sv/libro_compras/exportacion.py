@@ -11,6 +11,7 @@ from frappe import _
 from openpyxl import load_workbook
 
 from kontaflow_sv.libro_compras.consulta import DOCTYPE, consultar_borradores
+from kontaflow_sv.libro_compras.signos import aplicar_signo
 from kontaflow_sv.libro_compras.vista_previa import COLUMNAS_MONETARIAS
 
 _PLANTILLA = Path(__file__).with_name("plantilla_libro_compras.xlsx")
@@ -34,7 +35,7 @@ _MESES = (
 _TRIBUTOS = {"D1": "fovial", "C8": "cotrans"}
 _CERO = Decimal(0)
 
-# Columnas contables de A a T. None indica que no hay un dato aplicable al CCF.
+# Columnas contables de A a T. None indica que no hay un dato aplicable para estos tipos de DTE.
 COLUMNAS = (
 	"correlativo",  # A
 	"fecha_emision",  # B
@@ -64,18 +65,19 @@ def generar_libro_compras(company: str, mes: str) -> tuple[str, bytes]:
 	borradores = consultar_borradores(company, mes)
 	frappe.has_permission(DOCTYPE, "export", throw=True)
 	if not borradores:
-		frappe.throw(_("No hay borradores de CCF para la empresa y el mes indicados"))
+		frappe.throw(_("No hay borradores del Libro de Compras para la empresa y el mes indicados"))
 
 	importes, nrc = _leer_importes([borrador.name for borrador in borradores])
 	filas = []
 	for correlativo, borrador in enumerate(borradores, start=1):
-		montos = _importes_con_signo(borrador.tipo_dte, importes[borrador.name])
+		montos = aplicar_signo(borrador.tipo_dte, importes[borrador.name])
 		filas.append(
 			{
 				**borrador,
 				**montos,
 				"correlativo": correlativo,
-				"numero_documento": _numero_documento(borrador),
+				"numero_documento": borrador.codigo_generacion,
+				"total_compras": _total_compras(montos),
 			}
 		)
 
@@ -90,26 +92,9 @@ def generar_libro_compras(company: str, mes: str) -> tuple[str, bytes]:
 	return _nombre_archivo(company, mes), _crear_xlsx(cabecera, filas)
 
 
-def _numero_documento(borrador: dict) -> str:
-	return borrador["codigo_generacion"]
-
-
-def _signo(tipo_dte: str) -> int:
-	if tipo_dte == "03":
-		return 1
-	raise frappe.ValidationError(f"No hay una regla de signo para el tipo de DTE {tipo_dte}.")
-
-
-def _total_compras_ccf(importes: dict[str, Decimal]) -> Decimal:
+def _total_compras(importes: dict[str, Decimal]) -> Decimal:
 	# G:M incluye exentas, gravadas y crédito fiscal. Las subcolumnas vacías aportan cero.
 	return sum((importes.get(campo, _CERO) for campo in COLUMNAS[6:13]), _CERO)
-
-
-def _importes_con_signo(tipo_dte: str, importes: dict[str, Decimal]) -> dict[str, Decimal]:
-	signo = _signo(tipo_dte)
-	montos = {campo: importe * signo for campo, importe in importes.items()}
-	montos["total_compras"] = _total_compras_ccf(montos)
-	return montos
 
 
 def _leer_importes(nombres: list[str]) -> tuple[dict[str, dict[str, Decimal]], str | None]:
@@ -152,12 +137,14 @@ def _nombre_archivo(company: str, mes: str) -> str:
 
 
 def _nota_no_sujetas(filas: list[dict]) -> str | None:
-	importes = [fila["total_no_suj"] for fila in filas if fila["total_no_suj"] > _CERO]
+	importes = [fila["total_no_suj"] for fila in filas if fila["total_no_suj"] != _CERO]
 	if importes:
-		total = format(sum(importes, _CERO), ".2f").replace(".", ",")
+		neto = sum(importes, _CERO)
+		importe = format(neto.copy_abs(), ".2f").replace(".", ",")
+		moneda = "-$" if neto < _CERO else "$"
 		cantidad = len(importes)
 		documentos = "documento" if cantidad == 1 else "documentos"
-		return f"Compras no sujetas no incluidas: {cantidad} {documentos} por ${total}"
+		return f"Compras no sujetas no incluidas: {cantidad} {documentos} por {moneda}{importe}"
 	return None
 
 

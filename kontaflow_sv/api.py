@@ -15,7 +15,7 @@ def ingestar_dte_compra(company: str, dte_json: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def exportar_libro_compras(company: str = "", mes: str = "") -> None:
-	"""Descarga los borradores de CCF del período en un libro de Excel."""
+	"""Descarga los borradores de CCF (03) y notas de crédito (05) y débito (06) del período en un libro de Excel."""
 	nombre, contenido = generar_libro_compras(company, mes)
 	frappe.response.update(
 		type="download",

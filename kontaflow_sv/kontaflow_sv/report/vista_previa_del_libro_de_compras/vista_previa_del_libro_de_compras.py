@@ -18,7 +18,7 @@ def execute(filters=None):
 	resultado = vista_previa(company, filtros.get("mes"))
 	columnas = _columnas()
 	if not resultado["filas"]:
-		return columnas, [], _("No hay borradores de CCF para la empresa y el mes indicados")
+		return columnas, [], _("No hay borradores del Libro de Compras para la empresa y el mes indicados")
 
 	moneda = frappe.get_cached_value("Company", company, "default_currency")
 	filas = []
@@ -49,8 +49,10 @@ def _columnas():
 	etiquetas = {
 		"name": (_("Borrador"), 180),
 		"fecha_emision": (_("Fecha de emisión"), 120),
+		"tipo_dte": (_("Tipo"), 75),
 		"codigo_generacion": (_("Código de generación"), 285),
 		"numero_control": (_("Número de control"), 250),
+		"documento_relacionado": (_("Documento relacionado"), 305),
 		"sello_recibido": (_("Sello de recepción"), 275),
 		"emisor_nombre": (_("Proveedor"), 240),
 		"emisor_nit": (_("NIT del emisor"), 135),
@@ -58,7 +60,7 @@ def _columnas():
 		"total_gravada": (_("Gravadas"), 145),
 		"total_exenta": (_("Exentas"), 145),
 		"total_no_suj": (_("No sujetas"), 145),
-		"iva": (_("IVA del DTE"), 145),
+		"iva": (_("IVA del DTE con signo"), 165),
 		"advertencias": (_("Advertencias"), 440),
 	}
 	tipos = {

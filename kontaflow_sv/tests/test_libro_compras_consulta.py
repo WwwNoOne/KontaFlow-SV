@@ -7,7 +7,7 @@ from frappe.tests import IntegrationTestCase
 
 from kontaflow_sv.ingesta import servicio
 from kontaflow_sv.libro_compras import consulta
-from kontaflow_sv.tests.fixtures import FixturesDePrueba
+from kontaflow_sv.tests.fixtures import FixturesDePrueba, nc_con_importes, nd_con_importes
 from kontaflow_sv.tests.limpieza import borrar_dte
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B, construir_ccf
 
@@ -123,13 +123,27 @@ class TestConsultaDeBorradores(IntegrationTestCase):
 			self.assertEqual(fila.tipo_dte, "03")
 			self.assertEqual(set(fila), set(consulta.CAMPOS))
 
-	def test_orden_por_fecha_y_nombre_independiente_del_orden_de_ingesta(self):
-		# Se ingesta al revés del orden esperado para que el orden de creación no lo enmascare
-		tarde = self._ingestar(1, "2026-09-20")
-		mismo_dia = [self._ingestar(n, "2026-09-05") for n in (4, 3, 2)]
-		esperado = [*sorted(mismo_dia), tarde]
-		self.assertEqual(self._nombres(self.empresa_a, "2026-09"), esperado)
-		self.assertEqual(sorted(mismo_dia)[0], mismo_dia[-1])  # el desempate por nombre sí actúa
+	def test_orden_y_filtros_con_los_tres_tipos(self):
+		tarde = servicio.ingestar_dte_compra(self.empresa_a, nc_con_importes(1, fecha="2026-09-30"))["name"]
+		nd = servicio.ingestar_dte_compra(self.empresa_a, nd_con_importes(4, fecha="2026-09-01"))["name"]
+		nc = servicio.ingestar_dte_compra(self.empresa_a, nc_con_importes(3, fecha="2026-09-01"))["name"]
+		ccf = self._ingestar(2, "2026-09-01")
+		frappe.db.set_value(DOCTYPE, self._ingestar(5, "2026-09-01"), "tipo_dte", "14")
+		frappe.db.set_value(DOCTYPE, self._ingestar(6, "2026-09-01"), "tipo_dte", "99")
+		servicio.ingestar_dte_compra(self.empresa_a, nc_con_importes(7, fecha="2026-08-31"))
+		servicio.ingestar_dte_compra(self.empresa_a, nd_con_importes(8, fecha="2026-10-01"))
+		servicio.ingestar_dte_compra(self.empresa_b, nd_con_importes(9, NIT_EMPRESA_B))
+		frappe.set_user(self.contador_a)
+		filas = consulta.consultar_borradores(self.empresa_a, "2026-09")
+		self.assertEqual(
+			[(f.name, f.tipo_dte) for f in filas],
+			[
+				(ccf, "03"),
+				(nc, "05"),
+				(nd, "06"),
+				(tarde, "05"),
+			],
+		)
 
 	def test_sin_limite_de_filas(self):
 		nombres = [self._ingestar(n, "2026-09-15") for n in range(1, 26)]

@@ -337,8 +337,7 @@ from getpass import getpass
 import frappe
 from frappe.utils.password import update_password
 from kontaflow_sv.ingesta.servicio import ingestar_dte_compra
-from kontaflow_sv.tests.fixtures import FixturesDePrueba
-from kontaflow_sv.tests.test_libro_compras_vista_previa import ccf_con_importes
+from kontaflow_sv.tests.fixtures import FixturesDePrueba, ccf_con_importes, nc_con_importes, nd_con_importes
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B
 
 frappe.set_user("Administrator")
@@ -349,19 +348,25 @@ ajena = fx.empresa("B", NIT_EMPRESA_B)
 usuario = fx.usuario("contador", empresa.name, "Accounts User")
 update_password(usuario, getpass("Contraseña temporal: "))
 dte_1 = ingestar_dte_compra(
-    empresa.name, ccf_con_importes(1, "2026-09-01", gravada="100.00", iva="12.00")
+    empresa.name,
+    ccf_con_importes(1, "2026-09-01", gravada="10.11", exenta="1.02", no_suj="2.10", iva="1.20"),
 )["name"]
-dte_2 = ingestar_dte_compra(
-    empresa.name, ccf_con_importes(2, "2026-09-30", gravada="10.00", version_dte=4)
+nc = ingestar_dte_compra(
+    empresa.name,
+    nc_con_importes(2, fecha="2026-09-10", gravada="30.22", exenta="4.03", no_suj="3.10", iva="3.92"),
+)["name"]
+nd = ingestar_dte_compra(
+    empresa.name,
+    nd_con_importes(3, fecha="2026-09-30", gravada="5.33", exenta="0.10", iva="0.69"),
 )["name"]
 frappe.db.commit()
-print(empresa.name, ajena.name, usuario, dte_1, dte_2)
+print(empresa.name, ajena.name, usuario, dte_1, nc, nd)
 ```
 
 1. Entra en `http://kf.localhost:8000` con `Administrator`. Busca **Vista previa del Libro de Compras** en la barra de búsqueda de Desk. Verifica que **Empresa** y **Mes** sean obligatorios y que el mes aparezca vacío al abrir el reporte sin parámetros.
-2. Selecciona la empresa A y escribe `2026-09`. Deben aparecer dos borradores y una fila **Total**. Comprueba el aviso de un borrador con advertencias, el detalle de IVA de `12,00` frente a una base de `100,00`, y el total de `110,00` gravadas y `13,30` de IVA del DTE. Exentas y no sujetas suman cero. Los separadores dependen del idioma del sitio.
-3. Abre el primer enlace en **Borrador**. Si se muestra un panel lateral, selecciona **Abrir en página completa**. Verifica que abra `dte_1` y que su estado sea **Borrador**. La fila **Total** debe tener vacía esa columna.
-4. Regresa al reporte, cambia el mes a `2026-10` y verifica que aparezca el mensaje «No hay borradores de CCF para la empresa y el mes indicados» con el reporte vacío.
+2. Selecciona la empresa A y escribe `2026-09`. Deben aparecer tres borradores de tipos **03**, **05** y **06** y una fila **Total**. **Documento relacionado** queda vacío para el CCF y muestra la referencia ficticia guardada para cada nota. El reporte muestra los importes con el signo del libro. El CCF y la nota de débito suman, y la nota de crédito resta. Comprueba el aviso de un borrador con advertencias por el IVA de `1,20` declarado en el CCF sobre una base de `10,11`. El total debe ser `-14,78` en gravadas, `-2,91` en exentas, `-1,00` en no sujetas y `-2,03` en **IVA del DTE con signo**. Los separadores dependen del idioma del sitio.
+3. Abre el enlace **Borrador** de la nota de crédito. Si se muestra un panel lateral, selecciona **Abrir en página completa**. Verifica que abra `nc` con estado **Borrador** y que conserve las gravadas de `30,22` y el IVA de `3,92` en positivo. La fila **Total** debe tener vacía la columna **Borrador**.
+4. Regresa al reporte, cambia el mes a `2026-10` y verifica que aparezca el mensaje «No hay borradores del Libro de Compras para la empresa y el mes indicados» con el reporte vacío.
 5. Abre una sesión privada con el usuario temporal. Repite la consulta y el enlace para la empresa A. Busca la empresa B en el filtro y comprueba que no se pueda seleccionar con ese usuario.
 
 Al terminar, cierra la sesión privada y elimina solo los datos de esta ejecución
@@ -376,24 +381,14 @@ frappe.db.commit()
 ## KF-05 · Exportar a Excel el Libro de Compras
 
 Usa un sitio de desarrollo con el asistente inicial completado. Arranca los
-servicios y Desk como en KF-04.3. Para preparar los datos ficticios, conserva la
-empresa, el usuario limitado y el segundo borrador de esa sección. Al crear el
-primer borrador, usa esta variante para comprobar exentas y no sujetas.
-
-```python
-dte_1 = ingestar_dte_compra(
-    empresa.name,
-    ccf_con_importes(
-        1, "2026-09-01", gravada="100.00", exenta="5.05", no_suj="2.10", iva="12.00"
-    ),
-)["name"]
-```
+servicios y Desk como en KF-04.3 y usa los mismos borradores ficticios. Haz la
+descarga antes de ejecutar la limpieza de esa sección.
 
 1. Abre **Vista previa del Libro de Compras**. Selecciona la empresa de prueba, escribe `2026-09` y pulsa **Exportar libro de compras (Excel)**.
-2. Abre `<empresa>_Libro de compras_2026-09_borradores.xlsx`. Comprueba que tenga una sola hoja, **LibroCompras**, con las columnas A–T y la cabecera de la empresa, **SEPTIEMBRE**, **2026**, NIT y NRC. Los dos borradores deben ocupar las filas 8 y 9, en orden de emisión.
-3. Comprueba **TOTAL** en E11 y los importes de esa fila. Debe mostrar `5,05` en exentas (G), `110,00` en gravadas (J), `13,30` en crédito fiscal (M) y `128,35` en **TOTAL COMPRAS** (R). Bajo el espacio para la firma debe aparecer «Compras no sujetas no incluidas: 1 documento por $2,10».
+2. Abre `<empresa>_Libro de compras_2026-09_borradores.xlsx`. Comprueba que tenga una sola hoja, **LibroCompras**, con las columnas A–T y la cabecera de la empresa, **SEPTIEMBRE**, **2026**, NIT y NRC. Los tres borradores deben ocupar las filas 8 a 10, en orden de emisión. La columna C muestra el código de generación de cada borrador.
+3. Comprueba que **TOTAL COMPRAS** (R) suma G a M por fila. El CCF aporta `12,33`, la nota de crédito `-38,17` y la nota de débito `6,12`. La fila **TOTAL** (E12) muestra `-2,91` en exentas (G), `-14,78` en gravadas (J), `-2,03` en crédito fiscal (M) y `-19,72` en **TOTAL COMPRAS** (R). Bajo el espacio para la firma debe aparecer «Compras no sujetas no incluidas: 2 documentos por -$1,00». Coteja G, J, M y la nota con los totales de la vista previa.
 4. Repite la descarga en una sesión privada con el usuario temporal limitado a la empresa A. La descarga requiere permiso **Exportar** sobre **KontaFlow DTE Compra**, permiso de lectura y acceso a la empresa. Comprueba que una empresa ajena se rechace.
-5. Con la misma empresa, cambia el mes a un período vacío, como `2026-10`, y pulsa **Exportar libro de compras (Excel)**. El navegador permanece en el reporte y Desk muestra «No hay borradores de CCF para la empresa y el mes indicados».
+5. Con la misma empresa, cambia el mes a un período vacío, como `2026-10`, y pulsa **Exportar libro de compras (Excel)**. El navegador permanece en el reporte y Desk muestra «No hay borradores del Libro de Compras para la empresa y el mes indicados».
 6. Elimina los datos ficticios siguiendo la limpieza de KF-04.3.
 
 ## KF-06.1 · Ingerir una nota de crédito y una nota de débito

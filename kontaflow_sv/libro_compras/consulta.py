@@ -13,9 +13,8 @@ from kontaflow_sv.ingesta.servicio import _tiene_acceso
 
 DOCTYPE = "KontaFlow DTE Compra"
 
-# Tipo de DTE que entra en la vista previa: Comprobante de Crédito Fiscal (v3 y v4). Las notas de
-# crédito y débito y el sujeto excluido se incorporarán por tipo, con sus propias reglas.
-TIPOS_DTE = ("03",)
+# CCF (v3 y v4), notas de crédito y débito (v4). Sujeto excluido queda para KF-07.
+TIPOS_DTE = ("03", "05", "06")
 
 CAMPOS = (
 	"name",
@@ -51,7 +50,7 @@ def periodo_del_mes(mes) -> tuple[date, date]:
 
 
 def consultar_borradores(company: str, mes: str) -> list[dict]:
-	"""Borradores de CCF de ``company`` con fecha de emisión en ``mes`` (``"AAAA-MM"``).
+	"""Borradores de CCF y notas de crédito y débito de ``company`` emitidos en ``mes`` (``"AAAA-MM"``).
 
 	Orden estable: fecha de emisión y, a igualdad, nombre del documento. Aplica los permisos del
 	usuario: sin acceso a la empresa (o si no existe) se lanza ``frappe.PermissionError`` con el mismo

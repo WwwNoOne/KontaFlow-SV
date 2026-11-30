@@ -1,5 +1,6 @@
 """Pruebas de las filas y los totales de la vista previa del Libro de Compras (KF-04.2). Datos ficticios."""
 
+import json
 from decimal import Decimal
 
 import frappe
@@ -7,40 +8,12 @@ from frappe.tests import IntegrationTestCase
 
 from kontaflow_sv.ingesta import servicio
 from kontaflow_sv.libro_compras import vista_previa as vp
-from kontaflow_sv.tests.fixtures import FixturesDePrueba
+from kontaflow_sv.tests.fixtures import FixturesDePrueba, ccf_con_importes, nc_con_importes, nd_con_importes
 from kontaflow_sv.tests.limpieza import borrar_dte
-from kontaflow_sv.tests.utilidades import ELIMINAR, NIT_EMPRESA_A, NIT_EMPRESA_B, codigo, construir_ccf
+from kontaflow_sv.tests.utilidades import ELIMINAR, NIT_EMPRESA_A, NIT_EMPRESA_B, a_json, codigo
 
 D = Decimal
 CERO = dict.fromkeys(vp.COLUMNAS_MONETARIAS, D(0))
-
-
-def ccf_con_importes(
-	n, fecha, gravada="0", exenta="0", no_suj="0", iva=None, receptor_nit=NIT_EMPRESA_A, **kw
-):
-	"""CCF coherente de un solo ítem con los importes indicados. Sin ``iva`` se usa el 13 % redondeado,
-	que no produce advertencia; un ``iva`` distinto la produce."""
-	g, e, ns = D(gravada), D(exenta), D(no_suj)
-	iva = (g * D("0.13")).quantize(D("0.01")) if iva is None else D(iva)
-	sub_total = g + e + ns
-	cambios = {
-		"identificacion.fecEmi": fecha,
-		"cuerpoDocumento.1": ELIMINAR,
-		"cuerpoDocumento.0.cantidad": D("1"),
-		"cuerpoDocumento.0.precioUni": sub_total,
-		"cuerpoDocumento.0.ventaGravada": g,
-		"cuerpoDocumento.0.ventaExenta": e,
-		"cuerpoDocumento.0.ventaNoSuj": ns,
-		"resumen.totalGravada": g,
-		"resumen.totalExenta": e,
-		"resumen.totalNoSuj": ns,
-		"resumen.subTotalVentas": sub_total,
-		"resumen.subTotal": sub_total,
-		"resumen.tributos": [{"codigo": "20", "descripcion": "IVA 13%", "valor": iva}],
-		"resumen.montoTotalOperacion": sub_total + iva,
-		"resumen.totalPagar": sub_total + iva,
-	}
-	return construir_ccf(n, receptor_nit=receptor_nit, **{**cambios, **kw})
 
 
 class TestVistaPrevia(IntegrationTestCase):
@@ -86,8 +59,10 @@ class TestVistaPrevia(IntegrationTestCase):
 			(
 				"name",
 				"fecha_emision",
+				"tipo_dte",
 				"codigo_generacion",
 				"numero_control",
+				"documento_relacionado",
 				"sello_recibido",
 				"emisor_nombre",
 				"emisor_nit",
@@ -100,6 +75,7 @@ class TestVistaPrevia(IntegrationTestCase):
 			),
 		)
 		self.assertEqual(fila["name"], nombre)
+		self.assertEqual((fila["tipo_dte"], fila["documento_relacionado"]), ("03", ""))
 		self.assertEqual(str(fila["fecha_emision"]), "2026-09-15")
 		self.assertEqual(fila["emisor_nombre"], "PROVEEDOR DE PRUEBA, S.A. DE C.V.")
 		self.assertEqual(fila["emisor_nit"], "00000000000001")
@@ -117,6 +93,57 @@ class TestVistaPrevia(IntegrationTestCase):
 			self.assertIsInstance(fila[columna], Decimal)
 			self.assertEqual(fila[columna], valor, columna)
 		self.assertEqual(fila["advertencias"], [])
+
+	def test_notas_con_signo_y_documentos_relacionados_en_orden(self):
+		self._ingestar(1, "2026-09-01", gravada="10.11", exenta="1.02", no_suj="2.10", iva="1.31")
+		nc = nc_con_importes(
+			2,
+			fecha="2026-09-10",
+			gravada="30.22",
+			exenta="4.03",
+			no_suj="3.10",
+			iva="3.92",
+		)
+		datos_nd = json.loads(
+			nd_con_importes(3, fecha="2026-09-30", gravada="5.33", exenta="0.10", iva="0.69"),
+			parse_float=D,
+		)
+		datos_nd["documentoRelacionado"].append(
+			{
+				"tipoDocumento": "03",
+				"tipoGeneracion": 1,
+				"numeroDocumento": "00017",
+				"fechaEmision": "2026-09-02",
+			}
+		)
+		for nota in (nc, a_json(datos_nd)):
+			servicio.ingestar_dte_compra(self.empresa_a, nota)
+		resultado = vp.vista_previa(self.empresa_a, "2026-09")
+		self.assertEqual(
+			[(f["tipo_dte"], f["documento_relacionado"]) for f in resultado["filas"]],
+			[("03", ""), ("05", codigo(500)), ("06", f"{codigo(500)}; 00017")],
+		)
+		for fila, importes in zip(
+			resultado["filas"],
+			[
+				("10.11", "1.02", "2.10", "1.31"),
+				("-30.22", "-4.03", "-3.10", "-3.92"),
+				("5.33", "0.10", "0", "0.69"),
+			],
+			strict=True,
+		):
+			self.assertEqual(tuple(fila[c] for c in vp.COLUMNAS_MONETARIAS), tuple(map(D, importes)))
+		self.assertEqual(
+			resultado["totales"],
+			{
+				"total_gravada": D("-14.78"),
+				"total_exenta": D("-2.91"),
+				"total_no_suj": D("-1.00"),
+				"iva": D("-1.92"),
+			},
+		)
+		self.assertTrue(all(isinstance(valor, Decimal) for valor in resultado["totales"].values()))
+		self._comprobar_cuadre(resultado)
 
 	def test_ccf_enteramente_exento_no_se_trata_como_gravado(self):
 		"""Con totalGravada 0 no se sustituye la base por el subtotal ni se calcula un 13 % (Oculus sí lo

@@ -18,9 +18,9 @@ from werkzeug.wrappers import Request
 
 from kontaflow_sv.ingesta.servicio import ingestar_dte_compra
 from kontaflow_sv.libro_compras.consulta import DOCTYPE
-from kontaflow_sv.tests.fixtures import FixturesDePrueba
+from kontaflow_sv.libro_compras.vista_previa import vista_previa
+from kontaflow_sv.tests.fixtures import FixturesDePrueba, ccf_con_importes, nc_con_importes, nd_con_importes
 from kontaflow_sv.tests.limpieza import borrar_dte
-from kontaflow_sv.tests.test_libro_compras_vista_previa import ccf_con_importes
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B, codigo
 
 D = Decimal
@@ -43,22 +43,6 @@ def _celda_xml(contenido: bytes, ref: str):
 
 
 class TestExportacionPura(UnitTestCase):
-	def test_signo_ccf_y_rechazo_de_tipos_sin_regla(self):
-		from kontaflow_sv.libro_compras.exportacion import _signo
-
-		self.assertEqual(_signo("03"), 1)
-		for tipo in ("05", "06", "14", "99"):
-			with self.subTest(tipo=tipo), self.assertRaisesRegex(frappe.ValidationError, f"signo.*{tipo}"):
-				_signo(tipo)
-
-	def test_el_signo_afecta_todos_los_importes_y_el_total(self):
-		from kontaflow_sv.libro_compras import exportacion as exp
-
-		importes = dict.fromkeys((*exp.IMPORTES_DTE, "fovial", "cotrans"), D("2"))
-		with patch.object(exp, "_signo", return_value=-1):
-			montos = exp._importes_con_signo("05", importes)
-		self.assertEqual(montos, dict.fromkeys(importes, D("-2")) | {"total_compras": D("-6")})
-
 	def test_nombre_sanea_caracteres_reservados(self):
 		from kontaflow_sv.libro_compras.exportacion import _nombre_archivo
 
@@ -76,15 +60,21 @@ class TestExportacionPura(UnitTestCase):
 	def test_nota_no_sujetas_en_singular_y_plural(self):
 		from kontaflow_sv.libro_compras.exportacion import _nota_no_sujetas
 
-		filas = []
-		for n, importe in enumerate(("0", "2.10", "3.05"), start=1):
-			ccf = json.loads(ccf_con_importes(n, MES + "-15", no_suj=importe), parse_float=D)
-			filas.append({"total_no_suj": ccf["resumen"]["totalNoSuj"]})
-		self.assertIsNone(_nota_no_sujetas(filas[:1]))
+		cero, compra, credito = ({"total_no_suj": D(valor)} for valor in ("0", "2.10", "-3.10"))
+		self.assertIsNone(_nota_no_sujetas([cero]))
 		self.assertEqual(
-			_nota_no_sujetas(filas[:2]), "Compras no sujetas no incluidas: 1 documento por $2,10"
+			_nota_no_sujetas([cero, compra]), "Compras no sujetas no incluidas: 1 documento por $2,10"
 		)
-		self.assertEqual(_nota_no_sujetas(filas), "Compras no sujetas no incluidas: 2 documentos por $5,15")
+		self.assertEqual(
+			_nota_no_sujetas([credito]), "Compras no sujetas no incluidas: 1 documento por -$3,10"
+		)
+		self.assertEqual(
+			_nota_no_sujetas([compra, credito]), "Compras no sujetas no incluidas: 2 documentos por -$1,00"
+		)
+		self.assertEqual(
+			_nota_no_sujetas([compra, {"total_no_suj": D("-2.10")}]),
+			"Compras no sujetas no incluidas: 2 documentos por $0,00",
+		)
 
 	def test_formato_de_duplicados_cubre_solo_el_detalle(self):
 		from kontaflow_sv.libro_compras.exportacion import _crear_xlsx
@@ -236,15 +226,96 @@ class TestDescargaLibroCompras(IntegrationTestCase):
 		self._comprobar_pie(hoja, 11, (5.05, 0, 0, 110, 0, 0, 13.3, 0.21, 0.32, 0, 1.2, 128.35, 0.8, 0))
 		self.assertEqual(hoja["A16"].value, "Compras no sujetas no incluidas: 1 documento por $2,10")
 
+	def test_notas_y_ccf_cuadran_con_la_vista_previa(self):
+		self._ingestar(1, "2026-09-01", gravada="10.11", exenta="1.02", no_suj="2.10", iva="1.31")
+		nc = ingestar_dte_compra(
+			self.empresa_a,
+			nc_con_importes(
+				2,
+				fecha="2026-09-10",
+				gravada="30.22",
+				exenta="4.03",
+				no_suj="3.10",
+				iva="3.92",
+				fovial="0.21",
+				cotrans="0.32",
+				percibido="1.20",
+				retenido="0.80",
+			),
+		)["name"]
+		ingestar_dte_compra(
+			self.empresa_a,
+			nd_con_importes(
+				3,
+				fecha="2026-09-30",
+				gravada="5.33",
+				exenta="0.10",
+				iva="0.69",
+				fovial="0.11",
+				cotrans="0.12",
+				percibido="0.30",
+				retenido="0.20",
+			),
+		)
+		self._ingestar(4, "2026-10-01", gravada="500")
+		antes = frappe.db.get_value(DOCTYPE, nc, ["modified", "total_exenta", "total_gravada", "iva"])
+		frappe.set_user(self.contador)
+		contenido = self._descargar().data
+		hoja = self._hoja(contenido)
+		previa = vista_previa(self.empresa_a, MES)
+		self.assertEqual(tuple(D(str(valor)) for valor in antes[1:]), (D("4.03"), D("30.22"), D("3.92")))
+		self.assertEqual(
+			frappe.db.get_value(DOCTYPE, nc, ["modified", "total_exenta", "total_gravada", "iva"]), antes
+		)
+		self.assertEqual([hoja[f"C{fila}"].value for fila in (8, 9, 10)], [codigo(n) for n in (1, 2, 3)])
+		self.assertEqual([f["tipo_dte"] for f in previa["filas"]], ["03", "05", "06"])
+
+		def monto_xml(columna, fila):
+			return _celda_xml(contenido, f"{columna}{fila}").findtext("x:v", namespaces=XML)
+
+		for fila, importes in (
+			(9, ("-4.03", "-30.22", "-3.92", "-0.21", "-0.32", "-1.20", "-38.17", "-0.80")),
+			(10, ("0.10", "5.33", "0.69", "0.11", "0.12", "0.30", "6.12", "0.20")),
+			(12, ("-2.91", "-14.78", "-1.92", "-0.10", "-0.20", "-0.90", "-19.61", "-0.60")),
+		):
+			for columna, importe in zip("GJMNOQRS", importes, strict=True):
+				with self.subTest(fila=fila, columna=columna):
+					self.assertEqual(monto_xml(columna, fila), importe)
+
+		for fila in (8, 9, 10):
+			importes = [monto_xml(columna, fila) for columna in "GJM"]
+			self.assertEqual(D(monto_xml("R", fila)), sum(map(D, importes), D(0)))
+		self._comprobar_pie(
+			hoja, 12, (-2.91, 0, 0, -14.78, 0, 0, -1.92, -0.10, -0.20, 0, -0.90, -19.61, -0.60, 0)
+		)
+		for campo, columna in (("total_gravada", "J"), ("total_exenta", "G"), ("iva", "M")):
+			self.assertEqual(previa["totales"][campo], D(monto_xml(columna, 12)))
+		nota = hoja["A17"].value
+		self.assertEqual(nota, "Compras no sujetas no incluidas: 2 documentos por -$1,00")
+		self.assertEqual(
+			previa["totales"]["total_no_suj"], D(nota.split(" por ")[1].replace("$", "").replace(",", "."))
+		)
+
 	def test_mas_de_35_borradores_y_nrc_no_unico(self):
 		for n in range(38, 0, -1):
 			cabecera = {"receptor.nrc": "200003"} if n == 38 else {}
-			self._ingestar(n, gravada="1.00", **cabecera)
+			if n in (1, 2):
+				crear_nota = nc_con_importes if n == 1 else nd_con_importes
+				ingestar_dte_compra(
+					self.empresa_a, crear_nota(n, fecha="2026-09-15", gravada="1.00", iva="0.13")
+				)
+			else:
+				self._ingestar(n, gravada="1.00", **cabecera)
 		hoja = self._hoja()
 		self.assertIsNone(hoja["Q4"].value)
 		self.assertEqual([hoja[f"A{fila}"].value for fila in range(8, 46)], list(range(1, 39)))
 		self.assertEqual([hoja[f"C{fila}"].value for fila in range(8, 46)], [codigo(n) for n in range(1, 39)])
-		self._comprobar_pie(hoja, 47, (0, 0, 0, 38, 0, 0, 4.94, 0, 0, 0, 0, 42.94, 0, 0))
+		self.assertEqual([hoja[f"J{fila}"].value for fila in (8, 9)], [-1, 1])
+		self.assertEqual(
+			[str(formato.sqref) for formato in hoja.conditional_formatting],
+			["C8:C45"],
+		)
+		self._comprobar_pie(hoja, 47, (0, 0, 0, 36, 0, 0, 4.68, 0, 0, 0, 0, 40.68, 0, 0))
 		self.assertIsNone(hoja["A52"].value)
 
 	def test_exporta_solo_los_registros_visibles_de_la_empresa(self):
@@ -285,7 +356,7 @@ class TestDescargaLibroCompras(IntegrationTestCase):
 			({"mes": MES}, "Indique la empresa"),
 			({"company": self.empresa_a}, "Indique el mes"),
 			(self.filtros | {"mes": "2026-13"}, "Indique el mes"),
-			(self.filtros, "No hay borradores de CCF para la empresa y el mes indicados"),
+			(self.filtros, "No hay borradores del Libro de Compras para la empresa y el mes indicados"),
 		):
 			with self.subTest(filtros=filtros), self.assertRaisesRegex(frappe.ValidationError, mensaje):
 				self._descargar(filtros)
