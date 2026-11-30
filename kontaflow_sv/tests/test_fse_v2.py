@@ -61,7 +61,18 @@ class TestFseV2(UnitTestCase):
 				"retencion_renta": D("9.91"),
 				"total_pagar": D("89.20"),
 				"monto_total_operacion": D("99.11"),
-				**dict.fromkeys(("total_gravada", "total_exenta", "total_no_suj", "iva"), D(0)),
+				**dict.fromkeys(
+					(
+						"total_gravada",
+						"total_exenta",
+						"total_no_suj",
+						"descu_gravada",
+						"descu_exenta",
+						"descu_no_suj",
+						"iva",
+					),
+					D(0),
+				),
 			},
 		)
 		self.assertTrue(all(isinstance(v, D) for v in datos["resumen"].values()))

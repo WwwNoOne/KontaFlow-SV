@@ -407,7 +407,19 @@ El total en O comprende las bases y el crédito fiscal. Las compras a sujetos ex
 
 Las fórmulas (A, O, totales y estado de control) no llevan valor en caché: un visor que no recalcula (vista protegida, previsualizador del navegador o del correo) las muestra vacías hasta habilitar la edición; Excel y LibreOffice las calculan al abrir.
 
-G y J usan los importes guardados. Aplicar los descuentos de resumen por categoría (`descuGravada`, `descuExenta` y `descuNoSuj`) queda pendiente en KF-05-5.
+G y J se exportan netas de los descuentos globales por categoría del CCF (`totalGravada − descuGravada` en J; `(totalExenta − descuExenta) + (totalNoSuj − descuNoSuj)` en G), y la vista previa muestra **Gravadas (netas)**, **Exentas (netas)** y **No sujetas (netas)** con el mismo criterio. Las notas (05 y 06) y el sujeto excluido (14) no traen descuentos globales por categoría, por lo que esos tres campos quedan en cero.
+
+Tras actualizar a KF-05-5, ejecuta la migración para crear los tres campos en **KontaFlow DTE Compra** y rellenar los borradores tipo `03` ya existentes (parche idempotente):
+
+```bash
+bench --site kf.localhost migrate
+```
+
+| Campo del DTE (CCF 03) | Campo del borrador | Uso en vista previa y Libro de Compras A:AE |
+| --- | --- | --- |
+| `resumen.descuGravada` | `descu_gravada` | Se resta de `total_gravada` en **Gravadas (netas)** y columna **J**. |
+| `resumen.descuExenta` | `descu_exenta` | Se resta de `total_exenta` en **Exentas (netas)** y columna **G**. |
+| `resumen.descuNoSuj` | `descu_no_suj` | Se resta de `total_no_suj` en **No sujetas (netas)** y columna **G**. |
 
 ## KF-06.1 · Ingerir una nota de crédito y una nota de débito
 

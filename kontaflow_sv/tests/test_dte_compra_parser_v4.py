@@ -75,6 +75,8 @@ class TestParserCCFv4(UnitTestCase):
 		"totalExenta",
 		"totalGravada",
 		"subTotalVentas",
+		"descuNoSuj",
+		"descuExenta",
 		"descuGravada",
 		"totalDescu",
 		"subTotal",

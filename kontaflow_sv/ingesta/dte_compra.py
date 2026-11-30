@@ -432,6 +432,9 @@ def _resumen_fse(res: dict, items: list[dict]) -> tuple[dict, list[str]]:
 	resumen = {
 		"total_compra": compra,
 		"total_descuentos": descuentos,
+		"descu_gravada": cero,
+		"descu_exenta": cero,
+		"descu_no_suj": cero,
 		"sub_total": subtotal,
 		"retencion_renta": renta,
 		"total_pagar": pagar,
@@ -666,6 +669,9 @@ def _resumen_fiscal(res: dict, items: list[dict], perfil: PerfilVersion) -> tupl
 		"total_gravada": imp("totalGravada", obligatorio=True),
 		"sub_total_ventas": imp("subTotalVentas"),
 		"total_descuentos": imp("totalDescu"),
+		"descu_gravada": imp(None if es_nota else "descuGravada"),
+		"descu_exenta": imp(None if es_nota else "descuExenta"),
+		"descu_no_suj": imp(None if es_nota else "descuNoSuj"),
 		"sub_total": imp(None if es_nota else "subTotal", obligatorio=True),
 		"iva_percibido": imp(perfil.clave_iva_percibido),
 		"iva_retenido": imp(perfil.clave_iva_retenido),
@@ -676,7 +682,6 @@ def _resumen_fiscal(res: dict, items: list[dict], perfil: PerfilVersion) -> tupl
 		"total_no_gravado": imp("totalNoGravado", permitir_negativo=True),
 		"total_pagar": imp("totalPagar", obligatorio=True),
 	}
-	descu_gravada = imp(None if es_nota else "descuGravada")
 	if tipo == "06":
 		if "numPagoElectronico" not in res:
 			raise DTEInvalido("Falta resumen.numPagoElectronico")
@@ -744,7 +749,18 @@ def _resumen_fiscal(res: dict, items: list[dict], perfil: PerfilVersion) -> tupl
 
 	# --- Cuadres que fallan en documentos reales: advertencias, no rechazo
 	advertencias = []
-	iva_esperado = (resumen["total_gravada"] - descu_gravada) * Decimal("0.13")
+	if not es_nota:
+		for campo_descu, campo_total, etiqueta_descu, etiqueta_total in (
+			("descu_gravada", "total_gravada", "descuGravada", "totalGravada"),
+			("descu_exenta", "total_exenta", "descuExenta", "totalExenta"),
+			("descu_no_suj", "total_no_suj", "descuNoSuj", "totalNoSuj"),
+		):
+			if resumen[campo_descu] > resumen[campo_total]:
+				advertencias.append(
+					f"resumen.{etiqueta_descu} ({resumen[campo_descu]}) supera "
+					f"resumen.{etiqueta_total} ({resumen[campo_total]}); la base neta queda negativa."
+				)
+	iva_esperado = (resumen["total_gravada"] - resumen["descu_gravada"]) * Decimal("0.13")
 	if not es_nota or not resumen["total_descuentos"]:
 		# Las notas no desglosan el descuento gravado. Con descuento no se puede deducir esa base.
 		if abs(iva_esperado - iva) > TOLERANCIA:

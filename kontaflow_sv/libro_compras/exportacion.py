@@ -18,7 +18,7 @@ from openpyxl.worksheet.cell_range import CellRange
 
 from kontaflow_sv.ingesta.dte_compra import TIPO_FSE
 from kontaflow_sv.libro_compras.consulta import DOCTYPE, consultar_borradores
-from kontaflow_sv.libro_compras.signos import aplicar_signo
+from kontaflow_sv.libro_compras.signos import aplicar_signo, importes_netos
 from kontaflow_sv.libro_compras.vista_previa import CAMPOS_IMPORTES, _documentos_relacionados
 
 _PLANTILLA = Path(__file__).with_name("plantilla_libro_compras.xlsx")
@@ -96,7 +96,7 @@ def generar_libro_compras(company: str, mes: str) -> tuple[str, bytes]:
 	relacionados = _documentos_relacionados([b.name for b in borradores if b.tipo_dte in ("05", "06")])
 	filas = []
 	for borrador in borradores:
-		montos = aplicar_signo(borrador.tipo_dte, importes[borrador.name])
+		montos = aplicar_signo(borrador.tipo_dte, importes_netos(importes[borrador.name]))
 		nit = str(borrador.emisor_nit) if borrador.emisor_nit is not None else None
 		fila = {**borrador, "emisor_nit": nit}
 		if borrador.tipo_dte == TIPO_FSE:

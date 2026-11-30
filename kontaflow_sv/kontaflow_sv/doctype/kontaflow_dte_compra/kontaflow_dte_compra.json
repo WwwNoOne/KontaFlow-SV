@@ -38,6 +38,9 @@
   "total_compra",
   "sub_total_ventas",
   "total_descuentos",
+  "descu_gravada",
+  "descu_exenta",
+  "descu_no_suj",
   "sub_total",
   "cb_totales",
   "iva",
@@ -306,6 +309,30 @@
    "fieldname": "total_descuentos",
    "fieldtype": "Currency",
    "label": "Total de descuentos",
+   "precision": "2",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "descu_gravada",
+   "fieldtype": "Currency",
+   "label": "Descuento global a gravadas",
+   "precision": "2",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "descu_exenta",
+   "fieldtype": "Currency",
+   "label": "Descuento global a exentas",
+   "precision": "2",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "descu_no_suj",
+   "fieldtype": "Currency",
+   "label": "Descuento global a no sujetas",
    "precision": "2",
    "read_only": 1,
    "no_copy": 1

@@ -183,7 +183,7 @@ class TestVistaPrevia(IntegrationTestCase):
 				nombre = servicio.ingestar_dte_compra(self.empresa_a, texto)["name"]
 				filas = {f["name"]: f for f in vp.vista_previa(self.empresa_a, "2026-09")["filas"]}
 				self.assertEqual(filas[nombre]["iva"], D(iva))
-				self.assertEqual(filas[nombre]["total_gravada"], D("100.00"))
+				self.assertEqual(filas[nombre]["total_gravada"], D("90.00"))
 				self.assertEqual(bool(filas[nombre]["advertencias"]), avisa)
 
 	def test_sello_ausente_queda_vacio(self):

@@ -50,7 +50,7 @@ agy -p "<prompt de ejecución>" --model gemini-4-neon-medium --mode accept-edits
 agy -p "<prompt de revisión con el diff y criterios>" --model gemini-4-neon-low --mode plan
 ```
 
-Ejecuta `agy` desde la raíz del repositorio. Los comandos de terminal de `agy` corren en su sandbox (`CASCADE_COMMANDS_AUTO_EXECUTION_PROCEED_IN_SANDBOX`). Si el sandbox bloquea el bench o MariaDB, el Orquestador ejecuta la suite por su cuenta.
+Ejecuta `agy` desde la raíz del repositorio. **En modo no interactivo (`-p`) `agy` deniega todo comando sin regla de permiso, y una sola denegación corta la sesión**. Pásale una lista de permitidos con `--settings <archivo.json>` (`{"permissions":{"allow":["command(git status)","command(bench)",...]}}`), pon `~/frappe-kf/tools/venv/bin` en el `PATH`, exporta `KF_ESQUEMA_CCF_V3` y `KF_ESQUEMAS_ZIP` antes de lanzarlo, y en el prompt exígele un comando simple por llamada (sin `&&`, `;`, `|` ni redirecciones) y que fije el directorio de trabajo desde la herramienta. Pasa el prompt desde un archivo con heredoc entre comillas (`<<'EOF'`) para que la shell no ejecute los backticks. Los comandos de terminal de `agy` corren en su sandbox (`CASCADE_COMMANDS_AUTO_EXECUTION_PROCEED_IN_SANDBOX`). El sandbox de `agy` **no alcanza MariaDB** (127.0.0.1:3307): el ejecutor corre las pruebas unitarias y el Orquestador corre `bench migrate` y la integración.
 
 **Doble revisión:** toda tarea pasa por los dos revisores (Sonnet y Gemini) de forma independiente. El Orquestador contrasta ambos informes, verifica cada hallazgo contra el código y decide.
 

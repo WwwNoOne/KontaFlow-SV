@@ -12,10 +12,11 @@ import frappe
 
 from kontaflow_sv.ingesta.dte_compra import TIPO_FSE
 from kontaflow_sv.libro_compras.consulta import DOCTYPE, consultar_borradores
-from kontaflow_sv.libro_compras.signos import aplicar_signo
+from kontaflow_sv.libro_compras.signos import aplicar_signo, importes_netos
 
 COLUMNAS_FISCALES = ("total_gravada", "total_exenta", "total_no_suj", "iva")
-CAMPOS_IMPORTES = (*COLUMNAS_FISCALES, "sub_total", "retencion_renta")
+CAMPOS_DESCUENTOS = ("descu_gravada", "descu_exenta", "descu_no_suj")
+CAMPOS_IMPORTES = (*COLUMNAS_FISCALES, *CAMPOS_DESCUENTOS, "sub_total", "retencion_renta")
 COLUMNAS_MONETARIAS = (*COLUMNAS_FISCALES, "compras_sujetos_excluidos", "retencion_renta")
 
 # Fila de la vista previa. Además de las columnas del libro, lleva la trazabilidad del DTE (código de
@@ -53,7 +54,7 @@ def vista_previa(company: str, mes: str) -> dict:
 		fila = {columna: r.get(columna) for columna in COLUMNAS if columna not in COLUMNAS_MONETARIAS}
 		fila["advertencias"] = (r.advertencias or "").splitlines()
 		fila["documento_relacionado"] = "; ".join(relacionados.get(r.name, ()))
-		montos = aplicar_signo(r.tipo_dte, importes[r.name])
+		montos = aplicar_signo(r.tipo_dte, importes_netos(importes[r.name]))
 		sub_total = montos.pop("sub_total")
 		montos["compras_sujetos_excluidos"] = sub_total if r.tipo_dte == TIPO_FSE else Decimal(0)
 		fila.update(montos)
