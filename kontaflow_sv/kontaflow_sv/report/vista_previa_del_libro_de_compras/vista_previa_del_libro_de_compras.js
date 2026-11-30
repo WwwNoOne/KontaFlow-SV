@@ -16,13 +16,18 @@ frappe.query_reports["Vista previa del Libro de Compras"] = {
 		},
 	],
 	onload(report) {
+		let exportando = false;
 		report.page.add_inner_button(__("Exportar libro de compras (Excel)"), async () => {
+			if (exportando) {
+				return;
+			}
 			const { company, mes } = report.get_filter_values();
 			if (!company || !mes) {
 				frappe.msgprint(__("Indica la empresa y el mes para exportar el libro de compras."));
 				return;
 			}
 
+			exportando = true;
 			const mensajeError = __("No se pudo exportar el libro de compras.");
 			try {
 				const respuesta = await fetch("/api/method/kontaflow_sv.api.exportar_libro_compras", {
@@ -56,6 +61,8 @@ frappe.query_reports["Vista previa del Libro de Compras"] = {
 				setTimeout(() => URL.revokeObjectURL(url), 1000);
 			} catch {
 				frappe.msgprint(mensajeError);
+			} finally {
+				exportando = false;
 			}
 		});
 	},
@@ -63,6 +70,7 @@ frappe.query_reports["Vista previa del Libro de Compras"] = {
 		if (column.fieldtype === "Data") {
 			value = frappe.utils.escape_html(value ?? "");
 		}
-		return default_formatter(value, row, column, data);
+		const html = default_formatter(value, row, column, data);
+		return column.fieldname === "advertencias" && value ? `<span class="text-danger">${html}</span>` : html;
 	},
 };

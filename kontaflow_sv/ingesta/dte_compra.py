@@ -316,14 +316,15 @@ def _documentos_relacionados(datos: dict) -> list[dict]:
 		ruta = f"documentoRelacionado[{posicion}]."
 		if not isinstance(referencia, dict):
 			raise DTEInvalido(f"documentoRelacionado[{posicion}] no es un objeto")
-		resultado.append(
-			{
-				"tipo_documento": _texto(referencia, "tipoDocumento", ruta),
-				"tipo_generacion": _entero(referencia, "tipoGeneracion", ruta),
-				"numero_documento": _texto(referencia, "numeroDocumento", ruta, max_largo=36),
-				"fecha_emision": _fecha(_texto(referencia, "fechaEmision", ruta), f"{ruta}fechaEmision"),
-			}
-		)
+		normalizada = {
+			"tipo_documento": _texto(referencia, "tipoDocumento", ruta),
+			"tipo_generacion": _entero(referencia, "tipoGeneracion", ruta),
+			"numero_documento": _texto(referencia, "numeroDocumento", ruta, max_largo=36),
+			"fecha_emision": _fecha(_texto(referencia, "fechaEmision", ruta), f"{ruta}fechaEmision"),
+		}
+		# Una referencia repetida (tras recortar espacios) se guarda una sola vez.
+		if normalizada not in resultado:
+			resultado.append(normalizada)
 	return resultado
 
 

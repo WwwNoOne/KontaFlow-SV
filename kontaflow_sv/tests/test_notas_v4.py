@@ -95,6 +95,21 @@ class TestNotasV4(UnitTestCase):
 			):
 				parsear_dte_compra(a_json(doc))
 
+	def test_referencia_repetida_se_guarda_una_sola_vez(self):
+		for tipo, fixture in NOTAS.items():
+			doc = _doc(fixture)
+			referencia = dict(doc["documentoRelacionado"][0])
+			doc["documentoRelacionado"][0]["numeroDocumento"] = "00017"
+			doc["cuerpoDocumento"][0]["numeroDocumento"] = "00017"
+			con_espacio = dict(referencia, numeroDocumento="00017 ")
+			distinta = dict(referencia, numeroDocumento="00018")
+			doc["documentoRelacionado"] += [dict(doc["documentoRelacionado"][0]), con_espacio, distinta]
+			with self.subTest(tipo=tipo):
+				numeros = [
+					r["numero_documento"] for r in parsear_dte_compra(a_json(doc))["documentos_relacionados"]
+				]
+				self.assertEqual(numeros, ["00017", "00018"])
+
 	def test_espacio_solo_en_documento_relacionado(self):
 		for tipo, fixture in NOTAS.items():
 			doc = _doc(fixture)
