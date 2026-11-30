@@ -368,7 +368,10 @@ def _parsear(datos: dict, perfil: PerfilVersion) -> dict:
 	emisor = _parte(datos, "emisor", perfil)
 	receptor = _parte(datos, "receptor", perfil, clave_nit="numDocumento" if es_nota else "nit")
 	relacionados = _documentos_relacionados(datos) if es_nota else []
-	numeros_relacionados = {referencia["numero_documento"] for referencia in relacionados}
+	# Se compara el valor original (sin recortar): "00017 " no equivale a "00017".
+	numeros_relacionados = (
+		{ref["numeroDocumento"] for ref in datos["documentoRelacionado"]} if es_nota else set()
+	)
 
 	# --- Ítems
 	cuerpo = datos.get("cuerpoDocumento")
@@ -391,9 +394,9 @@ def _parsear(datos: dict, perfil: PerfilVersion) -> dict:
 		num_item = _entero(it, "numItem", ruta)
 		if es_nota:
 			numero_documento = _texto(it, "numeroDocumento", ruta, max_largo=36)
-			if numero_documento not in numeros_relacionados:
+			if it["numeroDocumento"] not in numeros_relacionados:
 				raise DTEInvalido(
-					f"El ítem {num_item} tiene numeroDocumento {numero_documento!r} "
+					f"El ítem {num_item} tiene numeroDocumento {it['numeroDocumento']!r} "
 					"que no figura en documentoRelacionado"
 				)
 			notas_item["numero_documento"] = numero_documento

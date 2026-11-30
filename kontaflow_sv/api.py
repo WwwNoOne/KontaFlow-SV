@@ -8,7 +8,7 @@ from kontaflow_sv.libro_compras.exportacion import generar_libro_compras
 def ingestar_dte_compra(company: str, dte_json: str) -> dict:
 	"""Registra un DTE de compra (CCF v3/v4, NC v4 o ND v4 en JSON) como borrador de la empresa indicada.
 
-	El tipo y la versión se toman de ``identificacion.version``; cualquier otra se rechaza.
+	El tipo se toma de ``identificacion.tipoDte`` y la versión de ``identificacion.version``; cualquier otra combinación se rechaza.
 	"""
 	return _ingestar_dte_compra(company, dte_json)
 

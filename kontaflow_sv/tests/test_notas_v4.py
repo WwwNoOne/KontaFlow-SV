@@ -52,12 +52,12 @@ class TestNotasV4(UnitTestCase):
 				parsear_dte_compra(a_json(doc))
 
 	def test_tipo_y_version_no_admitidos(self):
-		for tipo, version, mensaje in (
-			("14", 4, "tipo de DTE"),
-			("05", 3, "se admiten: 4"),
-			("06", 3, "se admiten: 4"),
+		for tipo, version, mensaje, fixture in (
+			("14", 4, "tipo de DTE", nc_con_importes),
+			("05", 3, "se admiten: 4", nc_con_importes),
+			("06", 3, "se admiten: 4", nd_con_importes),
 		):
-			doc = _doc(nc_con_importes)
+			doc = _doc(fixture)
 			doc["identificacion"].update(tipoDte=tipo, version=version)
 			with self.subTest(tipo=tipo), self.assertRaisesRegex(DTEInvalido, mensaje):
 				parsear_dte_compra(a_json(doc))
@@ -79,6 +79,43 @@ class TestNotasV4(UnitTestCase):
 					self.assertRaisesRegex(DTEInvalido, "documentoRelacionado"),
 				):
 					parsear_dte_compra(a_json(doc | invalido))
+
+	def test_numero_documento_item_se_compara_sin_recortar(self):
+		for tipo, fixture in NOTAS.items():
+			doc = _doc(fixture)
+			doc["documentoRelacionado"][0]["numeroDocumento"] = "00017"
+			doc["cuerpoDocumento"][0]["numeroDocumento"] = "00017"
+			with self.subTest(tipo=tipo, caso="exacto"):
+				resultado = parsear_dte_compra(a_json(doc))
+				self.assertEqual(resultado["items"][0]["numero_documento"], "00017")
+			doc["cuerpoDocumento"][0]["numeroDocumento"] = "00017 "
+			with (
+				self.subTest(tipo=tipo, caso="con espacio"),
+				self.assertRaisesRegex(DTEInvalido, "no figura en documentoRelacionado"),
+			):
+				parsear_dte_compra(a_json(doc))
+
+	def test_espacio_solo_en_documento_relacionado(self):
+		for tipo, fixture in NOTAS.items():
+			doc = _doc(fixture)
+			doc["documentoRelacionado"][0]["numeroDocumento"] = "00017 "
+			doc["cuerpoDocumento"][0]["numeroDocumento"] = "00017"
+			with (
+				self.subTest(tipo=tipo),
+				self.assertRaisesRegex(DTEInvalido, r"numeroDocumento '00017' que no figura"),
+			):
+				parsear_dte_compra(a_json(doc))
+
+	def test_mensaje_de_rechazo_muestra_el_valor_original(self):
+		for tipo, fixture in NOTAS.items():
+			doc = _doc(fixture)
+			doc["documentoRelacionado"][0]["numeroDocumento"] = "00017"
+			doc["cuerpoDocumento"][0]["numeroDocumento"] = "00017 "
+			with (
+				self.subTest(tipo=tipo),
+				self.assertRaisesRegex(DTEInvalido, r"numeroDocumento '00017 ' que no figura"),
+			):
+				parsear_dte_compra(a_json(doc))
 
 	def test_importes_negativos_y_cuadre_de_ventas(self):
 		for fixture in NOTAS.values():
@@ -108,6 +145,26 @@ class TestNotasV4(UnitTestCase):
 				resumen = parsear_dte_compra(fixture())["resumen"]
 				self.assertEqual(resumen["sub_total_ventas"], D("100.00"))
 
+	def test_tolerancia_de_subtotal_ventas_en_el_borde(self):
+		for tipo, fixture in NOTAS.items():
+			for diferencia, aceptada in ((D("0.01"), True), (D("-0.01"), True), (D("0.02"), False)):
+				doc = _doc(fixture)
+				doc["resumen"]["subTotalVentas"] = D("100.00") + diferencia
+				with self.subTest(tipo=tipo, diferencia=diferencia):
+					if aceptada:
+						resumen = parsear_dte_compra(a_json(doc))["resumen"]
+						self.assertEqual(resumen["sub_total_ventas"], D("100.00") + diferencia)
+					else:
+						with self.assertRaisesRegex(DTEInvalido, r"resumen\.subTotalVentas.*no cuadra"):
+							parsear_dte_compra(a_json(doc))
+
+	def test_rechaza_subtotal_ventas_ausente(self):
+		for tipo, fixture in NOTAS.items():
+			doc = _doc(fixture)
+			del doc["resumen"]["subTotalVentas"]
+			with self.subTest(tipo=tipo), self.assertRaisesRegex(DTEInvalido, "Falta .*subTotalVentas"):
+				parsear_dte_compra(a_json(doc))
+
 	def test_rechaza_referencia_de_item_ajena(self):
 		for tipo, fixture in NOTAS.items():
 			doc = _doc(fixture)
@@ -117,6 +174,19 @@ class TestNotasV4(UnitTestCase):
 				self.assertRaisesRegex(DTEInvalido, r"ítem 7.*numeroDocumento.*REFERENCIA-AJENA"),
 			):
 				parsear_dte_compra(a_json(doc))
+
+	def test_rechaza_item_sin_numero_documento(self):
+		casos = (
+			(None, r"Falta .*numeroDocumento"),
+			("", r"numeroDocumento está vacío"),
+			("  ", r"numeroDocumento está vacío"),
+		)
+		for tipo, fixture in NOTAS.items():
+			for valor, patron in casos:
+				doc = _doc(fixture)
+				doc["cuerpoDocumento"][0]["numeroDocumento"] = valor
+				with self.subTest(tipo=tipo, valor=valor), self.assertRaisesRegex(DTEInvalido, patron):
+					parsear_dte_compra(a_json(doc))
 
 	def test_acepta_referencia_de_item_declarada(self):
 		for tipo, fixture in NOTAS.items():
