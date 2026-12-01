@@ -46,8 +46,52 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-07-2 | Gemini (ejecutor) | Hecha (2026-11-30; commit `24ad35c` en `main`); doble revisión aprobada e iteración 2; suite 142 unitarias y 128 de integración en verde. Encargo [`KF-07-2.md`](encargos/KF-07-2.md) | Deudas 2 y 3 de KF-07: advertencia si la `compra` de un ítem del 14 no cuadra y si el DUI o NIT del proveedor no tiene formato. Deuda 4 cerrada (la persona responsable deja «Retención de renta» para todos los tipos); deuda 5 cerrada (confirmación); deuda 1 cerrada (ver «KF-07 · Deuda 1»). |
 | KF-03-1 | Gemini (ejecutor) | Hecha (2026-11-30; commit `4c74361` en `main`); doble revisión aprobada; suite 152 unitarias y 129 de integración en verde; muestra real 69 de 69. Encargo [`KF-03-1.md`](encargos/KF-03-1.md) | Aceptar el DTE envuelto en `dteJson` (sobre de exportación de algunos sistemas, con firma y respuesta de Hacienda): desenvolver y procesar el DTE interior con las mismas reglas. Es el único CCF v3 de la muestra que hoy se rechaza (68 de 69 aceptados). Soporte de versiones: la persona responsable confirma que los CCF v1 y v2 ya no circulan; se mantienen solo v3 y v4. |
 | KF-04-R | Revisor | Hecha (cerrada el 2026-11-30 por decisión de la persona responsable) | El recorrido en Desk se hizo sin completar el asistente inicial (indicador `is_setup_complete` de `frappe` y `kontaflow_sv` en 1 solo durante la prueba) y cubrió filtros, totales, advertencias, enlace, período vacío y usuario limitado. No se probó el flujo de un usuario nuevo con el asistente completo. |
+| KF-08.1 | Claude (planifica) | Pendiente, sin encargo | Catálogos de Hacienda como DocTypes con datos instalables (CAT-002, 012, 013 con los municipios de 2024, 014, 015, 019, 022). Ver «Hoja de ruta hacia la integración de IA». |
+| KF-08.2 | Claude (planifica) | Pendiente, sin encargo | Campos fiscales SV en Company, Supplier y Customer (NRC, actividad CAT-019, tipo de contribuyente, tipo de documento CAT-022, departamento y municipio), como campos propios de la app. |
+| KF-08.3 | Claude (planifica) | Pendiente, sin encargo | Catálogo de cuentas SV adaptado como plantilla instalable (base «El Salvador Standard» de ERPNext, limpio), con cuentas de IVA, retenciones, percepción, pago a cuenta, FOVIAL/COTRANS, ISSS/AFP, «Gastos por clasificar» y la marca `is_ai_selectable`. Requiere validación de un contador. |
+| KF-08.4 | Claude (planifica) | Pendiente, sin encargo | Plantillas de impuestos y categorías fiscales SV (IVA 13 %, exento, no sujeto, exportación 0 %, retención 1 %, percepción 1 %, renta 10 %, FOVIAL, COTRANS). Tasas a confirmar con un contador. |
+| KF-08.5 | Claude (planifica) | Pendiente, sin encargo | Alta de empresa SV reproducible: USD, `dd-mm-yyyy`, `America/El_Salvador`, año fiscal enero-diciembre, catálogo y plantillas aplicados, sin pasar el asistente a mano. |
+| KF-09 | Claude (planifica) | Pendiente, sin encargo | Proveedores desde el DTE: crear o emparejar el Supplier por NIT/NRC al ingerir, sin duplicados y respetando la empresa. |
+| KF-10 | Claude (planifica) | Pendiente; encargo tras definir la integración de IA | Asiento en borrador desde el DTE de compra, parte determinista (proveedor, IVA crédito fiscal, retenciones y percepción, FOVIAL/COTRANS, gasto en «Gastos por clasificar») con el punto de enganche para la clasificación. La clasificación y las revisiones las define la persona responsable. |
+| KF-11 | Claude (planifica) | Pendiente, sin encargo | Subida web de JSON para contadores (varios archivos, por empresa, con resumen de creados, existentes, rechazados y advertencias). Es también la entrada de lo que produzca Oculus v2. |
+| KF-12 | Claude (planifica) | Pendiente, sin encargo | DTE recibidos que faltan: 01 Factura (compra sin crédito fiscal, el IVA va al gasto) y 07 Comprobante de retención. |
+| KF-13 | Claude (planifica) | Pendiente, sin encargo | Ventas: ingesta de DTE emitidos (01, 03, 05, 06, 11) y Libro de Ventas a Contribuyentes y a Consumidor Final sobre las hojas de la plantilla. |
+| KF-14 | Claude (planifica) | Pendiente, sin encargo | Anexos del F-07 en CSV (compras, ventas a contribuyentes y consumidor final, sujetos excluidos, retenciones y percepciones). Formato a confirmar con la guía de Hacienda. |
+| KF-15 | Claude (planifica) | Pendiente, sin encargo | Despliegue en VPS con **`frappe_docker`** en **Contabo Cloud VPS 8** (decisiones de la persona responsable, 2026-11-30): Ubuntu 24.04 o Debian 12, MariaDB 11.8, HTTPS, región de EE. UU. (más cerca de El Salvador), copias diarias **fuera de Contabo**, entorno de pruebas; esquemas de Hacienda disponibles para las pruebas sin depender de esta computadora. |
+| KF-16 | Persona responsable (Oculus) / Claude (contrato) | Pendiente | Oculus v2, proyecto aparte: convierte en **JSON oficial del DTE** los DTE que algunas empresas aún entregan en papel o en PDF sin JSON, fuera del ERP. Entran por el parser actual (identidad por `codigoGeneracion`) mediante la API o la subida web (KF-11); falta definir la marca de procedencia (OCR) y su paso por revisión. |
+| KF-17 | Pendiente de diseño | Pendiente (anotada el 2026-11-30) | **Ingesta automatizada de datos** (descarga de correos). Oculus descarga todos los adjuntos y luego filtra JSON y PDF, lo que es riesgoso (adjuntos maliciosos), y no logró distinguir los correos ya leídos o etiquetados. Ver «Ingesta automatizada de datos (pendiente)». |
 
 Estados de trabajo: **Lista para iniciar**, **En curso**, **En revisión**, **Bloqueada** y **Hecha**. Si una tarea depende de otra, habilítala cuando su dependencia quede cerrada. Cada entrega registra la base de Git, los archivos y las verificaciones en este tablero.
+
+## Hoja de ruta hacia la integración de IA (2026-11-30)
+
+**Decisiones de la persona responsable (2026-11-30):**
+1. **Servidor en VPS.** Se desarrolla en esta computadora (personal) y se despliega en un VPS. Por eso **toda la configuración SV va dentro de la app como código** (fixtures, parches, instalación), nunca configurada a mano en el sitio: al instalar la app en el VPS, la configuración llega sola.
+2. **El ERP solo recibe JSON.** Los PDF y las fotos de documentos contables los convierte en JSON **Oculus v2**, un proyecto aparte de la persona responsable, para no cargar el ERP con OCR ni visión. KontaFlow ya procesa los JSON de DTE (03, 05, 06, 14, con o sin sobre `dteJson`).
+3. **La integración de IA (clasificación contable) y las revisiones del contador** las explicará la persona responsable cuando la base esté lista. Hasta entonces, las tareas preparan el terreno sin diseñar la clasificación.
+
+**Orden y dependencias:**
+- **Base SV (requisito de todo):** KF-08.1 → KF-08.2 → KF-08.3 y KF-08.4 → KF-08.5. Sin catálogo de cuentas ni impuestos no hay dónde clasificar.
+- **Listo para la IA:** KF-09 (proveedores) y KF-10 (asiento determinista con «Gastos por clasificar» y punto de enganche). Con KF-10, el Diario y el Mayor salen de ERPNext.
+- **Entrada:** KF-11 (subida web), que también recibe lo de Oculus v2 (KF-16).
+- **Ciclo de IVA completo:** KF-12 (01 y 07 recibidos), KF-13 (ventas y Libro de Ventas), KF-14 (anexos F-07).
+- **Despliegue:** KF-15 en paralelo, para probar la instalación en el VPS desde temprano.
+- **Después de la IA:** formato legal de Diario y Mayor, estados financieros NIIF para PYMES, bancos y conciliación, activos fijos (art. 30 LISR) y planilla (requiere la app HRMS). Sin tareas todavía.
+
+**Requisitos del VPS (referencia):** 4 vCPU y 8 GB de RAM como mínimo (recomendado 16 GB), SSD de 100–200 GB que crezca con los archivos, Ubuntu Server 24.04 LTS o Debian 12, MariaDB 11.8, Redis/Valkey, Nginx con HTTPS, copias diarias de base de datos y archivos fuera del VPS. Sin GPU: la IA se consume por API.
+
+**Respuestas de la persona responsable (2026-11-30):**
+1. **Oculus v2** existe porque algunas empresas aún entregan los DTE **en papel o en PDF sin JSON**: los convierte en el JSON oficial del DTE, que trae `codigoGeneracion` y entra por el parser actual. Los documentos que no son DTE (tiquetes, pólizas, vouchers) quedan fuera por ahora. Falta definir en KF-16 la marca de procedencia OCR y su revisión.
+2. **Multiempresa: un solo sitio.** Una persona (administración del despacho) tiene acceso a todas las empresas y cada contador recibe solo la empresa que se le delegue, con permisos de usuario por empresa (`User Permission` sobre Company, el mismo mecanismo que ya usan la ingesta, la vista previa y la exportación). **Punto a decidir en KF-09:** en ERPNext los maestros Supplier, Customer e Item no pertenecen a una empresa y por defecto se comparten entre todas; hay que decidir si los proveedores se comparten (el NIT de un proveedor no es secreto) o se restringen por empresa.
+3. **VPS:** `frappe_docker` en **Contabo Cloud VPS 8** (8 vCPU, 24 GB de RAM y 300 GB de SSD según Contabo; holgado frente a los requisitos). Elegir región de EE. UU. y montar copias fuera de Contabo.
+4. **Validación profesional:** no hay contador; un **auditor** ayudará a confirmar tasas vigentes y formularios antes de KF-08.3, KF-08.4 y KF-14.
+
+### Ingesta automatizada de datos (pendiente)
+
+Anotada a pedido de la persona responsable, sin diseño todavía. Problemas conocidos de Oculus: descarga **todos** los adjuntos y después separa JSON y PDF (riesgo de archivos maliciosos), y no encontró forma de procesar solo los correos ya leídos o etiquetados por el usuario. Ideas para cuando se diseñe:
+- Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
+- Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
+- Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
 
 ## KF-04 · Vista previa del Libro de Compras
 
