@@ -1,0 +1,73 @@
+# Glosario contable en español salvadoreño (KF-21)
+
+Esta tabla es la fuente de verdad de la traducción propia de KontaFlow. Lo que no esté aquí sigue con la traducción genérica de Frappe y ERPNext.
+
+**Fuentes:**
+- **Glosario:** el glosario contable que entregó el auditor el 2026-12-01.
+- **Estados:** el Estado de resultados y el Balance general 2025 del despacho.
+- **Despacho:** uso confirmado por el auditor o la persona responsable.
+
+La columna «ERPNext hoy» es la traducción `es` de Frappe y ERPNext 17.0.0-dev.
+
+## Términos cubiertos (primera entrega)
+
+| Texto original (`msgid`) | ERPNext hoy | Español salvadoreño | Fuente |
+| --- | --- | --- | --- |
+| Journal Entry | Asiento contable | Partida contable | Despacho («partida»); el glosario dice «asiento de diario» |
+| Journal Entries | Entradas de diario | Partidas contables | Despacho |
+| Accounting Entries | Asientos contables | Partidas contables | Despacho |
+| Opening Entry | Asiento de apertura | Partida de apertura | Despacho |
+| Period Closing Voucher | Cierre de período | Partida de cierre | Glosario («asiento de cierre») |
+| Accounts Payable | Cuentas por Pagar | Cuentas por pagar | Glosario |
+| Accounts Receivable | Cuentas por cobrar | Cuentas por cobrar | Glosario (sin cambio, se fija) |
+| Payable | Pagadero | Por pagar | Glosario |
+| Receivable | A cobrar | Por cobrar | Glosario |
+| Accounts Payable Summary | Balance de cuentas por pagar | Resumen de cuentas por pagar | Glosario |
+| Accounts Receivable Summary | Balance de cuentas por cobrar | Resumen de cuentas por cobrar | Glosario |
+| Trial Balance | Balanza de Comprobación | Balance de comprobación | Glosario |
+| Balance Sheet | Hoja de balance | Balance general | Glosario y estados |
+| Profit and Loss Statement | Cuenta de pérdidas y ganancias | Estado de resultados | Glosario y estados |
+| Cash Flow | Flujo de fondos | Estado de flujo de efectivo | Glosario |
+| Statement of Changes in Equity | (sin traducción) | Estado de cambios en el patrimonio | Glosario («estado de patrimonio») |
+| General Ledger | **Balance general** (error) | Libro mayor | Glosario («mayor general») |
+| Ledger | Tabloide | Libro mayor | Glosario |
+| Accounting Ledger | Libro de contabilidad | Libro mayor | Glosario |
+| Chart of Accounts | Catálogo de cuentas | Catálogo de cuentas | Glosario (sin cambio, se fija) |
+| Bank Reconciliation | (sin traducción) | Conciliación bancaria | Glosario |
+| Bank Reconciliation Tool | Herramienta de Reconciliación Bancaria | Conciliación bancaria | Glosario |
+| Petty Cash | (sin traducción) | Caja chica | Glosario |
+| Cost of Goods Sold | Costo sobre ventas | Costo de venta | Glosario |
+| Credit Note | Nota de crédito | Nota de crédito | Glosario (sin cambio, se fija) |
+| Debit Note | Nota de debito | Nota de débito | Glosario |
+| Asset | Activo | Activo | Glosario (sin cambio, se fija) |
+| Liability | Obligaciones | Pasivo | Glosario |
+| Equity | Patrimonio | Patrimonio | Glosario (sin cambio, se fija) |
+| Income | Ingresos | Ingresos | Glosario (sin cambio, se fija) |
+| Depreciation | DEPRECIACIONES | Depreciación | Glosario |
+| Accumulated Depreciation | Depreciación acumulada | Depreciación acumulada | Glosario (sin cambio, se fija) |
+| Inventory | Inventario | Inventario | Glosario (sin cambio, se fija) |
+| Gross Profit | Beneficio bruto | Utilidad bruta | Estados («utilidad»); el glosario dice «ganancia bruta» |
+| Net Profit | Beneficio neto | Utilidad neta | Estados; el glosario dice «ganancia neta» |
+| Total Debit | Débito Total | Total debe | Glosario (débito/crédito = debe/haber) |
+| Total Credit | Crédito Total | Total haber | Glosario |
+| Debit Amount | Importe débitado | Debe | Glosario |
+| Credit Amount | Importe acreditado | Haber | Glosario |
+| Advance | (sin traducción) | Anticipo | Glosario |
+| Dividend | (sin traducción) | Dividendo | Glosario |
+| Budget | Presupuesto | Presupuesto | Glosario (sin cambio, se fija) |
+| Payroll | (sin traducción) | Planilla | Despacho (catálogo «planillas por pagar»); el glosario dice «nómina» |
+
+Las filas «sin cambio, se fija» repiten la traducción actual. Así queda escrita en la app y no cambia si una versión futura de ERPNext la modifica.
+
+## Pendientes para la próxima revisión con el auditor
+
+Estos términos no están en el glosario o tienen más de un uso. **No se traducen todavía:**
+
+- **Tax Id:** ERPNext lo traduce «Identificación del impuesto». En KontaFlow guarda el NIT o DUI, así que podría ser «NIT / DUI».
+- **Item:** ERPNext lo traduce «Elemento». ¿«Producto», «Artículo» o «Bien o servicio»?
+- **Stock:** ERPNext lo traduce «Almacén». ¿«Inventario»? El término aparece en muchos sitios (módulo, movimientos, bodegas).
+- **Warehouse:** ¿«Bodega»?
+- **Submit / Submitted:** ERPNext lo traduce «Validar» / «Validado». En contabilidad sería «Contabilizar» o «Aprobar», pero el botón es el mismo en todos los documentos.
+- **Posting Date:** ERPNext lo traduce «Fecha de Contabilización». ¿«Fecha de la partida»?
+- **Cost Center, Fiscal Year, Voucher Type, Account Head y Root Type:** la traducción actual es aceptable, salvo «Tipo de root».
+- Nombres de los roles («Accounts Manager», «Accounts User»).
