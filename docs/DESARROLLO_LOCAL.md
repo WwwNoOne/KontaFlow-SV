@@ -621,3 +621,64 @@ bench --site kf.localhost migrate
 bench --site kf.localhost run-tests --app kontaflow_sv --module kontaflow_sv.tests.test_catalogos_hacienda
 bench --site kf.localhost run-tests --app kontaflow_sv --module kontaflow_sv.tests.test_catalogos_sincronizacion
 ```
+
+## KF-08.2 · Campos fiscales SV en Company, Supplier y Customer
+
+Los datos fiscales de El Salvador se añaden como campos personalizados creados por código
+(`kontaflow_sv/configuracion/campos_fiscales.py`) en **Company**, **Supplier** y **Customer**,
+sin usar `fixtures` ni Customize Form. El número de NIT o DUI sigue almacenándose en el campo
+estándar `tax_id` de ERPNext (no se crea un campo duplicado).
+
+### Instalación automática
+
+La función idempotente `kontaflow_sv.configuracion.campos_fiscales.instalar_campos_fiscales()`
+está registrada en `hooks.py` bajo `after_install` y `after_migrate` (a continuación de
+`sincronizar_catalogos`). Al instalar la app o ejecutar `bench --site kf.localhost migrate`,
+crea o actualiza la sección colapsable **Datos fiscales SV** (`kf_seccion_fiscal`) en **Company**,
+la pestaña **Datos fiscales SV** (`kf_pestana_fiscal`) en **Supplier** y **Customer**, y los seis
+campos opcionales en cada uno de los tres DocTypes (eliminando de forma idempotente cualquier
+Custom Field `kf_*` obsoleto de la app en esos DocTypes):
+
+| Campo | Tipo | Catálogo / opciones | Notas |
+| --- | --- | --- | --- |
+| `kf_tipo_documento` | Link | `KontaFlow Catalogo Hacienda` (`CAT-022`, activos) | El número va en `tax_id`. |
+| `kf_nrc` | Data | — | Se normaliza a solo dígitos (`^[0-9]{1,8}$`). |
+| `kf_actividad_economica` | Link | `KontaFlow Catalogo Hacienda` (`CAT-019`, activos) | — |
+| `kf_tipo_contribuyente` | Select | Vacío, Gran / Mediano / Otro contribuyente | Constante `OPCIONES_TIPO_CONTRIBUYENTE`. |
+| `kf_departamento` | Link | `KontaFlow Catalogo Hacienda` (`CAT-012`, activos) | — |
+| `kf_municipio` | Link | `KontaFlow Catalogo Hacienda` (`CAT-013`, activos) | `depends_on: kf_departamento`; filtrado por el departamento seleccionado. |
+
+Ubicación en Desk:
+- **Company:** sección colapsable **Datos fiscales SV** (`kf_seccion_fiscal`) tras
+  `reporting_currency` en la pestaña **Detalles** (debajo de `tax_id`).
+- **Supplier** y **Customer:** pestaña propia **Datos fiscales SV** (`kf_pestana_fiscal`)
+  inmediatamente tras la pestaña **Impuesto** (después de `tax_withholding_group` y
+  `tax_withholding_category`, respectivamente).
+
+### Reglas de validación en el servidor
+
+El hook `validate` (`validar_campos_fiscales_doc`) aplica las siguientes reglas en los tres
+DocTypes (si ningún campo `kf_*` tiene valor, el registro se guarda sin cambios para no
+afectar registros existentes):
+
+- **Catálogo y estado activo:** cada enlace `kf_*` debe existir en `KontaFlow Catalogo Hacienda`,
+  pertenecer a su catálogo esperado (`CAT-022`, `CAT-019`, `CAT-012` o `CAT-013`) y tener
+  `activo = 1`.
+- **Municipio y departamento:** `kf_municipio` exige `kf_departamento` y debe pertenecer al
+  código del departamento seleccionado (se admite la pareja `CAT-012-00` + `CAT-013-00` para
+  extranjeros). Si cambia el departamento y el municipio ya no corresponde, se rechaza.
+- **NRC:** se eliminan guiones y espacios y se valida el patrón `^[0-9]{1,8}$`.
+- **Formato de `tax_id`:** `tax_id` **solo se valida si hay `kf_tipo_documento`**. Cuando
+  `kf_tipo_documento` es NIT (`36`) y hay `tax_id`, se valida que tenga 14 dígitos (con o sin
+  guiones) o 9 dígitos (DUI homologado); cuando es DUI (`13`), 9 dígitos (con o sin guion).
+  Sin `kf_tipo_documento` o con otros tipos de documento, `tax_id` no se valida y nunca se
+  reescribe.
+
+Pruebas del módulo:
+
+```bash
+~/frappe-kf/kf-bench/env/bin/python -m unittest -v kontaflow_sv.tests.test_campos_fiscales
+cd ~/frappe-kf/kf-bench
+bench --site kf.localhost migrate
+bench --site kf.localhost run-tests --app kontaflow_sv --module kontaflow_sv.tests.test_campos_fiscales_integracion
+```

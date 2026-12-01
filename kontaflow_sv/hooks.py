@@ -108,8 +108,14 @@ required_apps = ["erpnext"]
 # ------------
 
 # before_install = "kontaflow_sv.install.before_install"
-after_install = "kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos"
-after_migrate = ["kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos"]
+after_install = [
+	"kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos",
+	"kontaflow_sv.configuracion.campos_fiscales.instalar_campos_fiscales",
+]
+after_migrate = [
+	"kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos",
+	"kontaflow_sv.configuracion.campos_fiscales.instalar_campos_fiscales",
+]
 
 # Uninstallation
 # ------------
@@ -183,13 +189,17 @@ after_migrate = ["kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos"]
 # ---------------
 # Hook on document methods and events
 
-# doc_events = {
-# 	"*": {
-# 		"on_update": "method",
-# 		"on_cancel": "method",
-# 		"on_trash": "method"
-# 	}
-# }
+doc_events = {
+	"Company": {
+		"validate": "kontaflow_sv.configuracion.campos_fiscales.validar_campos_fiscales_doc",
+	},
+	"Supplier": {
+		"validate": "kontaflow_sv.configuracion.campos_fiscales.validar_campos_fiscales_doc",
+	},
+	"Customer": {
+		"validate": "kontaflow_sv.configuracion.campos_fiscales.validar_campos_fiscales_doc",
+	},
+}
 
 # Scheduled Tasks
 # ---------------

@@ -29,6 +29,7 @@ import re
 from dataclasses import dataclass, replace
 from decimal import Decimal
 
+from kontaflow_sv.configuracion.formatos_sv import PATRON_DUI, PATRON_NIT_14
 from kontaflow_sv.ingesta.catalogos import TRIBUTOS_INFORMATIVOS, TRIBUTOS_RESUMEN
 
 TIPO_DTE = "03"
@@ -423,8 +424,8 @@ def _proveedor_fse(datos: dict, perfil: PerfilVersion) -> dict:
 
 # No se usa digitos(): descartaría letras y guiones de más y ocultaría el error de formato.
 _FORMATO_DOCUMENTO_FSE = {
-	"13": ("DUI", 9, re.compile(r"^(?:[0-9]{9}|[0-9]{8}-[0-9])$")),
-	"36": ("NIT", 14, re.compile(r"^(?:[0-9]{14}|[0-9]{4}-[0-9]{6}-[0-9]{3}-[0-9])$")),
+	"13": ("DUI", 9, PATRON_DUI),
+	"36": ("NIT", 14, PATRON_NIT_14),
 }
 
 
