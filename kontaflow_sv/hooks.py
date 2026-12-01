@@ -111,10 +111,12 @@ required_apps = ["erpnext"]
 after_install = [
 	"kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos",
 	"kontaflow_sv.configuracion.campos_fiscales.instalar_campos_fiscales",
+	"kontaflow_sv.configuracion.idioma_es_sv.instalar_idioma_es_sv",
 ]
 after_migrate = [
 	"kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos",
 	"kontaflow_sv.configuracion.campos_fiscales.instalar_campos_fiscales",
+	"kontaflow_sv.configuracion.idioma_es_sv.instalar_idioma_es_sv",
 ]
 
 # Uninstallation
