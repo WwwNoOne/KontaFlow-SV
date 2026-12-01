@@ -682,3 +682,61 @@ cd ~/frappe-kf/kf-bench
 bench --site kf.localhost migrate
 bench --site kf.localhost run-tests --app kontaflow_sv --module kontaflow_sv.tests.test_campos_fiscales_integracion
 ```
+
+## KF-21 · Idioma español salvadoreño (`es-SV`)
+
+La app registra el idioma derivado **`es-SV`** («Español (El Salvador)»), basado en `es`. Frappe carga primero la traducción genérica `es` y encima los términos de `kontaflow_sv/translations/es-SV.csv`. Así se corrige la terminología contable («General Ledger» → «Libro mayor», «Balance Sheet» → «Balance general», «Journal Entry» → «Partida contable») sin afectar a quien use `es`.
+
+- **Instalación:** `kontaflow_sv.configuracion.idioma_es_sv.instalar_idioma_es_sv()` corre en `after_install` y `after_migrate`. Crea el registro `Language` `es-SV` si falta. No cambia el idioma del sistema ni el de ningún usuario. `migrate` limpia la caché de traducciones.
+- **Activarlo:** en Desk, **Mi configuración** → campo **Idioma** → «Español (El Salvador)» → guardar y recargar la página.
+- **Añadir o corregir un término:**
+  1. Edítalo primero en la tabla «Términos cubiertos» de [`glosario-es-SV.md`](glosario-es-SV.md).
+  2. Haz el mismo cambio en `es-SV.csv`: dos columnas `texto original,traducción`, sin encabezado, en el mismo orden que el glosario.
+  3. La prueba unitaria `kontaflow_sv.tests.test_traduccion_es_sv` exige que el glosario y el CSV coincidan fila por fila. Las utilidades que leen el glosario están en `kontaflow_sv/tests/glosario_es_sv.py` (solo para pruebas).
+
+```bash
+~/frappe-kf/kf-bench/env/bin/python -m unittest -v kontaflow_sv.tests.test_traduccion_es_sv
+cd ~/frappe-kf/kf-bench
+bench --site kf.localhost migrate
+bench --site kf.localhost run-tests --app kontaflow_sv --module kontaflow_sv.tests.test_traduccion_es_sv_integracion
+```
+
+## KF-08.3 · Importar el catálogo de cuentas de una empresa
+
+Cada empresa salvadoreña tiene su propio catálogo de cuentas en Excel. `kontaflow_sv/catalogo_cuentas/` lo convierte en el árbol de cuentas (`Account`) de una `Company`. Los tipos de cuenta (Por cobrar, Por pagar, Banco…) se asignan aparte, en KF-08.6.
+
+**Formatos admitidos.** Excel `.xls` o `.xlsx`, primera hoja, con las columnas `id_cuenta` y `nombre_cuenta`. Los encabezados admiten mayúsculas y espacios. Las columnas extra (`categoria`, `nivel`, `tipo_nivel`, `naturaleza`) se ignoran.
+- Un código guardado como número (`1101.0`) se normaliza a `1101`.
+- Del nombre solo se quitan los espacios de los extremos.
+- La madre de cada cuenta es la cuenta con el **prefijo propio más largo**. Así se aceptan niveles saltados y cuentas repetidas con ceros (`1100`, `110000`, `11000000`, `1100000000`).
+- Una cuenta con hijas es de grupo; sin hijas, de detalle.
+
+**Clases.** El tipo raíz sale del primer dígito. Por defecto: `{"1": "Asset", "2": "Liability", "3": "Equity", "4": "Expense", "5": "Income"}`. Si hay otras clases, la validación falla hasta que se indique qué hacer con ellas:
+- `mapa_clases={"6": "Equity"}` para una liquidadora de resultados;
+- `excluir_clases=["6", "7"]` para cuentas de orden, que ERPNext no maneja. Las excluidas salen en `resumen.clases_excluidas`.
+
+**Vista previa e importación.** El método es `kontaflow_sv.api.importar_catalogo_cuentas` (POST). Recibe `company`, `file_url` (un `File` ya subido), `mapa_clases`, `excluir_clases` y `confirmar`.
+- **Requisitos:** solo el rol **Accounts Manager**, igual que el importador de ERPNext; `System Manager` sin ese rol se rechaza. Además, permiso de escritura sobre la empresa y que la empresa no tenga partidas en el mayor.
+- **`confirmar=0` (por defecto):** devuelve `valido`, `resumen`, `errores` (todos, con número de fila) y `muestra` (20 cuentas con su madre), **sin escribir nada**.
+- **`confirmar=1`:** si el archivo es válido, borra el catálogo anterior y crea el nuevo.
+  - **Qué se borra:** el catálogo anterior y lo que depende de él: plantillas de impuestos de venta, compra y por artículo (`Item Tax Template`, que ERPNext crea con cada empresa de El Salvador), cuentas de terceros y de modos de pago, y las cuentas por defecto de la empresa.
+  - **Si algo falla:** todo se deshace con un savepoint y el catálogo anterior queda intacto. Si una de esas configuraciones está en uso (p. ej. un artículo usa la plantilla), el mensaje en español dice cuál.
+  - **Para quién es:** el importador es para **empresas nuevas**.
+
+```python
+# bench --site kf.localhost console
+from kontaflow_sv.api import importar_catalogo_cuentas
+previa = importar_catalogo_cuentas(company="Mi Empresa", file_url="/private/files/catalogo.xls",
+                                   mapa_clases={"6": "Equity"}, confirmar=0)
+print(previa["valido"], previa["errores"], previa["resumen"])
+importar_catalogo_cuentas(company="Mi Empresa", file_url="/private/files/catalogo.xls",
+                          mapa_clases={"6": "Equity"}, confirmar=1)
+```
+
+Pruebas:
+
+```bash
+~/frappe-kf/kf-bench/env/bin/python -m unittest -v kontaflow_sv.tests.test_catalogo_cuentas
+cd ~/frappe-kf/kf-bench
+bench --site kf.localhost run-tests --app kontaflow_sv --module kontaflow_sv.tests.test_catalogo_cuentas_integracion
+```

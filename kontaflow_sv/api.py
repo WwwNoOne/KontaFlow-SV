@@ -1,5 +1,8 @@
 import frappe
 
+from kontaflow_sv.catalogo_cuentas.servicio import (
+	importar_catalogo_cuentas as _importar_catalogo_cuentas,
+)
 from kontaflow_sv.ingesta.servicio import ingestar_dte_compra as _ingestar_dte_compra
 from kontaflow_sv.libro_compras.exportacion import generar_libro_compras
 
@@ -22,4 +25,22 @@ def exportar_libro_compras(company: str = "", mes: str = "") -> None:
 		filename=nombre,
 		filecontent=contenido,
 		content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def importar_catalogo_cuentas(
+	company: str,
+	file_url: str,
+	mapa_clases: dict | str | None = None,
+	excluir_clases: list | str | None = None,
+	confirmar: int = 0,
+) -> dict:
+	"""Previsualiza (``confirmar=0``) o importa (``confirmar=1``) el catálogo de cuentas Excel de una empresa."""
+	return _importar_catalogo_cuentas(
+		company=company,
+		file_url=file_url,
+		mapa_clases=mapa_clases,
+		excluir_clases=excluir_clases,
+		confirmar=confirmar,
 	)

@@ -48,12 +48,12 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-04-R | Revisor | Hecha (cerrada el 2026-11-30 por decisión de la persona responsable) | El recorrido en Desk se hizo sin completar el asistente inicial (indicador `is_setup_complete` de `frappe` y `kontaflow_sv` en 1 solo durante la prueba) y cubrió filtros, totales, advertencias, enlace, período vacío y usuario limitado. No se probó el flujo de un usuario nuevo con el asistente completo. |
 | KF-08.1 | Gemini (ejecutor) | Hecha (2026-11-30; commit `6a2630a` en `main`); doble revisión aprobada; suite 163 unitarias y 133 de integración en verde; 939 registros sincronizados en `kf.localhost`. Encargo [`KF-08.1.md`](encargos/KF-08.1.md). Pendientes menores en «KF-08.1 · Entrega y revisión» | Catálogos de Hacienda como DocTypes con datos instalables (CAT-002, 012, 013 con los municipios de 2024, 014, 015, 019, 022). |
 | KF-08.2 | Gemini (ejecutor) | Hecha (2026-12-01; commit `fb43b0b` en `main`); dos iteraciones con doble revisión aprobada; suite 180 unitarias y 140 de integración en verde; recorrido en Desk. Encargo [`KF-08.2.md`](encargos/KF-08.2.md) | Campos fiscales SV en Company, Supplier y Customer (NRC, actividad CAT-019, tipo de contribuyente, tipo de documento CAT-022, departamento y municipio), como campos propios de la app. **Proveedores y clientes compartidos entre empresas** (decisión de la persona responsable, 2026-12-01). |
-| KF-08.3 | Gemini (ejecutor) | **Lista para delegar** (2026-12-01). Encargo [`KF-08.3.md`](encargos/KF-08.3.md) | Catálogo de cuentas **propio de cada empresa** (confirmado por el auditor): **importador desde Excel** (`id_cuenta`, `nombre_cuenta` y, si viene, `categoria`), con la jerarquía deducida por prefijo del código. Debe admitir niveles de 1, 2, 4, 6, 8 y 10 dígitos y catálogos que repiten una cuenta rellenada con ceros (`1100`, `110000`, `11000000`, `1100000000`). Cuenta de grupo o de detalle según tenga hijas. Plantilla base SV opcional para empresas sin catálogo. |
+| KF-08.3 | Gemini (ejecutor) | **Hecha** (2026-12-01; pendiente de commit). Tres iteraciones, doble revisión aprobada, suite en verde e importación real verificada. Encargo [`KF-08.3.md`](encargos/KF-08.3.md); ver «KF-08.3 · Entrega y revisión» | Catálogo de cuentas **propio de cada empresa** (confirmado por el auditor): **importador desde Excel** (`id_cuenta`, `nombre_cuenta` y, si viene, `categoria`), con la jerarquía deducida por prefijo del código. Debe admitir niveles de 1, 2, 4, 6, 8 y 10 dígitos y catálogos que repiten una cuenta rellenada con ceros (`1100`, `110000`, `11000000`, `1100000000`). Cuenta de grupo o de detalle según tenga hijas. Plantilla base SV opcional para empresas sin catálogo. |
 | KF-08.4 | Claude (planifica) | Pendiente, sin encargo | Plantillas de impuestos y categorías fiscales SV (IVA 13 %, exento, no sujeto, exportación 0 %, retención 1 %, percepción 1 %, renta 10 %, FOVIAL, COTRANS). IVA 13 %, pago a cuenta 1,75 %, retención 1 % y renta 10 % ya confirmados por el material del auditor. |
 | KF-08.5 | Claude (planifica) | Pendiente, sin encargo | Alta de empresa SV reproducible: USD, `dd-mm-yyyy`, `America/El_Salvador`, año fiscal enero-diciembre, catálogo y plantillas aplicados, inventario perpetuo y modos de pago Banco y Caja chica enlazados a sus cuentas, sin pasar el asistente a mano. |
 | KF-08.6 | Claude (planifica) | Pendiente, sin encargo (nueva, 2026-12-01) | **Cuentas de enlace por empresa**: qué cuenta del catálogo es Proveedores (CxP), Clientes (CxC), IVA crédito fiscal, IVA débito a contribuyentes y a consumidor final, IVA retenido y percibido, retención de renta, pago a cuenta, Banco, Caja chica, Inventario, Costo de venta y «Gastos por clasificar». Las partidas automáticas usan solo estas cuentas. |
 | KF-09 | Claude (planifica) | Pendiente, sin encargo | Proveedores desde el DTE: crear o emparejar el Supplier por NIT/NRC al ingerir, sin duplicados (proveedores compartidos). Cada proveedor tiene, **por empresa**, su cuenta por pagar y su **cuenta de gasto por defecto** (pedido del auditor: «según los proveedores registrados»). |
-| KF-10 | Claude (planifica) | Dividida el 2026-12-01 en KF-10.1 y KF-10.2 | Partida de compra desde el DTE. La clasificación con IA se engancha después, sobre la cuenta de gasto. |
+| KF-10 | Claude (planifica) | Dividida el 2026-12-01 en KF-10.1 y KF-10.2 | Partida de compra desde el DTE. **Sin IA en la primera versión** (decisión del 2026-12-01): la cuenta del Debe sale de reglas y precedentes (KF-22). |
 | KF-10.1 | Claude (planifica) | Pendiente, sin encargo (nueva) | **Vista previa de la partida** en el DTE de compra (pedido del auditor), antes de contabilizar: Debe = gasto por defecto del proveedor (o «Gastos por clasificar») + IVA crédito fiscal (+ FOVIAL/COTRANS al gasto); Haber = **Proveedores (CxP)** siempre, porque al registrar no se sabe si se pagará por banco o caja. Retención y percepción en sus cuentas. NC en sentido inverso. Funciones puras y tabla en el formulario. |
 | KF-10.2 | Claude (planifica) | Pendiente, sin encargo (nueva) | **Factura de compra en borrador** desde el DTE con esa partida; el contador la revisa (ERPNext ya trae la vista previa del mayor en borradores: `show_accounting_ledger_preview`) y la aprueba. Enlace DTE ↔ factura, sin duplicados. |
 | KF-11 | Claude (planifica) | Pendiente, sin encargo | Subida web de JSON para contadores (varios archivos, por empresa, con resumen de creados, existentes, rechazados y advertencias). Es también la entrada de lo que produzca Oculus v2. |
@@ -64,7 +64,8 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-18 | Claude (planifica) | Pendiente, sin encargo (nueva, 2026-12-01) | **Reportes contables con el formato del despacho** (modelos 2025 del auditor): 18.1 Balanza de comprobación; 18.2 Balance general y Estado de resultados comparativos; 18.3 Libro diario de partidas **por módulo** (compras, ventas, bancos, caja); 18.4 Resumen de impuestos del mes (IVA a pagar = débito − crédito − percibido − retenido; pago a cuenta 1,75 % + retenciones de renta). |
 | KF-19 | Claude (planifica) | Pendiente, sin encargo; **prioridad baja** (nueva) | **Inventario**: las compras de mercadería aumentan el inventario y las ventas lo disminuyen con su costo de venta (inventario perpetuo de ERPNext). Requiere emparejar los ítems del DTE con artículos. **Solo los clientes grandes llevan inventario**; las empresas pequeñas manejan solo compras y ventas (auditor, 2026-12-01), así que el inventario se activa por empresa y está desactivado por defecto. |
 | KF-20 | Claude (planifica) | Pendiente, sin encargo (nueva) | **Cobros, pagos y caja chica**: liquidar Proveedores y Clientes contra Banco (varias facturas a la vez) y registrar gastos menores contra Caja chica. ERPNext ya lo hace con Entradas de pago; la tarea es configurarlo, simplificarlo y documentarlo. |
-| KF-21 | Gemini (ejecutor) | **Lista para delegar** (2026-12-01). Encargo [`KF-21.md`](encargos/KF-21.md) | **Traducción a español salvadoreño**: idioma propio `es-SV` (derivado de `es`) con `translations/es-SV.csv`, generado del [glosario](glosario-es-SV.md). Primera entrega: los 43 términos que cubre el glosario del auditor (corrige errores como «General Ledger» → «Balance general», que debe ser «Libro mayor»); los pendientes (Item, Stock, Submit, Tax Id…) se verán con el auditor. |
+| KF-22 | Claude (planifica) | Pendiente de definir con la persona responsable (nueva, 2026-12-01) | **Comodidad y eficiencia en lugar de IA** en la primera versión: **partidas sugeridas** sin IA (cuenta por defecto del proveedor y la última cuenta aprobada para ese proveedor y concepto), atajos de teclado en la revisión, aprobación en lote de las compras del mes, partidas recurrentes con plantilla (alquiler, planilla, depreciación) y panel del mes por empresa (pendientes, advertencias, proveedores sin cuenta). Lista abierta: se prioriza con la persona responsable. |
+| KF-21 | Gemini (ejecutor) | **Hecha** (2026-12-01; pendiente de commit). Dos iteraciones, doble revisión aprobada, suite en verde. Encargo [`KF-21.md`](encargos/KF-21.md); ver «KF-21 · Entrega y revisión» | **Traducción a español salvadoreño**: idioma propio `es-SV` (derivado de `es`) con `translations/es-SV.csv`, generado del [glosario](glosario-es-SV.md). Primera entrega: los 43 términos que cubre el glosario del auditor (corrige errores como «General Ledger» → «Balance general», que debe ser «Libro mayor»); los pendientes (Item, Stock, Submit, Tax Id…) se verán con el auditor. |
 | KF-15 | Claude (planifica) | Pendiente, sin encargo | Despliegue en VPS con **`frappe_docker`**; **proveedor todavía en decisión** (2026-12-01; se había anotado Contabo Cloud VPS 8 el 2026-11-30). Requisitos (2026-11-30): Ubuntu 24.04 o Debian 12, MariaDB 11.8, HTTPS, región de EE. UU. (más cerca de El Salvador), copias diarias **fuera de Contabo**, entorno de pruebas; esquemas de Hacienda disponibles para las pruebas sin depender de esta computadora. |
 | KF-16 | Persona responsable (Oculus) / Claude (contrato) | Pendiente | Oculus v2, proyecto aparte: convierte en **JSON oficial del DTE** los DTE que algunas empresas aún entregan en papel o en PDF sin JSON, fuera del ERP. Entran por el parser actual (identidad por `codigoGeneracion`) mediante la API o la subida web (KF-11); falta definir la marca de procedencia (OCR) y su paso por revisión. |
 | KF-17 | Pendiente de diseño | Pendiente (anotada el 2026-11-30) | **Ingesta automatizada de datos** (descarga de correos). Oculus descarga todos los adjuntos y luego filtra JSON y PDF, lo que es riesgoso (adjuntos maliciosos), y no logró distinguir los correos ya leídos o etiquetados. Ver «Ingesta automatizada de datos (pendiente)». |
@@ -96,6 +97,8 @@ Estados de trabajo: **Lista para iniciar**, **En curso**, **En revisión**, **Bl
 
 ## Plan tras la visita del auditor (2026-12-01)
 
+> **Decisión de la persona responsable (2026-12-01): la primera versión no incluye IA.** Se prioriza la experiencia del contador: partidas sugeridas por reglas y precedentes, atajos y funciones que den comodidad y eficiencia (KF-22). La propuesta de arquitectura de IA (`arquitectura_ia_contable_erpnext.txt`, fuera del repositorio) queda para una versión posterior. El análisis del orquestador sigue valiendo: la IA, si llega, decidiría solo la cuenta del Debe y los códigos del anexo 3 sobre las mismas plantillas deterministas.
+
 El auditor vio la demo en `demo.localhost` (datos ficticios) y entregó material real, guardado **fuera del repositorio** en `KF_Workspace/auditor/material-2026-12-01/`. Contiene base legal (Código Tributario y su Reglamento, leyes de IVA y Renta, Código de Comercio, F-07 v14, manual del F-930), anexos del F-07 de un mes, el libro de trabajo mensual de un cliente, un catálogo de cuentas y la balanza, el balance y el estado de resultados de 2025. Son datos de clientes: **no se copian al repositorio ni a las pruebas**. Se usan solo para conocer formatos y crear datos ficticios equivalentes.
 
 **Flujo contable que pide (tomado de un ERP por módulos que usa el despacho):**
@@ -115,7 +118,7 @@ ERPNext ya funciona así: la factura de compra genera CxP, la de venta genera Cx
 
 **Fases y orden:**
 - **A · Base contable:** KF-08.3 (catálogo) → KF-08.6 (cuentas de enlace) → KF-08.4 (impuestos) → KF-08.5 (alta de empresa).
-- **B · Compras automáticas:** KF-09 (proveedor y su cuenta de gasto por empresa) → KF-10.1 (vista previa de la partida) → KF-10.2 (factura de compra en borrador y aprobación). En paralelo, KF-05-6 (clasificación para el anexo 3). Después de KF-10.2 se engancha la **clasificación con IA** (la diseña la persona responsable).
+- **B · Compras automáticas:** KF-09 (proveedor y su cuenta de gasto por empresa) → KF-10.1 (vista previa de la partida) → KF-10.2 (factura de compra en borrador y aprobación). En paralelo, KF-05-6 (clasificación para el anexo 3). Después de KF-10.2 vienen las **partidas sugeridas y la comodidad** (KF-22); la IA queda fuera de la primera versión.
 - **C · Ventas:** KF-13.1 (factura de venta desde el DTE) → KF-13.2 (libros de ventas); KF-12 (01 y 07 recibidos).
 - **D · Salidas:** KF-18.1 a 18.4 (balanza, estados financieros, diario por módulo, resumen de impuestos) y KF-14 (anexos F-07).
 - **E · Operación:** KF-19 (inventario) y KF-20 (cobros, pagos y caja chica).
@@ -151,6 +154,64 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
+
+### KF-08.3 · Entrega y revisión · 2026-12-01
+
+**Ejecutor:** Gemini (`gemini-4-neon-medium`), en paralelo con KF-21. Módulo `kontaflow_sv/catalogo_cuentas/`:
+- `nucleo.py`: funciones puras. Lee `.xls`/`.xlsx`, normaliza `1101.0` → `1101`, busca la madre por el prefijo propio más largo, aplica el mapa de clases configurable (las clases sin mapa fallan y las excluidas se informan) y acumula los errores con su número de fila.
+- `servicio.py`: reutiliza `validate_company`, `unset_existing_data` y `create_charts` de ERPNext.
+- API `kontaflow_sv.api.importar_catalogo_cuentas` (POST) con vista previa (`confirmar=0`) que no escribe.
+
+**Iteración 2:** un defecto encontrado por el orquestador en la integración. Al crear una empresa de El Salvador, ERPNext genera un `Item Tax Template` que enlaza la cuenta VAT, y `unset_existing_data` no lo borra. Por eso **todo reemplazo de una empresa SV nueva fallaba**. Correcciones:
+- se borran antes esas plantillas;
+- un savepoint deja intacto el catálogo anterior si algo falla;
+- el mensaje en español nombra la plantilla en uso.
+
+La iteración daba acceso a System Manager **suplantando temporalmente a Administrator**. El orquestador lo eliminó: ahora solo `Accounts Manager`, como el importador de ERPNext. El encargo está actualizado.
+
+**Iteración 3 (orquestador, hallazgos de la revisión):**
+- topes de 5 MB, 50 MB descomprimido (`.xlsx`) y 20 000 filas, para que un archivo enorme o una bomba zip no cuelguen el worker;
+- se restauran `ignore_update_nsm` y `auto_commit_on_many_writes`, que `create_charts` y `rebuild_tree` dejan activos si fallan a mitad;
+- prueba de punta a punta con un usuario Accounts Manager real;
+- las pruebas crean su propio grupo de artículos y su propia UOM, porque el sitio de desarrollo no tiene.
+
+**Verificación del orquestador:** 20 pruebas unitarias y 6 de integración del módulo en verde. Suite completa (antes de la iteración 3): **152 + 49 unitarias y 149 de integración en verde**. Con los **catálogos reales** (fuera del repositorio):
+- **Formato A (213 cuentas):** la clase 6 sin mapa falla con un mensaje claro; con `6 → Equity` es válido (59 grupos y 154 de detalle). La importación real en una empresa temporal, deshecha con rollback, creó las 213 cuentas con su jerarquía.
+- **Formato B (leído del PDF solo para la prueba):** 710 cuentas válidas excluyendo las clases 6 y 7 (cuentas de orden).
+
+Mutaciones (a) madre por el prefijo más corto, (b) sin normalizar `1101.0` y (c) clase sin mapa: detectadas (informe del ejecutor; hashes idénticos tras restaurar).
+
+**Doble revisión.**
+- Sonnet: aprueba con reservas; dos importantes (sin límite de tamaño y el indicador `ignore_update_nsm` que queda activo), corregidos en la iteración 3.
+- Gemini low: aprueba, sin importantes.
+
+**Pendientes de KF-08.3 (menores):**
+1. Tras importar, los campos de cuentas por defecto de la empresa quedan vacíos (`set_default_accounts` no se llama a propósito): los asigna **KF-08.6**.
+2. Falta la pantalla para subir el archivo (**KF-08.3b**); hoy se usa la consola o la API.
+3. Los mensajes de error de `xlrd`/`openpyxl` se muestran tal cual al usuario.
+4. Faltan pruebas de un fallo a mitad de `create_charts` y de JSON inválido en `mapa_clases` y `excluir_clases` por la API.
+5. El importador solo sirve para empresas **nuevas** (sin partidas ni configuraciones en uso). Agregar cuentas a un catálogo existente sería otra tarea.
+
+### KF-21 · Entrega y revisión · 2026-12-01
+
+**Ejecutor:** Gemini (`gemini-4-neon-medium`).
+- Idioma `es-SV` («Español (El Salvador)», `based_on = es`), creado de forma idempotente en `after_install`/`after_migrate` (`kontaflow_sv/configuracion/idioma_es_sv.py`).
+- `kontaflow_sv/translations/es-SV.csv` con los **43 términos** del [glosario](glosario-es-SV.md), y una prueba que exige que el glosario y el CSV coincidan fila por fila.
+- No cambia el idioma del sistema ni el de ningún usuario.
+- Mutación (quitar una fila del CSV): detectada.
+
+**Iteración 2 (orquestador):**
+- las utilidades que leen `docs/` pasaron a `kontaflow_sv/tests/glosario_es_sv.py`, porque en producción fallarían sin la carpeta `docs/`;
+- prueba nueva de lo que recibe el navegador (`get_all_translations("es-SV")`);
+- `tearDown` que siempre restaura el idioma.
+
+**Verificación:** `migrate`, 5 unitarias y 4 de integración en verde. Con `es-SV`: «General Ledger» → «Libro mayor», «Balance Sheet» → «Balance general». Lo demás cae a `es`, y `es` no cambia.
+
+**Doble revisión.**
+- Sonnet: aprueba; señaló como importante las utilidades del glosario en producción (corregido) y comprobó que las traducciones tienen sentido en otros usos de ERPNext.
+- Gemini low: pidió iterar solo porque la guía no estaba actualizada. Era intencionado por el trabajo en paralelo, y la integró el orquestador.
+
+**Pendientes:** los términos «Pendientes» del glosario (Item, Stock, Submit, Tax Id…), para revisarlos con el auditor.
 
 ### KF-08.2 · Entrega y revisión · 2026-12-01
 
