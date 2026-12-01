@@ -108,7 +108,8 @@ required_apps = ["erpnext"]
 # ------------
 
 # before_install = "kontaflow_sv.install.before_install"
-# after_install = "kontaflow_sv.install.after_install"
+after_install = "kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos"
+after_migrate = ["kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos"]
 
 # Uninstallation
 # ------------

@@ -580,3 +580,44 @@ mostrarse con el símbolo de la moneda por defecto del sitio (por ejemplo `₹`)
    fila TOTAL muestra `99.11` en Q, `9.91` en AB y cero en O. Edita Q y luego AB,
    restaurando el dato entre ediciones, y comprueba que el estado del control cambie y
    se resalte el total afectado.
+
+## KF-08.1 · Catálogos de Hacienda
+
+Los siete catálogos oficiales de facturación electrónica usados por la app (**CAT-002**,
+**CAT-012**, **CAT-013**, **CAT-014**, **CAT-015**, **CAT-019** y **CAT-022**) van
+versionados dentro del repositorio en `kontaflow_sv/catalogos/hacienda.json` y se
+almacenan en el DocType **KontaFlow Catalogo Hacienda**.
+
+### Sincronización automática
+
+La función idempotente `kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos()` está
+registrada en `hooks.py` bajo `after_install` y `after_migrate`. Por tanto, los catálogos
+se sincronizan automáticamente al instalar la app en un sitio nuevo y en cada
+`bench --site <sitio> migrate`:
+
+- Inserta los registros que falten con `activo = 1`.
+- Actualiza `descripcion`, `departamento`, `seccion`, `notas` y `activo` si cambiaron.
+- Marca `activo = 0` los registros de esos siete catálogos que ya no aparezcan en
+  `hacienda.json`, sin borrarlos.
+
+### Cómo regenerar `hacienda.json` desde el libro oficial
+
+Si Hacienda publica una nueva versión de `Catalogos-Facturacion-Electronica-Hacienda.xlsx`,
+regenera `kontaflow_sv/catalogos/hacienda.json` usando el intérprete Python del bench (que
+incluye `openpyxl`) desde la raíz del repositorio:
+
+```bash
+~/frappe-kf/kf-bench/env/bin/python -m kontaflow_sv.catalogos.generar \
+  /ruta/a/Catalogos-Facturacion-Electronica-Hacienda.xlsx
+```
+
+Por defecto escribe en `kontaflow_sv/catalogos/hacienda.json` leyendo la hoja `Hoja1`
+(se pueden cambiar con `--salida` y `--hoja`). Tras regenerar, corre las pruebas
+unitarias y `bench --site kf.localhost migrate` para sincronizar el sitio:
+
+```bash
+cd ~/frappe-kf/kf-bench
+bench --site kf.localhost migrate
+bench --site kf.localhost run-tests --app kontaflow_sv --module kontaflow_sv.tests.test_catalogos_hacienda
+bench --site kf.localhost run-tests --app kontaflow_sv --module kontaflow_sv.tests.test_catalogos_sincronizacion
+```
