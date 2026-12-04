@@ -3,6 +3,9 @@ import frappe
 from kontaflow_sv.catalogo_cuentas.servicio import (
 	importar_catalogo_cuentas as _importar_catalogo_cuentas,
 )
+from kontaflow_sv.configuracion.crear_cuenta_iva import (
+	crear_cuenta_iva_credito as _crear_cuenta_iva_credito,
+)
 from kontaflow_sv.configuracion.cuentas_enlace import (
 	aplicar_cuentas_enlace_empresa as _aplicar_cuentas_enlace,
 )
@@ -62,3 +65,21 @@ def proponer_cuentas_enlace(company: str) -> dict:
 def aplicar_cuentas_enlace(company: str, cuentas: dict | str, confirmar: int = 0) -> dict:
 	"""Valida (``confirmar=0``) o guarda (``confirmar=1``) las cuentas de enlace de una empresa."""
 	return _aplicar_cuentas_enlace(company=company, cuentas=cuentas, confirmar=confirmar)
+
+
+@frappe.whitelist(methods=["POST"])
+def crear_cuenta_iva_credito(
+	company: str,
+	forma: str,
+	madre: str | None = None,
+	confirmar: int = 0,
+	asignar: int = 1,
+) -> dict:
+	"""Previsualiza (``confirmar=0``) o crea (``confirmar=1``) la cuenta «IVA crédito fiscal» de una empresa."""
+	return _crear_cuenta_iva_credito(
+		company=company,
+		forma=forma,
+		madre=madre,
+		confirmar=confirmar,
+		asignar=asignar,
+	)

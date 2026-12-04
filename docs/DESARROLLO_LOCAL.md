@@ -767,3 +767,26 @@ Pruebas:
 cd ~/frappe-kf/kf-bench
 bench --site kf.localhost run-tests --app kontaflow_sv --module kontaflow_sv.tests.test_cuentas_enlace_integracion
 ```
+
+## KF-08.7 · Crear la cuenta «IVA crédito fiscal» si falta
+
+Algunos catálogos no traen la cuenta **IVA crédito fiscal** (por ejemplo, solo tienen «Impuestos por recuperar» como cuenta de detalle, que no es el crédito fiscal). El método `kontaflow_sv.api.crear_cuenta_iva_credito` (POST; rol **Accounts Manager** y permiso de escritura sobre la empresa) la crea de una de las dos formas válidas (ver el [glosario](glosario-es-SV.md)):
+- `forma="mayor"`: bajo el grupo del activo corriente, con el primer código libre entre `1106` y `1107`, con la longitud de las hermanas. Un código se considera ocupado también si existe con ceros de relleno (`1106` = `110600`).
+- `forma="subcuenta"`: dentro de un grupo «Pagos anticipados» o «Impuestos por recuperar», con el siguiente código libre **dentro del rango de ese grupo**. `madre` es obligatoria y debe ser una de las opciones. Si esas cuentas existen solo como detalle, no se ofrecen ni se convierten en grupo.
+
+Con `confirmar=0` devuelve las opciones y los avisos sin escribir; nunca elige sola si hay varias. Con `confirmar=1` crea la cuenta (detalle, Activo, tipo `Tax`) y, con `asignar=1` (por defecto), la asigna a `kf_cuenta_iva_credito` pasando por la validación de KF-08.6; si algo falla, no queda nada creado. Si la cuenta ya existe, no crea otra e informa la asignada.
+
+```python
+# bench --site kf.localhost console
+from kontaflow_sv.api import crear_cuenta_iva_credito
+crear_cuenta_iva_credito("Mi Empresa", forma="mayor", confirmar=0)          # opciones y avisos
+crear_cuenta_iva_credito("Mi Empresa", forma="mayor", confirmar=1)          # crea y asigna
+```
+
+Pruebas:
+
+```bash
+~/frappe-kf/kf-bench/env/bin/python -m unittest -v kontaflow_sv.tests.test_crear_cuenta_iva
+cd ~/frappe-kf/kf-bench
+bench --site kf.localhost run-tests --app kontaflow_sv --module kontaflow_sv.tests.test_crear_cuenta_iva_integracion
+```

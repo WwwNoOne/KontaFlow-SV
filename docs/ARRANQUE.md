@@ -52,7 +52,7 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-08.4 | Claude (planifica) | Pendiente, sin encargo | Plantillas de impuestos y categorías fiscales SV (IVA 13 %, exento, no sujeto, exportación 0 %, retención 1 %, percepción 1 %, renta 10 %, FOVIAL, COTRANS). IVA 13 %, pago a cuenta 1,75 %, retención 1 % y renta 10 % ya confirmados por el material del auditor. |
 | KF-08.5 | Claude (planifica) | Pendiente, sin encargo | Alta de empresa SV reproducible: USD, `dd-mm-yyyy`, `America/El_Salvador`, año fiscal enero-diciembre, catálogo y plantillas aplicados, inventario perpetuo y modos de pago Banco y Caja chica enlazados a sus cuentas, sin pasar el asistente a mano. |
 | KF-08.6 | Gemini (ejecutor) | **Hecha** (2026-12-04; commit `fea8cb5` y el siguiente con las iteraciones 3 y 4 de las cuentas de IVA). Cuatro iteraciones, doble revisión aprobada, suite en verde; propuesta probada con el catálogo real. Ver «KF-08.6 · Entrega y revisión». Encargo [`KF-08.6.md`](encargos/KF-08.6.md). Resuelve también el menor 1 de KF-08.2 (registro único de campos `kf_`) | **Cuentas de enlace por empresa**: qué cuenta del catálogo es Proveedores (CxP), Clientes (CxC), IVA crédito fiscal, IVA débito a contribuyentes y a consumidor final, IVA retenido y percibido, retención de renta, pago a cuenta, Banco, Caja chica, Inventario, Costo de venta y «Gastos por clasificar». Las partidas automáticas usan solo estas cuentas. |
-| KF-08.7 | Gemini (ejecutor) | **Lista para delegar** (2026-12-04), tras la iteración 3 de KF-08.6. Encargo [`KF-08.7.md`](encargos/KF-08.7.md) | **Crear la cuenta «IVA crédito fiscal»** cuando el catálogo no la tiene: como cuenta de mayor `1106`/`1107` o como subcuenta de «Pagos anticipados» o «Impuestos por recuperar» (decisión de la persona responsable), con vista previa y asignación al papel `iva_credito`. |
+| KF-08.7 | Gemini (ejecutor) | **Hecha** (2026-12-04; commit siguiente a `c081996`). Dos iteraciones, doble revisión aprobada, suite en verde; opciones probadas con el catálogo real. Ver «KF-08.7 · Entrega y revisión». Encargo [`KF-08.7.md`](encargos/KF-08.7.md) | **Crear la cuenta «IVA crédito fiscal»** cuando el catálogo no la tiene: como cuenta de mayor `1106`/`1107` o como subcuenta de «Pagos anticipados» o «Impuestos por recuperar» (decisión de la persona responsable), con vista previa y asignación al papel `iva_credito`. |
 | KF-09 | Claude (planifica) | Pendiente, sin encargo | Proveedores desde el DTE: crear o emparejar el Supplier por NIT/NRC al ingerir, sin duplicados (proveedores compartidos). Cada proveedor tiene, **por empresa**, su cuenta por pagar y su **cuenta de gasto por defecto** (pedido del auditor: «según los proveedores registrados»). |
 | KF-10 | Claude (planifica) | Dividida el 2026-12-01 en KF-10.1 y KF-10.2 | Partida de compra desde el DTE. **Sin IA en la primera versión** (decisión del 2026-12-01): la cuenta del Debe sale de reglas y precedentes (KF-22). |
 | KF-10.1 | Claude (planifica) | Pendiente, sin encargo (nueva) | **Vista previa de la partida** en el DTE de compra (pedido del auditor), antes de contabilizar: Debe = gasto por defecto del proveedor (o «Gastos por clasificar») + IVA crédito fiscal (+ FOVIAL/COTRANS al gasto); Haber = **Proveedores (CxP)** siempre, porque al registrar no se sabe si se pagará por banco o caja. Retención y percepción en sus cuentas. NC en sentido inverso. Funciones puras y tabla en el formulario. |
@@ -67,7 +67,7 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-20 | Claude (planifica) | Pendiente, sin encargo (nueva) | **Cobros, pagos y caja chica**: liquidar Proveedores y Clientes contra Banco (varias facturas a la vez) y registrar gastos menores contra Caja chica. ERPNext ya lo hace con Entradas de pago; la tarea es configurarlo, simplificarlo y documentarlo. |
 | KF-22 | Claude (planifica) | Pendiente de definir con la persona responsable (nueva, 2026-12-01) | **Comodidad y eficiencia en lugar de IA** en la primera versión: **partidas sugeridas** sin IA (cuenta por defecto del proveedor y la última cuenta aprobada para ese proveedor y concepto), atajos de teclado en la revisión, aprobación en lote de las compras del mes, partidas recurrentes con plantilla (alquiler, planilla, depreciación) y panel del mes por empresa (pendientes, advertencias, proveedores sin cuenta). Lista abierta: se prioriza con la persona responsable. |
 | KF-21 | Gemini (ejecutor) | **Hecha** (2026-12-01; commit `74c2deb` en `main`). Dos iteraciones, doble revisión aprobada, suite en verde. Encargo [`KF-21.md`](encargos/KF-21.md); ver «KF-21 · Entrega y revisión» | **Traducción a español salvadoreño**: idioma propio `es-SV` (derivado de `es`) con `translations/es-SV.csv`, generado del [glosario](glosario-es-SV.md). Primera entrega: los 43 términos que cubre el glosario del auditor (corrige errores como «General Ledger» → «Balance general», que debe ser «Libro mayor»); los pendientes (Item, Stock, Submit, Tax Id…) se verán con el auditor. |
-| KF-15 | Claude (planifica) | Pendiente, sin encargo | Despliegue en VPS con **`frappe_docker`**; **proveedor todavía en decisión** (2026-12-01; se había anotado Contabo Cloud VPS 8 el 2026-11-30). Requisitos (2026-11-30): Ubuntu 24.04 o Debian 12, MariaDB 11.8, HTTPS, región de EE. UU. (más cerca de El Salvador), copias diarias **fuera de Contabo**, entorno de pruebas; esquemas de Hacienda disponibles para las pruebas sin depender de esta computadora. |
+| KF-15 | Claude (planifica) | Pendiente, sin encargo | Despliegue en VPS con **`frappe_docker`**; **proveedor decidido: Contabo** (VPS, 2026-12-04). **No se contrata todavía:** el auditor quiere ver antes una versión funcional en local. Requisitos (2026-11-30): Ubuntu 24.04 o Debian 12, MariaDB 11.8, HTTPS, región de EE. UU. (más cerca de El Salvador), copias diarias **fuera de Contabo**, entorno de pruebas; esquemas de Hacienda disponibles para las pruebas sin depender de esta computadora. |
 | KF-16 | Persona responsable (Oculus) / Claude (contrato) | Pendiente | Oculus v2, proyecto aparte: convierte en **JSON oficial del DTE** los DTE que algunas empresas aún entregan en papel o en PDF sin JSON, fuera del ERP. Entran por el parser actual (identidad por `codigoGeneracion`) mediante la API o la subida web (KF-11); falta definir la marca de procedencia (OCR) y su paso por revisión. |
 | KF-17 | Pendiente de diseño | Pendiente (anotada el 2026-11-30) | **Ingesta automatizada de datos** (descarga de correos). Oculus descarga todos los adjuntos y luego filtra JSON y PDF, lo que es riesgoso (adjuntos maliciosos), y no logró distinguir los correos ya leídos o etiquetados. Ver «Ingesta automatizada de datos (pendiente)». |
 
@@ -95,6 +95,28 @@ Estados de trabajo: **Lista para iniciar**, **En curso**, **En revisión**, **Bl
 2. **Multiempresa: un solo sitio.** Una persona (administración del despacho) tiene acceso a todas las empresas y cada contador recibe solo la empresa que se le delegue, con permisos de usuario por empresa (`User Permission` sobre Company, el mismo mecanismo que ya usan la ingesta, la vista previa y la exportación). **Punto a decidir en KF-09:** en ERPNext los maestros Supplier, Customer e Item no pertenecen a una empresa y por defecto se comparten entre todas; hay que decidir si los proveedores se comparten (el NIT de un proveedor no es secreto) o se restringen por empresa.
 3. **VPS:** `frappe_docker` en **Contabo Cloud VPS 8** (8 vCPU, 24 GB de RAM y 300 GB de SSD según Contabo; holgado frente a los requisitos). Elegir región de EE. UU. y montar copias fuera de Contabo.
 4. **Validación profesional:** no hay contador; un **auditor** ayudará a confirmar tasas vigentes y formularios antes de KF-08.3, KF-08.4 y KF-14.
+
+## Plan de entregas al auditor (decidido el 2026-12-04)
+
+El auditor quiere ver una versión funcional **antes de contratar el VPS** (Contabo, KF-15). Se le entregan dos demos en local (`demo.localhost`, datos ficticios), en este orden:
+
+**Demo 1 · Compras y ventas.** Una empresa SV dada de alta sin consola, su catálogo importado, y los DTE de compra y de venta convertidos en partidas con vista previa antes de contabilizar.
+1. Base contable: KF-08.7 (crear «IVA crédito fiscal», en curso) → KF-08.4 (impuestos SV) → KF-08.5 (alta de empresa).
+2. Pantallas para no usar la consola: **KF-08.3b** (subir el catálogo) y **KF-08.6b** (botón «Proponer cuentas SV» y su asignación) y KF-11 (subida web de JSON).
+3. Compras: KF-09 (proveedor y su cuenta de gasto por empresa) → KF-10.1 (vista previa de la partida) → KF-10.2 (factura de compra en borrador y aprobación).
+4. Ventas: KF-13.1 (factura de venta desde el DTE emitido, con su vista previa) → KF-13.2 (libros de ventas a contribuyentes y a consumidor final).
+5. **KF-M1 · Menores:** corregir y agregar los menores pendientes de las entregas anteriores (lista abajo), antes de la demo.
+6. Ensayo completo en `demo.localhost` y guion de la demo.
+
+**Demo 2 · Flujo completo.** Lo anterior más: KF-12 (DTE 01 y 07 recibidos), KF-05-6 (clasificación del anexo 3), KF-20 (cobros, pagos y caja chica), KF-18 (balanza, estados financieros, diario por módulo y resumen de impuestos con sus formatos), KF-14 (anexos del F-07), KF-19 (inventario, solo empresas grandes) y KF-22 (comodidad: partidas sugeridas, atajos, aprobación en lote). Después, KF-15 (VPS).
+
+**KF-M1 · Menores pendientes** (detalle en la sección de cada entrega):
+- KF-08.1: reactivación de códigos desactivados a mano (confirmar intención); pruebas de actualización de `departamento`, `seccion` y `notas`, de hooks registrados y de permisos; aserción redundante en `test_recuentos_esperados`.
+- KF-08.2: opciones de `kf_tipo_contribuyente` (esperan al auditor, pregunta A1); prueba de que la sección contiene solo los campos `kf_`; `tax_id` sin `kf_tipo_documento` sin validar.
+- KF-08.3: mensajes de `xlrd`/`openpyxl` mostrados tal cual; pruebas de fallo a mitad de `create_charts` y de JSON inválido en `mapa_clases`/`excluir_clases`.
+- KF-08.6: crear cuentas que falten además del IVA crédito (p. ej. «Gastos por clasificar»); una hoja bajo un grupo intermedio deshabilitado pierde la herencia del marcador (seguro, pero puede dejar sin propuesta).
+- KF-08.7: concurrencia sin bloqueo; prueba unitaria del aviso de grupo «IVA crédito fiscal».
+- KF-21: términos pendientes del glosario (Item, Stock, Submit, Tax Id…), con el auditor.
 
 ## Plan tras la visita del auditor (2026-12-01)
 
@@ -175,6 +197,18 @@ Mutaciones (a) a (e) detectadas; hashes idénticos tras restaurar.
 **Propuesta con el catálogo real** (formato A, 213 cuentas, función pura sin base de datos): propone 8 papeles (Proveedores, Clientes, Caja chica, IVA débito compartido para contribuyentes y consumidor final, retención de renta y pago a cuenta). Sin elegir, por tener varios candidatos: **Banco** (2) y **Ventas** (6). **IVA crédito fiscal:** este catálogo no tiene `110600` ni una cuenta «IVA crédito fiscal»; el papel se llama así y no se confunde con otras cuentas de IVA (pendiente por aplicar, por pagar, remanente). Se asigna a mano. Costo de venta solo existe como grupo (`4101`).
 
 **Pendientes (menores):** botón «Proponer cuentas SV» en el formulario (KF-08.6b); crear cuentas que falten, p. ej. «Gastos por clasificar».
+
+### KF-08.7 · Entrega y revisión · 2026-12-04
+
+**Entrega (Gemini, dos iteraciones).** Módulo `configuracion/crear_cuenta_iva.py` (funciones puras de detección y opciones, y creación con base de datos), método `kontaflow_sv.api.crear_cuenta_iva_credito` (POST) y dos archivos de pruebas.
+
+**Iteración 2 (pedida por Sonnet; reproducido por el orquestador):** la forma mayor ofrecía `1106` aunque existía `110600` (misma cuenta con ceros), y la subcuenta ofrecía `111000` bajo `1109` (fuera de su rango). Corregido: los códigos se comparan también sin ceros finales y la subcuenta busca un hueco dentro del rango de la madre o avisa si no hay. Además: desempate determinista con hijas de longitudes mixtas, la respuesta informa el `kf_cuenta_iva_credito` actual si la cuenta ya existe, aviso si «IVA crédito fiscal» existe como grupo, y pruebas de `asignar=0` y de un rechazo real de la validación de KF-08.6. Mutaciones (a) a (e) detectadas.
+
+**Revisión.** Iteración 1: Gemini low aprueba; Sonnet pide cambios (dos mayores). Iteración 2: **los dos aprueban**.
+
+**Verificación del orquestador.** 9 pruebas de integración del módulo en verde. Suite completa: **152 unitarias (14 omitidas), 167 de integración y 107 sin categoría en verde**. Catálogo real (función pura): ofrece mayor `1106` bajo `11 CORRIENTE`, subcuenta `110702` bajo `1107 IMPUESTOS POR RECUPERAR` y subcuenta `110910` bajo `1109 PAGOS ANTICIPADOS`; avisa que `110701` y `110908` son de detalle. No elige sola.
+
+**Pendientes (menores):** concurrencia sin bloqueo (ERPNext rechaza el código duplicado, sin corrupción); sin prueba unitaria propia del aviso de grupo «IVA crédito fiscal»; la pantalla para usarlo va en KF-08.6b.
 
 ### KF-08.6 · Iteraciones 3 y 4: cuentas de IVA · 2026-12-04
 
