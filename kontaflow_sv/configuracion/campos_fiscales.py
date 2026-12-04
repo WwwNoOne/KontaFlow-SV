@@ -174,21 +174,18 @@ class ErrorValidacionFiscal(ValueError):
 
 
 def _nombres_kf_obsoletos(doctype: str, campos_existentes: list[Mapping[str, Any]]) -> list[str]:
-	"""Devuelve los ``name`` de Custom Field ``kf_*`` en ``doctype`` que ya no están en ``CAMPOS_FISCALES``."""
-	vigentes = {c["fieldname"] for c in CAMPOS_FISCALES[doctype]}
-	return [
-		str(fila["name"])
-		for fila in campos_existentes
-		if str(fila.get("fieldname") or "").startswith("kf_") and fila.get("fieldname") not in vigentes
-	]
+	"""Devuelve los ``name`` de Custom Field ``kf_*`` en ``doctype`` que ya no están en el registro vigente."""
+	from kontaflow_sv.configuracion.registro_campos import nombres_kf_obsoletos
+
+	return nombres_kf_obsoletos(doctype, campos_existentes)
 
 
 def instalar_campos_fiscales() -> None:
 	"""Crea o actualiza los campos fiscales SV en Company, Supplier y Customer de forma idempotente.
 
-	Elimina previamente cualquier Custom Field ``kf_*`` de estos DocTypes que ya no figure en
-	``CAMPOS_FISCALES`` (por ejemplo, ``kf_seccion_fiscal`` en Supplier/Customer al migrar desde
-	una versión anterior).
+	Elimina previamente cualquier Custom Field ``kf_*`` de estos DocTypes que ya no figure en el
+	registro único de campos vigentes (``CAMPOS_KF_VIGENTES``), conservando los campos de otras
+	tareas como cuentas de enlace en ``Company``.
 	"""
 	import frappe
 	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields

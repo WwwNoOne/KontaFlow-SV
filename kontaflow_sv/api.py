@@ -3,6 +3,12 @@ import frappe
 from kontaflow_sv.catalogo_cuentas.servicio import (
 	importar_catalogo_cuentas as _importar_catalogo_cuentas,
 )
+from kontaflow_sv.configuracion.cuentas_enlace import (
+	aplicar_cuentas_enlace_empresa as _aplicar_cuentas_enlace,
+)
+from kontaflow_sv.configuracion.cuentas_enlace import (
+	obtener_propuesta_cuentas_enlace as _proponer_cuentas_enlace,
+)
 from kontaflow_sv.ingesta.servicio import ingestar_dte_compra as _ingestar_dte_compra
 from kontaflow_sv.libro_compras.exportacion import generar_libro_compras
 
@@ -44,3 +50,15 @@ def importar_catalogo_cuentas(
 		excluir_clases=excluir_clases,
 		confirmar=confirmar,
 	)
+
+
+@frappe.whitelist()
+def proponer_cuentas_enlace(company: str) -> dict:
+	"""Devuelve la propuesta automática de cuentas de enlace, las asignaciones actuales y los obligatorios faltantes."""
+	return _proponer_cuentas_enlace(company=company)
+
+
+@frappe.whitelist(methods=["POST"])
+def aplicar_cuentas_enlace(company: str, cuentas: dict | str, confirmar: int = 0) -> dict:
+	"""Valida (``confirmar=0``) o guarda (``confirmar=1``) las cuentas de enlace de una empresa."""
+	return _aplicar_cuentas_enlace(company=company, cuentas=cuentas, confirmar=confirmar)

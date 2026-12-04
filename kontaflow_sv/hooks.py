@@ -111,11 +111,13 @@ required_apps = ["erpnext"]
 after_install = [
 	"kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos",
 	"kontaflow_sv.configuracion.campos_fiscales.instalar_campos_fiscales",
+	"kontaflow_sv.configuracion.cuentas_enlace.instalar_cuentas_enlace_campos",
 	"kontaflow_sv.configuracion.idioma_es_sv.instalar_idioma_es_sv",
 ]
 after_migrate = [
 	"kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos",
 	"kontaflow_sv.configuracion.campos_fiscales.instalar_campos_fiscales",
+	"kontaflow_sv.configuracion.cuentas_enlace.instalar_cuentas_enlace_campos",
 	"kontaflow_sv.configuracion.idioma_es_sv.instalar_idioma_es_sv",
 ]
 
@@ -193,7 +195,11 @@ after_migrate = [
 
 doc_events = {
 	"Company": {
-		"validate": "kontaflow_sv.configuracion.campos_fiscales.validar_campos_fiscales_doc",
+		"validate": [
+			"kontaflow_sv.configuracion.campos_fiscales.validar_campos_fiscales_doc",
+			"kontaflow_sv.configuracion.cuentas_enlace.validar_cuentas_enlace_doc",
+		],
+		"on_update": "kontaflow_sv.configuracion.cuentas_enlace.asignar_tipos_cuenta_doc",
 	},
 	"Supplier": {
 		"validate": "kontaflow_sv.configuracion.campos_fiscales.validar_campos_fiscales_doc",

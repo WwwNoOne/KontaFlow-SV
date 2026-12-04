@@ -740,3 +740,30 @@ Pruebas:
 cd ~/frappe-kf/kf-bench
 bench --site kf.localhost run-tests --app kontaflow_sv --module kontaflow_sv.tests.test_catalogo_cuentas_integracion
 ```
+
+## KF-08.6 · Cuentas de enlace por empresa
+
+Tras importar el catálogo (KF-08.3), las cuentas por defecto de la empresa quedan vacías. Las cuentas de enlace dicen qué cuenta del catálogo cumple cada papel: Proveedores, Clientes, Banco, Caja chica, Ventas, IVA crédito y débito, retenciones, pago a cuenta, Inventario, Costo de venta y «Gastos por clasificar». La tabla de papeles está en `kontaflow_sv/configuracion/cuentas_enlace.py`.
+
+**Dónde se ven.** Los papeles que ERPNext ya tiene usan sus campos de «Default Accounts» (y de Stock). Los propios están en la sección colapsable **«Cuentas SV (KontaFlow)»** de la pestaña **Accounts** de la empresa. Se instalan solos en cada `migrate`, y la limpieza de campos obsoletos de KF-08.2 no los toca porque ambos usan el registro único `configuracion/registro_campos.py`.
+
+**Validación al guardar la empresa** (solo de los papeles nuevos o cambiados): la cuenta es de la misma empresa, de detalle, activa y del tipo raíz del papel; si ya tiene un `account_type` distinto, se rechaza. Una cuenta no puede cumplir dos papeles, salvo IVA débito a contribuyentes y a consumidor final. Al guardar, la cuenta recibe el `account_type` del papel si no tenía.
+
+**Propuesta y aplicación.** Requieren el rol **Accounts Manager** y permiso de escritura sobre la empresa. La propuesta solo elige cuando hay un único candidato; si hay varios, los lista y no propone ninguno.
+
+```python
+# bench --site kf.localhost console
+from kontaflow_sv.api import proponer_cuentas_enlace, aplicar_cuentas_enlace
+res = proponer_cuentas_enlace("Mi Empresa")   # solo lectura: propuesta, actuales, obligatorios_faltantes
+cuentas = {"proveedores": "210201 - PROVEEDORES - ME", "banco": "110301 - BANCO X - ME"}
+aplicar_cuentas_enlace("Mi Empresa", cuentas, confirmar=0)   # valida sin escribir
+aplicar_cuentas_enlace("Mi Empresa", cuentas, confirmar=1)   # guarda todo o nada
+```
+
+Pruebas:
+
+```bash
+~/frappe-kf/kf-bench/env/bin/python -m unittest -v kontaflow_sv.tests.test_cuentas_enlace
+cd ~/frappe-kf/kf-bench
+bench --site kf.localhost run-tests --app kontaflow_sv --module kontaflow_sv.tests.test_cuentas_enlace_integracion
+```

@@ -1,0 +1,35 @@
+"""Registro único de campos personalizados ``kf_*`` vigentes por DocType.
+
+Reúne los campos fiscales (KF-08.2) y los campos de cuentas de enlace (KF-08.6) para que la
+limpieza de campos obsoletos en ``after_install`` / ``after_migrate`` nunca borre un campo
+vigente, sin importar el orden en que corran los hooks.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from kontaflow_sv.configuracion.campos_fiscales import CAMPOS_FISCALES
+from kontaflow_sv.configuracion.cuentas_enlace import CAMPOS_CUENTAS_ENLACE
+
+
+def _construir_registro_vigentes() -> dict[str, frozenset[str]]:
+	acumulado: dict[str, set[str]] = {}
+	for origen in (CAMPOS_FISCALES, CAMPOS_CUENTAS_ENLACE):
+		for doctype, definiciones in origen.items():
+			acumulado.setdefault(doctype, set()).update(d["fieldname"] for d in definiciones)
+	return {doctype: frozenset(nombres) for doctype, nombres in acumulado.items()}
+
+
+CAMPOS_KF_VIGENTES: dict[str, frozenset[str]] = _construir_registro_vigentes()
+
+
+def nombres_kf_obsoletos(doctype: str, campos_existentes: Sequence[Mapping[str, Any]]) -> list[str]:
+	"""Devuelve los ``name`` de Custom Field ``kf_*`` en ``doctype`` que no están en ``CAMPOS_KF_VIGENTES``."""
+	vigentes = CAMPOS_KF_VIGENTES.get(doctype, frozenset())
+	return [
+		str(fila["name"])
+		for fila in campos_existentes
+		if str(fila.get("fieldname") or "").startswith("kf_") and fila.get("fieldname") not in vigentes
+	]

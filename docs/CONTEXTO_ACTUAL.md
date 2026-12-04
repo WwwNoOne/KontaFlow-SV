@@ -13,6 +13,13 @@ Actualizado el 30 de noviembre de 2026, al cierre de la sesión. Punto de entrad
 - Observaciones sin tarea (en el tablero): los campos `Currency` no indican moneda y el sitio de desarrollo muestra `₹` porque no pasó por el asistente; si un usuario personaliza las columnas de la tabla de ítems, Frappe respeta su selección (KF-07-1).
 - Los encargos están en [`docs/encargos/`](encargos/); el estado y los dictámenes, en el [tablero](ARRANQUE.md). La [visión original](Project_Context.md) y el [historial de entregas](HISTORIAL_KF01_KF03.md) quedan como referencia.
 
+- **Pausa del 2026-12-01 (cierre de sesión):**
+  - **Sin commitear:** el encargo [`KF-08.6`](encargos/KF-08.6.md) (cuentas de enlace por empresa), listo para delegar, y su marca en el tablero.
+  - **Siguiente paso:** lanzar el ejecutor con KF-08.6 y, a la entrega, probar la propuesta con los catálogos reales (fuera del repositorio).
+  - **Pendiente de decidir con la persona responsable:**
+    - prioridades de KF-22 (partidas sugeridas, atajos, aprobación en lote, partidas recurrentes, panel del mes);
+    - si `arquitectura_ia_contable_erpnext.txt`, sin commitear en la raíz, se mueve fuera del repositorio.
+
 ## Equipo
 
 Desde el 2026-11-30 **Gemini sustituye a Codex** (sin créditos). Claude (Opus 5.5) planifica y delega; el ejecutor es Gemini `gemini-4-neon-medium` con `agy -p --mode accept-edits`; revisan Sonnet (`sonnet-reviewer`, low) y Gemini `gemini-4-neon-low` con `--mode plan`. Detalles y trampas de `agy` (lista de permisos con `--settings`, un comando simple por llamada, `read_file(/home/miranda/frappe-kf)` para leer Frappe, el sandbox no alcanza MariaDB salvo por `python3`) en la tabla «Equipo y modelos» de [AGENTS.md](../AGENTS.md).
