@@ -14,6 +14,8 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from kontaflow_sv.catalogo_cuentas.nucleo import buscar_madre
+
 ROLES_PERMITIDOS: tuple[str, ...] = ("Accounts Manager",)
 
 SECCION_CUENTAS_ENLACE = "kf_seccion_cuentas_enlace"
@@ -31,11 +33,25 @@ PAPELES_IVA_DEBITO_COMPARTIDO: frozenset[str] = frozenset(
 
 CODIGO_IVA_CREDITO_FISCAL = "110600"
 
-_EXCLUSIONES_IVA_DEBITO: tuple[str, ...] = (
-	"RETENCION",
-	"RETENIDO",
-	"PERCIBIDO",
+_MARCADORES_IVA_DEBITO: tuple[str, ...] = ("DEBITO FISCAL", "IVA DEBITO")
+_MARCADORES_IVA_CREDITO: tuple[str, ...] = ("CREDITO FISCAL", "IVA CREDITO")
+_EXCLUSIONES_RETENCION_PERCEPCION: tuple[str, ...] = (
+	"RETEN",
+	"PERCIB",
 	"PERCEPCION",
+)
+_EXCLUSIONES_IVA_DEBITO: tuple[str, ...] = (
+	"IVA POR PAGAR",
+	"REMANENTE",
+	"PENDIENTE",
+	*_EXCLUSIONES_RETENCION_PERCEPCION,
+)
+_EXCLUSIONES_IVA_CREDITO: tuple[str, ...] = (
+	"REMANENTE",
+	"PENDIENTE",
+	"POR APLICAR",
+	"POR PAGAR",
+	"RECUPERAR",
 )
 
 _CAMPOS_CUENTA_VALIDACION: list[str] = [
@@ -49,6 +65,7 @@ _CAMPOS_CUENTA_VALIDACION: list[str] = [
 
 _RE_CERO_ENTRE_LETRAS = re.compile(r"(?<=[A-Z])0+(?=[A-Z])")
 _RE_ESPACIOS = re.compile(r"\s+")
+_RE_PALABRA_IVA = re.compile(r"\bIVA\b")
 
 
 @dataclass(frozen=True)
@@ -154,6 +171,30 @@ PAPELES_CUENTA: tuple[PapelCuenta, ...] = (
 		campo="default_inventory_account",
 		tipos_raiz=("Asset",),
 		account_type="Stock",
+		obligatorio=False,
+	),
+	PapelCuenta(
+		clave="iva_por_pagar",
+		etiqueta="IVA por pagar",
+		campo="kf_cuenta_iva_por_pagar",
+		tipos_raiz=("Liability",),
+		account_type="Tax",
+		obligatorio=False,
+	),
+	PapelCuenta(
+		clave="remanente_iva",
+		etiqueta="Remanente de IVA",
+		campo="kf_cuenta_remanente_iva",
+		tipos_raiz=("Asset",),
+		account_type="Tax",
+		obligatorio=False,
+	),
+	PapelCuenta(
+		clave="iva_pendiente_aplicar",
+		etiqueta="IVA pendiente por aplicar",
+		campo="kf_cuenta_iva_pendiente_aplicar",
+		tipos_raiz=("Asset",),
+		account_type="Tax",
 		obligatorio=False,
 	),
 	PapelCuenta(
@@ -498,34 +539,114 @@ def asignar_tipos_cuenta_doc(
 
 
 @dataclass(frozen=True)
+class _NodoCuenta:
+	identificador: str
+	codigo: str
+	nombre_normalizado: str
+	tipo_raiz: str
+	parent_account: str
+	es_grupo: bool
+	disabled: bool
+
+
+@dataclass(frozen=True)
 class _CuentaDetalle:
 	identificador: str
 	codigo: str
 	nombre_normalizado: str
 	tipo_raiz: str
+	ancestros_normalizados: tuple[str, ...] = ()
+
+
+def _contiene_alguno(texto: str, marcadores: Iterable[str]) -> bool:
+	return any(marcador in texto for marcador in marcadores)
+
+
+def _tiene_ancestro_con(
+	cuenta: _CuentaDetalle,
+	marcadores: Iterable[str],
+	exclusiones: Iterable[str] = (),
+) -> bool:
+	exclusiones_lista = tuple(exclusiones)
+	for ancestro in cuenta.ancestros_normalizados:
+		if exclusiones_lista and _contiene_alguno(ancestro, exclusiones_lista):
+			return False
+		if _contiene_alguno(ancestro, marcadores):
+			return True
+	return False
+
+
+def _tiene_iva_propio_o_madre(cuenta: _CuentaDetalle) -> bool:
+	if _RE_PALABRA_IVA.search(cuenta.nombre_normalizado):
+		return True
+	if cuenta.ancestros_normalizados:
+		return bool(_RE_PALABRA_IVA.search(cuenta.ancestros_normalizados[0]))
+	return False
 
 
 def _preparar_cuentas_detalle(cuentas: Iterable[Mapping[str, Any]]) -> list[_CuentaDetalle]:
-	resultado: list[_CuentaDetalle] = []
+	nodos: list[_NodoCuenta] = []
 	for fila in cuentas:
-		if int(bool(fila.get("is_group") or fila.get("es_grupo"))):
-			continue
-		if int(bool(fila.get("disabled"))):
-			continue
 		codigo = _texto(fila.get("account_number") if "account_number" in fila else fila.get("codigo"))
 		nombre_crudo = _texto(fila.get("account_name") if "account_name" in fila else fila.get("nombre"))
 		tipo_raiz = _texto(fila.get("root_type") if "root_type" in fila else fila.get("tipo_raiz"))
+		parent_account = _texto(fila.get("parent_account") if "parent_account" in fila else fila.get("madre"))
 		identificador = _texto(fila.get("name")) or (
 			f"{codigo} - {nombre_crudo}" if codigo and nombre_crudo else codigo or nombre_crudo
 		)
 		if not identificador:
 			continue
-		resultado.append(
-			_CuentaDetalle(
+		nodos.append(
+			_NodoCuenta(
 				identificador=identificador,
 				codigo=codigo,
 				nombre_normalizado=normalizar_nombre_cuenta(nombre_crudo),
 				tipo_raiz=tipo_raiz,
+				parent_account=parent_account,
+				es_grupo=bool(int(bool(fila.get("is_group") or fila.get("es_grupo")))),
+				disabled=bool(int(bool(fila.get("disabled")))),
+			)
+		)
+
+	nodos_por_id: dict[str, _NodoCuenta] = {n.identificador: n for n in nodos if not n.disabled}
+	grupos_por_codigo: dict[str, _NodoCuenta] = {
+		n.codigo: n for n in nodos if n.es_grupo and n.codigo and not n.disabled
+	}
+	codigos_grupos: set[str] = set(grupos_por_codigo)
+
+	def _obtener_ancestros(nodo: _NodoCuenta) -> tuple[str, ...]:
+		ancestros: list[str] = []
+		visitados: set[str] = {nodo.identificador}
+		actual = nodo
+		while True:
+			padre: _NodoCuenta | None = None
+			if actual.parent_account:
+				padre = nodos_por_id.get(actual.parent_account) or grupos_por_codigo.get(
+					actual.parent_account
+				)
+			elif actual.codigo and codigos_grupos:
+				codigo_madre = buscar_madre(actual.codigo, codigos_grupos)
+				if codigo_madre is not None:
+					padre = grupos_por_codigo[codigo_madre]
+			if padre is None or padre.identificador in visitados:
+				break
+			visitados.add(padre.identificador)
+			if padre.nombre_normalizado:
+				ancestros.append(padre.nombre_normalizado)
+			actual = padre
+		return tuple(ancestros)
+
+	resultado: list[_CuentaDetalle] = []
+	for nodo in nodos:
+		if nodo.es_grupo or nodo.disabled:
+			continue
+		resultado.append(
+			_CuentaDetalle(
+				identificador=nodo.identificador,
+				codigo=nodo.codigo,
+				nombre_normalizado=nodo.nombre_normalizado,
+				tipo_raiz=nodo.tipo_raiz,
+				ancestros_normalizados=_obtener_ancestros(nodo),
 			)
 		)
 	return resultado
@@ -564,8 +685,9 @@ def _empaquetar_propuesta(
 
 
 def proponer_cuentas_enlace(cuentas: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
-	"""Propone cuentas de enlace a partir de las cuentas de detalle de la empresa.
+	"""Propone cuentas de enlace a partir de las cuentas del catálogo de la empresa.
 
+	Recibe cuentas de detalle y de grupo (para resolver ancestros); los grupos nunca se proponen.
 	Función pura (sin base de datos). Nunca adivina cuando hay más de un candidato:
 	devuelve ``propuesta = None`` y la lista completa de candidatos.
 	"""
@@ -579,57 +701,113 @@ def proponer_cuentas_enlace(cuentas: Iterable[Mapping[str, Any]]) -> dict[str, d
 	gastos = por_raiz("Expense")
 	ingresos = por_raiz("Income")
 
-	iva_debito_base = [
-		c
-		for c in pasivos
-		if ("DEBITO FISCAL" in c.nombre_normalizado or "IVA POR PAGAR" in c.nombre_normalizado)
-		and not any(excl in c.nombre_normalizado for excl in _EXCLUSIONES_IVA_DEBITO)
-	]
-
 	propuestas: dict[str, dict[str, Any]] = {}
 
-	# 1. IVA crédito fiscal: código 110600 primero; si no, «CREDITO FISCAL» en Asset.
-	iva_cred_codigo = [c for c in activos if c.codigo == CODIGO_IVA_CREDITO_FISCAL]
+	# 1. IVA crédito fiscal: código 110600 primero; si no, hojas en Asset cuyo nombre propio
+	# contenga «CREDITO FISCAL» o «IVA CREDITO» y ninguna exclusión (sin ruta por ancestro).
+	activos_iva_credito = [
+		c for c in activos if not _contiene_alguno(c.nombre_normalizado, _EXCLUSIONES_IVA_CREDITO)
+	]
+	iva_cred_codigo = [c for c in activos_iva_credito if c.codigo == CODIGO_IVA_CREDITO_FISCAL]
 	if iva_cred_codigo:
 		propuestas["iva_credito"] = _empaquetar_propuesta(
 			PAPELES_POR_CLAVE["iva_credito"], iva_cred_codigo, f"Código {CODIGO_IVA_CREDITO_FISCAL}"
 		)
 	else:
-		iva_cred_nombre = [c for c in activos if "CREDITO FISCAL" in c.nombre_normalizado]
+		iva_cred_propio = [
+			c for c in activos_iva_credito if _contiene_alguno(c.nombre_normalizado, _MARCADORES_IVA_CREDITO)
+		]
 		propuestas["iva_credito"] = _empaquetar_propuesta(
-			PAPELES_POR_CLAVE["iva_credito"], iva_cred_nombre, "Nombre con «CREDITO FISCAL» (Asset)"
+			PAPELES_POR_CLAVE["iva_credito"],
+			iva_cred_propio,
+			"Nombre con «CREDITO FISCAL» o «IVA CREDITO» (Asset)",
 		)
 
-	# 2. IVA débito: «DEBITO FISCAL» o «IVA POR PAGAR» en Liability.
-	iva_deb_contrib = [c for c in iva_debito_base if "CONTRIBUYENTE" in c.nombre_normalizado]
+	# 2. IVA débito: «DEBITO FISCAL» o «IVA DEBITO» (propio o ancestro sin exclusiones intermedias)
+	# en Liability. Nunca «IVA POR PAGAR», «REMANENTE», «PENDIENTE», «RETEN*», «PERCIB*» ni «PERCEPCION».
+	pasivos_iva_debito = [
+		c for c in pasivos if not _contiene_alguno(c.nombre_normalizado, _EXCLUSIONES_IVA_DEBITO)
+	]
+	iva_deb_contrib = [
+		c
+		for c in pasivos_iva_debito
+		if "CONTRIBUYENTE" in c.nombre_normalizado
+		and (
+			_contiene_alguno(c.nombre_normalizado, _MARCADORES_IVA_DEBITO)
+			or _tiene_ancestro_con(c, _MARCADORES_IVA_DEBITO, _EXCLUSIONES_IVA_DEBITO)
+		)
+	]
+	iva_deb_cons = [
+		c
+		for c in pasivos_iva_debito
+		if "CONSUMIDOR" in c.nombre_normalizado
+		and (
+			_contiene_alguno(c.nombre_normalizado, _MARCADORES_IVA_DEBITO)
+			or _tiene_ancestro_con(c, _MARCADORES_IVA_DEBITO, _EXCLUSIONES_IVA_DEBITO)
+		)
+	]
+	iva_deb_generico = [
+		c
+		for c in pasivos_iva_debito
+		if _contiene_alguno(c.nombre_normalizado, _MARCADORES_IVA_DEBITO)
+		and "CONSUMIDOR" not in c.nombre_normalizado
+		and "CONTRIBUYENTE" not in c.nombre_normalizado
+	]
+
 	if iva_deb_contrib:
 		propuestas["iva_debito_contribuyentes"] = _empaquetar_propuesta(
 			PAPELES_POR_CLAVE["iva_debito_contribuyentes"],
 			iva_deb_contrib,
-			"Nombre con IVA débito y «CONTRIBUYENTE» (Liability)",
+			"IVA débito (propio o ancestro) y «CONTRIBUYENTE» (Liability)",
 		)
 	else:
-		iva_deb_generico_contrib = [c for c in iva_debito_base if "CONSUMIDOR" not in c.nombre_normalizado]
 		propuestas["iva_debito_contribuyentes"] = _empaquetar_propuesta(
 			PAPELES_POR_CLAVE["iva_debito_contribuyentes"],
-			iva_deb_generico_contrib,
-			"Nombre con «DEBITO FISCAL» o «IVA POR PAGAR» (Liability)",
+			iva_deb_generico,
+			"Nombre con «DEBITO FISCAL» o «IVA DEBITO» sin especificar (Liability)",
 		)
 
-	iva_deb_cons = [c for c in iva_debito_base if "CONSUMIDOR" in c.nombre_normalizado]
 	if iva_deb_cons:
 		propuestas["iva_debito_consumidor"] = _empaquetar_propuesta(
 			PAPELES_POR_CLAVE["iva_debito_consumidor"],
 			iva_deb_cons,
-			"Nombre con IVA débito y «CONSUMIDOR» (Liability)",
+			"IVA débito (propio o ancestro) y «CONSUMIDOR» (Liability)",
 		)
 	else:
-		iva_deb_generico_cons = [c for c in iva_debito_base if "CONTRIBUYENTE" not in c.nombre_normalizado]
 		propuestas["iva_debito_consumidor"] = _empaquetar_propuesta(
 			PAPELES_POR_CLAVE["iva_debito_consumidor"],
-			iva_deb_generico_cons,
-			"Nombre con «DEBITO FISCAL» o «IVA POR PAGAR» (Liability)",
+			iva_deb_generico,
+			"Nombre con «DEBITO FISCAL» o «IVA DEBITO» sin especificar (Liability)",
 		)
+
+	# 2b. Cuentas de cierre y diferido de IVA (papeles opcionales).
+	propuestas["iva_por_pagar"] = _empaquetar_propuesta(
+		PAPELES_POR_CLAVE["iva_por_pagar"],
+		[
+			c
+			for c in pasivos
+			if "IVA POR PAGAR" in c.nombre_normalizado
+			and not _contiene_alguno(c.nombre_normalizado, _EXCLUSIONES_RETENCION_PERCEPCION)
+		],
+		"Nombre con «IVA POR PAGAR» (Liability)",
+	)
+
+	propuestas["remanente_iva"] = _empaquetar_propuesta(
+		PAPELES_POR_CLAVE["remanente_iva"],
+		[c for c in activos if "REMANENTE" in c.nombre_normalizado and _tiene_iva_propio_o_madre(c)],
+		"Nombre con «REMANENTE» e «IVA» (Asset)",
+	)
+
+	propuestas["iva_pendiente_aplicar"] = _empaquetar_propuesta(
+		PAPELES_POR_CLAVE["iva_pendiente_aplicar"],
+		[
+			c
+			for c in activos
+			if ("PENDIENTE" in c.nombre_normalizado or "POR APLICAR" in c.nombre_normalizado)
+			and _tiene_iva_propio_o_madre(c)
+		],
+		"Nombre con «IVA» y «PENDIENTE» o «POR APLICAR» (Asset)",
+	)
 
 	# 3. Proveedores
 	propuestas["proveedores"] = _empaquetar_propuesta(
@@ -749,8 +927,16 @@ def obtener_propuesta_cuentas_enlace(company: str) -> dict[str, Any]:
 
 	cuentas_db = frappe.get_all(
 		"Account",
-		filters={"company": company, "is_group": 0, "disabled": 0},
-		fields=["name", "account_number", "account_name", "root_type", "is_group", "disabled"],
+		filters={"company": company, "disabled": 0},
+		fields=[
+			"name",
+			"account_number",
+			"account_name",
+			"parent_account",
+			"root_type",
+			"is_group",
+			"disabled",
+		],
 		limit_page_length=0,
 	)
 	propuesta = proponer_cuentas_enlace(cuentas_db)

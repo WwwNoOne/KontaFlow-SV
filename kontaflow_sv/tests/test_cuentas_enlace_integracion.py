@@ -51,12 +51,15 @@ def _catalogo_ficticio_enlace() -> list[list[object]]:
 		[110201, "CLIENTES LOCALES"],
 		[1106, "IMPUESTOS POR COBRAR"],
 		[110600, "IVA, CRÉDITO FISCAL"],
+		[110601, "REMANENTE DE IVA"],
+		[110602, "IVA PENDIENTE POR APLICAR"],
 		[2, "PASIVO"],
 		[21, "PASIVO CORRIENTE"],
 		[2101, "PROVEED0RES LOCALES"],
-		[2103, "IVA DEBITO"],
-		[210301, "IVA DÉBITO FISCAL CONTRIBUYENTES"],
-		[210302, "IVA DÉBITO FISCAL CONSUMIDOR FINAL"],
+		[2103, "DEBITO FISCAL IVA"],
+		[210301, "POR VENTAS A CONTRIBUYENTES"],
+		[210302, "POR VENTAS A CONSUMIDOR FINAL"],
+		[210303, "IVA POR PAGAR"],
 		[3, "PATRIMONIO"],
 		[31, "CAPITAL SOCIAL"],
 		[4, "GASTOS"],
@@ -113,7 +116,13 @@ class TestCuentasEnlaceIntegracion(IntegrationTestCase):
 	def test_instalacion_crea_campos_con_filtros_y_es_idempotente(self):
 		definiciones = CAMPOS_CUENTAS_ENLACE["Company"]
 		esperados = [d["fieldname"] for d in definiciones]
-		self.assertEqual(len(esperados), 10)
+		self.assertEqual(len(esperados), 13)
+		for campo_nuevo in (
+			"kf_cuenta_iva_por_pagar",
+			"kf_cuenta_remanente_iva",
+			"kf_cuenta_iva_pendiente_aplicar",
+		):
+			self.assertIn(campo_nuevo, esperados)
 
 		filas = frappe.get_all(
 			"Custom Field",
@@ -121,7 +130,7 @@ class TestCuentasEnlaceIntegracion(IntegrationTestCase):
 			fields=["fieldname", "link_filters", "modified"],
 			limit_page_length=0,
 		)
-		self.assertEqual(len(filas), 10)
+		self.assertEqual(len(filas), 13)
 		por_campo = {f["fieldname"]: f for f in filas}
 		estado_inicial: dict[str, object] = {}
 		for definicion in definiciones:
@@ -141,7 +150,7 @@ class TestCuentasEnlaceIntegracion(IntegrationTestCase):
 			fields=["fieldname", "modified"],
 			limit_page_length=0,
 		)
-		self.assertEqual(len(filas_despues), 10)
+		self.assertEqual(len(filas_despues), 13)
 		for fila in filas_despues:
 			self.assertEqual(
 				fila["modified"],
@@ -181,6 +190,7 @@ class TestCuentasEnlaceIntegracion(IntegrationTestCase):
 
 		en_pestana = nombres[idx_seccion + 1 : siguiente_tab]
 		campos_kf = [p.campo for p in PAPELES_CUENTA if p.es_campo_kf]
+		self.assertEqual(len(campos_kf), 12)
 		for campo in campos_kf:
 			self.assertIn(campo, en_pestana, f"{campo} quedó fuera de accounts_tab")
 		indices = [en_pestana.index(c) for c in campos_kf]
@@ -190,10 +200,18 @@ class TestCuentasEnlaceIntegracion(IntegrationTestCase):
 		empresa = self.fx.empresa("MIG", NIT_EMPRESA_A)
 		por_num = self._importar_catalogo_ficticio(empresa.name, "mig")
 		cuenta_iva = por_num["110600"]
+		cuenta_por_pagar = por_num["210303"]
+		cuenta_remanente = por_num["110601"]
+		cuenta_pendiente = por_num["110602"]
 
 		res = aplicar_cuentas_enlace(
 			company=empresa.name,
-			cuentas={"iva_credito": cuenta_iva},
+			cuentas={
+				"iva_credito": cuenta_iva,
+				"iva_por_pagar": cuenta_por_pagar,
+				"remanente_iva": cuenta_remanente,
+				"iva_pendiente_aplicar": cuenta_pendiente,
+			},
 			confirmar=1,
 		)
 		self.assertTrue(res["aplicado"])
@@ -205,18 +223,36 @@ class TestCuentasEnlaceIntegracion(IntegrationTestCase):
 		instalar_cuentas_enlace_campos()
 		self.assertEqual(
 			frappe.db.count("Custom Field", {"dt": "Company", "fieldname": ["in", esperados]}),
-			10,
+			13,
 		)
 		self.assertEqual(frappe.db.get_value("Company", empresa.name, "kf_cuenta_iva_credito"), cuenta_iva)
+		self.assertEqual(
+			frappe.db.get_value("Company", empresa.name, "kf_cuenta_iva_por_pagar"), cuenta_por_pagar
+		)
+		self.assertEqual(
+			frappe.db.get_value("Company", empresa.name, "kf_cuenta_remanente_iva"), cuenta_remanente
+		)
+		self.assertEqual(
+			frappe.db.get_value("Company", empresa.name, "kf_cuenta_iva_pendiente_aplicar"), cuenta_pendiente
+		)
 
 		# Orden 2: cuentas de enlace -> fiscales
 		instalar_cuentas_enlace_campos()
 		instalar_campos_fiscales()
 		self.assertEqual(
 			frappe.db.count("Custom Field", {"dt": "Company", "fieldname": ["in", esperados]}),
-			10,
+			13,
 		)
 		self.assertEqual(frappe.db.get_value("Company", empresa.name, "kf_cuenta_iva_credito"), cuenta_iva)
+		self.assertEqual(
+			frappe.db.get_value("Company", empresa.name, "kf_cuenta_iva_por_pagar"), cuenta_por_pagar
+		)
+		self.assertEqual(
+			frappe.db.get_value("Company", empresa.name, "kf_cuenta_remanente_iva"), cuenta_remanente
+		)
+		self.assertEqual(
+			frappe.db.get_value("Company", empresa.name, "kf_cuenta_iva_pendiente_aplicar"), cuenta_pendiente
+		)
 
 	def test_flujo_propuesta_vista_previa_aplicar_y_validaciones(self):
 		empresa = self.fx.empresa("CE", NIT_EMPRESA_A)
@@ -237,6 +273,9 @@ class TestCuentasEnlaceIntegracion(IntegrationTestCase):
 		self.assertEqual(prop["ventas"]["propuesta"], por_num["51"])
 		self.assertEqual(prop["iva_debito_contribuyentes"]["propuesta"], por_num["210301"])
 		self.assertEqual(prop["iva_debito_consumidor"]["propuesta"], por_num["210302"])
+		self.assertEqual(prop["iva_por_pagar"]["propuesta"], por_num["210303"])
+		self.assertEqual(prop["remanente_iva"]["propuesta"], por_num["110601"])
+		self.assertEqual(prop["iva_pendiente_aplicar"]["propuesta"], por_num["110602"])
 		self.assertIsNone(prop["banco"]["propuesta"])
 		self.assertEqual(set(prop["banco"]["candidatos"]), {por_num["11010201"], por_num["11010202"]})
 
@@ -249,6 +288,9 @@ class TestCuentasEnlaceIntegracion(IntegrationTestCase):
 			"iva_credito": por_num["110600"],
 			"iva_debito_contribuyentes": por_num["210301"],
 			"iva_debito_consumidor": por_num["210302"],
+			"iva_por_pagar": por_num["210303"],
+			"remanente_iva": por_num["110601"],
+			"iva_pendiente_aplicar": por_num["110602"],
 			"gastos_por_clasificar": por_num["42"],
 		}
 
@@ -278,6 +320,9 @@ class TestCuentasEnlaceIntegracion(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Account", por_num["51"], "account_type"), "Income Account")
 		self.assertEqual(frappe.db.get_value("Account", por_num["110600"], "account_type"), "Tax")
 		self.assertEqual(frappe.db.get_value("Account", por_num["210301"], "account_type"), "Tax")
+		self.assertEqual(frappe.db.get_value("Account", por_num["210303"], "account_type"), "Tax")
+		self.assertEqual(frappe.db.get_value("Account", por_num["110601"], "account_type"), "Tax")
+		self.assertEqual(frappe.db.get_value("Account", por_num["110602"], "account_type"), "Tax")
 		self.assertFalse(frappe.db.get_value("Account", por_num["42"], "account_type"))
 
 		# 4. Rechaza cuenta de otra empresa (falla solo por empresa)

@@ -265,17 +265,28 @@ class _FakeAccountDoc:
 
 class TestDefinicionCuentasEnlace(unittest.TestCase):
 	def test_tabla_unica_y_campos_kf_en_company(self):
-		self.assertEqual(len(PAPELES_CUENTA), 17)
+		self.assertEqual(len(PAPELES_CUENTA), 20)
 		campos_kf = [p for p in PAPELES_CUENTA if p.es_campo_kf]
 		campos_erpnext = [p for p in PAPELES_CUENTA if not p.es_campo_kf]
 		obligatorios = [p for p in PAPELES_CUENTA if p.obligatorio]
 
-		self.assertEqual(len(campos_kf), 9)
+		self.assertEqual(len(campos_kf), 12)
 		self.assertEqual(len(campos_erpnext), 8)
 		self.assertEqual(len(obligatorios), 8)
 
+		for clave, campo, tipo_raiz in (
+			("iva_por_pagar", "kf_cuenta_iva_por_pagar", "Liability"),
+			("remanente_iva", "kf_cuenta_remanente_iva", "Asset"),
+			("iva_pendiente_aplicar", "kf_cuenta_iva_pendiente_aplicar", "Asset"),
+		):
+			papel = PAPELES_POR_CLAVE[clave]
+			self.assertEqual(papel.campo, campo)
+			self.assertEqual(papel.tipos_raiz, (tipo_raiz,))
+			self.assertEqual(papel.account_type, "Tax")
+			self.assertFalse(papel.obligatorio)
+
 		definiciones = CAMPOS_CUENTAS_ENLACE["Company"]
-		self.assertEqual(len(definiciones), 10)
+		self.assertEqual(len(definiciones), 13)
 		cabecera = definiciones[0]
 		self.assertEqual(cabecera["fieldname"], SECCION_CUENTAS_ENLACE)
 		self.assertEqual(cabecera["label"], "Cuentas SV (KontaFlow)")
@@ -306,6 +317,13 @@ class TestRegistroUnicoCamposKf(unittest.TestCase):
 
 		esperados_enlace = {c["fieldname"] for c in CAMPOS_CUENTAS_ENLACE["Company"]}
 		self.assertTrue(esperados_enlace.issubset(CAMPOS_KF_VIGENTES["Company"]))
+		self.assertTrue(
+			{
+				"kf_cuenta_iva_por_pagar",
+				"kf_cuenta_remanente_iva",
+				"kf_cuenta_iva_pendiente_aplicar",
+			}.issubset(CAMPOS_KF_VIGENTES["Company"])
+		)
 
 		existentes_company = [
 			{"name": f"Company-{c['fieldname']}", "fieldname": c["fieldname"]}
@@ -431,18 +449,233 @@ class TestPropuestaCuentasEnlace(unittest.TestCase):
 	def test_catalogo_pequeno_con_un_solo_iva_debito_generico_propone_para_ambos(self):
 		cuentas = [
 			{
-				"name": "2103 - IVA POR PAGAR - EMP",
+				"name": "2103 - IVA DÉBITO FISCAL - EMP",
 				"account_number": "2103",
-				"account_name": "IVA POR PAGAR",
+				"account_name": "IVA DÉBITO FISCAL",
 				"root_type": "Liability",
 				"is_group": 0,
 			}
 		]
 		prop = proponer_cuentas_enlace(cuentas)
-		self.assertEqual(prop["iva_debito_contribuyentes"]["propuesta"], "2103 - IVA POR PAGAR - EMP")
-		self.assertEqual(prop["iva_debito_consumidor"]["propuesta"], "2103 - IVA POR PAGAR - EMP")
+		self.assertEqual(prop["iva_debito_contribuyentes"]["propuesta"], "2103 - IVA DÉBITO FISCAL - EMP")
+		self.assertEqual(prop["iva_debito_consumidor"]["propuesta"], "2103 - IVA DÉBITO FISCAL - EMP")
+		self.assertIsNone(prop["iva_por_pagar"]["propuesta"])
 
-	def test_propuesta_iva_debito_excluye_retencion_y_percepcion(self):
+	def test_catalogo_cinco_cuentas_iva_con_ancestros_no_se_cruzan(self):
+		cuentas = [
+			{
+				"name": "2103 - DEBITO FISCAL IVA - EMP",
+				"account_number": "2103",
+				"account_name": "DEBITO FISCAL IVA",
+				"root_type": "Liability",
+				"is_group": 1,
+			},
+			{
+				"name": "210301 - POR VENTAS A CONSUMIDOR FINAL - EMP",
+				"account_number": "210301",
+				"account_name": "POR VENTAS A CONSUMIDOR FINAL",
+				"parent_account": "2103 - DEBITO FISCAL IVA - EMP",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "210302 - POR VENTAS A CONTRIBUYENTES - EMP",
+				"account_number": "210302",
+				"account_name": "POR VENTAS A CONTRIBUYENTES",
+				"parent_account": "2103 - DEBITO FISCAL IVA - EMP",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "210303 - IVA POR PAGAR - EMP",
+				"account_number": "210303",
+				"account_name": "IVA POR PAGAR",
+				"parent_account": "2103 - DEBITO FISCAL IVA - EMP",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "110601 - IVA CREDITO FISCAL - EMP",
+				"account_number": "110601",
+				"account_name": "IVA CREDITO FISCAL",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+			{
+				"name": "110602 - REMANENTE DE IVA - EMP",
+				"account_number": "110602",
+				"account_name": "REMANENTE DE IVA",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+			{
+				"name": "110603 - IVA PENDIENTE POR APLICAR - EMP",
+				"account_number": "110603",
+				"account_name": "IVA PENDIENTE POR APLICAR",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+			{
+				"name": "210401 - RETENCION DE IVA POR PAGAR - EMP",
+				"account_number": "210401",
+				"account_name": "RETENCION DE IVA POR PAGAR",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "110604 - IMPUESTOS POR RECUPERAR - EMP",
+				"account_number": "110604",
+				"account_name": "IMPUESTOS POR RECUPERAR",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+
+		esperado = {
+			"iva_debito_consumidor": "210301 - POR VENTAS A CONSUMIDOR FINAL - EMP",
+			"iva_debito_contribuyentes": "210302 - POR VENTAS A CONTRIBUYENTES - EMP",
+			"iva_por_pagar": "210303 - IVA POR PAGAR - EMP",
+			"iva_credito": "110601 - IVA CREDITO FISCAL - EMP",
+			"remanente_iva": "110602 - REMANENTE DE IVA - EMP",
+			"iva_pendiente_aplicar": "110603 - IVA PENDIENTE POR APLICAR - EMP",
+		}
+		for papel, cuenta_esperada in esperado.items():
+			self.assertEqual(prop[papel]["propuesta"], cuenta_esperada, f"Falló papel {papel}")
+			self.assertEqual(prop[papel]["candidatos"], [cuenta_esperada], f"Candidatos cruzados en {papel}")
+
+		# Ninguna cuenta de grupo ni cuenta de ruido se propuso.
+		propuestas_elegidas = {prop[p]["propuesta"] for p in esperado}
+		self.assertEqual(len(propuestas_elegidas), len(esperado))
+		self.assertNotIn("2103 - DEBITO FISCAL IVA - EMP", propuestas_elegidas)
+		self.assertNotIn("210401 - RETENCION DE IVA POR PAGAR - EMP", propuestas_elegidas)
+		self.assertNotIn("110604 - IMPUESTOS POR RECUPERAR - EMP", propuestas_elegidas)
+
+	def test_ancestros_inferidos_por_codigo_sin_parent_account(self):
+		cuentas = [
+			{
+				"name": "2103 - DEBITO FISCAL IVA - EMP",
+				"account_number": "2103",
+				"account_name": "DEBITO FISCAL IVA",
+				"root_type": "Liability",
+				"is_group": 1,
+			},
+			{
+				"name": "210301 - POR VENTAS A CONSUMIDOR FINAL - EMP",
+				"account_number": "210301",
+				"account_name": "POR VENTAS A CONSUMIDOR FINAL",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "210302 - POR VENTAS A CONTRIBUYENTES - EMP",
+				"account_number": "210302",
+				"account_name": "POR VENTAS A CONTRIBUYENTES",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "1106 - IVA CREDITO FISCAL - EMP",
+				"account_number": "1106",
+				"account_name": "IVA CREDITO FISCAL",
+				"root_type": "Asset",
+				"is_group": 1,
+			},
+			{
+				"name": "110601 - POR COMPRAS LOCALES - EMP",
+				"account_number": "110601",
+				"account_name": "POR COMPRAS LOCALES",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+			{
+				"name": "110602 - REMANENTE - EMP",
+				"account_number": "110602",
+				"account_name": "REMANENTE",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+		self.assertEqual(
+			prop["iva_debito_consumidor"]["propuesta"], "210301 - POR VENTAS A CONSUMIDOR FINAL - EMP"
+		)
+		self.assertEqual(
+			prop["iva_debito_contribuyentes"]["propuesta"], "210302 - POR VENTAS A CONTRIBUYENTES - EMP"
+		)
+		# IVA crédito ya no hereda por ancestro: exige código 110600 o marcador en nombre propio.
+		self.assertIsNone(prop["iva_credito"]["propuesta"])
+		self.assertEqual(prop["iva_credito"]["candidatos"], [])
+		self.assertEqual(prop["remanente_iva"]["propuesta"], "110602 - REMANENTE - EMP")
+
+	def test_negativo_catalogo_sin_credito_fiscal_deja_iva_credito_vacio(self):
+		cuentas = [
+			{
+				"name": "1106 - IVA CREDITO FISCAL - EMP",
+				"account_number": "1106",
+				"account_name": "IVA CREDITO FISCAL",
+				"root_type": "Asset",
+				"is_group": 1,
+			},
+			{
+				"name": "110601 - REMANENTE DE IVA - EMP",
+				"account_number": "110601",
+				"account_name": "REMANENTE DE IVA",
+				"parent_account": "1106 - IVA CREDITO FISCAL - EMP",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+			{
+				"name": "110602 - IVA PENDIENTE POR APLICAR - EMP",
+				"account_number": "110602",
+				"account_name": "IVA PENDIENTE POR APLICAR",
+				"parent_account": "1106 - IVA CREDITO FISCAL - EMP",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+			{
+				"name": "110603 - IMPUESTOS POR RECUPERAR - EMP",
+				"account_number": "110603",
+				"account_name": "IMPUESTOS POR RECUPERAR",
+				"parent_account": "1106 - IVA CREDITO FISCAL - EMP",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+		self.assertIsNone(prop["iva_credito"]["propuesta"])
+		self.assertEqual(prop["iva_credito"]["candidatos"], [])
+		self.assertEqual(prop["remanente_iva"]["propuesta"], "110601 - REMANENTE DE IVA - EMP")
+		self.assertEqual(
+			prop["iva_pendiente_aplicar"]["propuesta"], "110602 - IVA PENDIENTE POR APLICAR - EMP"
+		)
+
+	def test_negativo_iva_por_pagar_unica_cuenta_no_se_propone_a_iva_debito(self):
+		cuentas = [
+			{
+				"name": "2103 - DEBITO FISCAL IVA - EMP",
+				"account_number": "2103",
+				"account_name": "DEBITO FISCAL IVA",
+				"root_type": "Liability",
+				"is_group": 1,
+			},
+			{
+				"name": "210301 - IVA POR PAGAR - EMP",
+				"account_number": "210301",
+				"account_name": "IVA POR PAGAR",
+				"parent_account": "2103 - DEBITO FISCAL IVA - EMP",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+		self.assertIsNone(prop["iva_debito_contribuyentes"]["propuesta"])
+		self.assertEqual(prop["iva_debito_contribuyentes"]["candidatos"], [])
+		self.assertIsNone(prop["iva_debito_consumidor"]["propuesta"])
+		self.assertEqual(prop["iva_debito_consumidor"]["candidatos"], [])
+		self.assertEqual(prop["iva_por_pagar"]["propuesta"], "210301 - IVA POR PAGAR - EMP")
+
+	def test_propuesta_iva_debito_e_iva_por_pagar_excluyen_retencion_y_percepcion(self):
 		cuentas = [
 			{
 				"name": "210301 - IVA POR PAGAR - EMP",
@@ -481,17 +714,402 @@ class TestPropuestaCuentasEnlace(unittest.TestCase):
 			},
 		]
 		prop = proponer_cuentas_enlace(cuentas)
-		self.assertEqual(prop["iva_debito_contribuyentes"]["propuesta"], "210301 - IVA POR PAGAR - EMP")
-		self.assertEqual(prop["iva_debito_contribuyentes"]["candidatos"], ["210301 - IVA POR PAGAR - EMP"])
-		self.assertEqual(prop["iva_debito_consumidor"]["propuesta"], "210301 - IVA POR PAGAR - EMP")
-		self.assertEqual(prop["iva_debito_consumidor"]["candidatos"], ["210301 - IVA POR PAGAR - EMP"])
+		self.assertIsNone(prop["iva_debito_contribuyentes"]["propuesta"])
+		self.assertEqual(prop["iva_debito_contribuyentes"]["candidatos"], [])
+		self.assertIsNone(prop["iva_debito_consumidor"]["propuesta"])
+		self.assertEqual(prop["iva_debito_consumidor"]["candidatos"], [])
+		self.assertEqual(prop["iva_por_pagar"]["propuesta"], "210301 - IVA POR PAGAR - EMP")
+		self.assertEqual(prop["iva_por_pagar"]["candidatos"], ["210301 - IVA POR PAGAR - EMP"])
 
 		solo_retencion = [cuentas[1]]
-		prop_sin_debito = proponer_cuentas_enlace(solo_retencion)
-		self.assertIsNone(prop_sin_debito["iva_debito_contribuyentes"]["propuesta"])
-		self.assertEqual(prop_sin_debito["iva_debito_contribuyentes"]["candidatos"], [])
-		self.assertIsNone(prop_sin_debito["iva_debito_consumidor"]["propuesta"])
-		self.assertEqual(prop_sin_debito["iva_debito_consumidor"]["candidatos"], [])
+		prop_sin_iva = proponer_cuentas_enlace(solo_retencion)
+		self.assertIsNone(prop_sin_iva["iva_debito_contribuyentes"]["propuesta"])
+		self.assertEqual(prop_sin_iva["iva_debito_contribuyentes"]["candidatos"], [])
+		self.assertIsNone(prop_sin_iva["iva_debito_consumidor"]["propuesta"])
+		self.assertEqual(prop_sin_iva["iva_debito_consumidor"]["candidatos"], [])
+		self.assertIsNone(prop_sin_iva["iva_por_pagar"]["propuesta"])
+		self.assertEqual(prop_sin_iva["iva_por_pagar"]["candidatos"], [])
+
+	def test_exclusiones_iva_debito_discriminan_hojas_con_marcador_debito(self):
+		cuentas = [
+			{
+				"name": "2103 - DEBITO FISCAL IVA - EMP",
+				"account_number": "2103",
+				"account_name": "DEBITO FISCAL IVA",
+				"root_type": "Liability",
+				"is_group": 1,
+			},
+			{
+				"name": "210301 - DEBITO FISCAL - IVA POR PAGAR - EMP",
+				"account_number": "210301",
+				"account_name": "DEBITO FISCAL - IVA POR PAGAR",
+				"parent_account": "2103 - DEBITO FISCAL IVA - EMP",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "210302 - REMANENTE DE IVA DEBITO FISCAL - EMP",
+				"account_number": "210302",
+				"account_name": "REMANENTE DE IVA DEBITO FISCAL",
+				"parent_account": "2103 - DEBITO FISCAL IVA - EMP",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "210303 - IVA DEBITO FISCAL PENDIENTE - EMP",
+				"account_number": "210303",
+				"account_name": "IVA DEBITO FISCAL PENDIENTE",
+				"parent_account": "2103 - DEBITO FISCAL IVA - EMP",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "210304 - IVA POR PAGAR A CONTRIBUYENTES - EMP",
+				"account_number": "210304",
+				"account_name": "IVA POR PAGAR A CONTRIBUYENTES",
+				"parent_account": "2103 - DEBITO FISCAL IVA - EMP",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+		self.assertIsNone(prop["iva_debito_contribuyentes"]["propuesta"])
+		self.assertEqual(prop["iva_debito_contribuyentes"]["candidatos"], [])
+		self.assertIsNone(prop["iva_debito_consumidor"]["propuesta"])
+		self.assertEqual(prop["iva_debito_consumidor"]["candidatos"], [])
+
+	def test_herencia_debito_bloqueada_por_grupo_intermedio_con_exclusion(self):
+		cuentas = [
+			{
+				"name": "2103 - DEBITO FISCAL IVA - EMP",
+				"account_number": "2103",
+				"account_name": "DEBITO FISCAL IVA",
+				"root_type": "Liability",
+				"is_group": 1,
+			},
+			{
+				"name": "210301 - RETENCIONES - EMP",
+				"account_number": "210301",
+				"account_name": "RETENCIONES",
+				"parent_account": "2103 - DEBITO FISCAL IVA - EMP",
+				"root_type": "Liability",
+				"is_group": 1,
+			},
+			{
+				"name": "21030101 - A CONTRIBUYENTES - EMP",
+				"account_number": "21030101",
+				"account_name": "A CONTRIBUYENTES",
+				"parent_account": "210301 - RETENCIONES - EMP",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "210302 - IVA POR PAGAR - EMP",
+				"account_number": "210302",
+				"account_name": "IVA POR PAGAR",
+				"parent_account": "2103 - DEBITO FISCAL IVA - EMP",
+				"root_type": "Liability",
+				"is_group": 1,
+			},
+			{
+				"name": "21030201 - A CONSUMIDORES - EMP",
+				"account_number": "21030201",
+				"account_name": "A CONSUMIDORES",
+				"parent_account": "210302 - IVA POR PAGAR - EMP",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+		self.assertIsNone(prop["iva_debito_contribuyentes"]["propuesta"])
+		self.assertEqual(prop["iva_debito_contribuyentes"]["candidatos"], [])
+		self.assertIsNone(prop["iva_debito_consumidor"]["propuesta"])
+		self.assertEqual(prop["iva_debito_consumidor"]["candidatos"], [])
+
+	def test_madre_por_codigo_no_se_infiere_si_parent_account_apunta_a_grupo_deshabilitado(self):
+		cuentas = [
+			{
+				"name": "2103 - DEBITO FISCAL IVA - EMP",
+				"account_number": "2103",
+				"account_name": "DEBITO FISCAL IVA",
+				"root_type": "Liability",
+				"is_group": 1,
+				"disabled": 0,
+			},
+			{
+				"name": "210301 - SUBGRUPO DESHABILITADO - EMP",
+				"account_number": "210301",
+				"account_name": "SUBGRUPO DESHABILITADO",
+				"parent_account": "2103 - DEBITO FISCAL IVA - EMP",
+				"root_type": "Liability",
+				"is_group": 1,
+				"disabled": 1,
+			},
+			{
+				"name": "21030101 - POR VENTAS A CONTRIBUYENTES - EMP",
+				"account_number": "21030101",
+				"account_name": "POR VENTAS A CONTRIBUYENTES",
+				"parent_account": "210301 - SUBGRUPO DESHABILITADO - EMP",
+				"root_type": "Liability",
+				"is_group": 0,
+				"disabled": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+		self.assertIsNone(prop["iva_debito_contribuyentes"]["propuesta"])
+		self.assertEqual(prop["iva_debito_contribuyentes"]["candidatos"], [])
+
+		# También se excluyen grupos deshabilitados al inferir por código con parent_account vacío.
+		cuentas_sin_parent = [
+			{
+				"name": "2103 - DEBITO FISCAL IVA - EMP",
+				"account_number": "2103",
+				"account_name": "DEBITO FISCAL IVA",
+				"root_type": "Liability",
+				"is_group": 1,
+				"disabled": 1,
+			},
+			{
+				"name": "210301 - POR VENTAS A CONTRIBUYENTES - EMP",
+				"account_number": "210301",
+				"account_name": "POR VENTAS A CONTRIBUYENTES",
+				"root_type": "Liability",
+				"is_group": 0,
+				"disabled": 0,
+			},
+		]
+		prop_deshab = proponer_cuentas_enlace(cuentas_sin_parent)
+		self.assertIsNone(prop_deshab["iva_debito_contribuyentes"]["propuesta"])
+		self.assertEqual(prop_deshab["iva_debito_contribuyentes"]["candidatos"], [])
+
+	def test_madre_por_codigo_con_ceros_de_relleno_no_inventa_madre_equivocada(self):
+		# buscar_madre solo busca prefijos propios exactos: «110600» no es prefijo de «110601».
+		# Con parent_account vacío, 110601 queda sin ancestros en lugar de inventar una madre errónea.
+		cuentas_sin_parent = [
+			{
+				"name": "110600 - IVA CREDITO FISCAL - EMP",
+				"account_number": "110600",
+				"account_name": "IVA CREDITO FISCAL",
+				"root_type": "Asset",
+				"is_group": 1,
+			},
+			{
+				"name": "110601 - REMANENTE - EMP",
+				"account_number": "110601",
+				"account_name": "REMANENTE",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+		]
+		prop_sin_parent = proponer_cuentas_enlace(cuentas_sin_parent)
+		self.assertIsNone(prop_sin_parent["remanente_iva"]["propuesta"])
+		self.assertEqual(prop_sin_parent["remanente_iva"]["candidatos"], [])
+
+		# Cuando parent_account sí viene informado, resuelve el ancestro directo correctamente.
+		cuentas_con_parent = [
+			cuentas_sin_parent[0],
+			{**cuentas_sin_parent[1], "parent_account": "110600 - IVA CREDITO FISCAL - EMP"},
+		]
+		prop_con_parent = proponer_cuentas_enlace(cuentas_con_parent)
+		self.assertEqual(prop_con_parent["remanente_iva"]["propuesta"], "110601 - REMANENTE - EMP")
+
+	def test_iva_credito_mayor_1106_1107_subcuentas_y_duplicados(self):
+		for codigo in ("1106", "110600", "1107", "110700"):
+			nombre = f"{codigo} - IVA CREDITO FISCAL - EMP"
+			prop = proponer_cuentas_enlace(
+				[
+					{
+						"name": nombre,
+						"account_number": codigo,
+						"account_name": "IVA CREDITO FISCAL",
+						"root_type": "Asset",
+						"is_group": 0,
+					}
+				]
+			)
+			self.assertEqual(prop["iva_credito"]["propuesta"], nombre, f"Falló mayor {codigo}")
+
+		# Subcuenta dentro de «PAGOS ANTICIPADOS».
+		prop_pagos = proponer_cuentas_enlace(
+			[
+				{
+					"name": "1105 - PAGOS ANTICIPADOS - EMP",
+					"account_number": "1105",
+					"account_name": "PAGOS ANTICIPADOS",
+					"root_type": "Asset",
+					"is_group": 1,
+				},
+				{
+					"name": "110501 - IVA CREDITO FISCAL - EMP",
+					"account_number": "110501",
+					"account_name": "IVA CREDITO FISCAL",
+					"parent_account": "1105 - PAGOS ANTICIPADOS - EMP",
+					"root_type": "Asset",
+					"is_group": 0,
+				},
+			]
+		)
+		self.assertEqual(prop_pagos["iva_credito"]["propuesta"], "110501 - IVA CREDITO FISCAL - EMP")
+
+		# Subcuenta dentro de «IMPUESTOS POR RECUPERAR»: no se descarta por «RECUPERAR» del grupo.
+		prop_recup = proponer_cuentas_enlace(
+			[
+				{
+					"name": "1107 - IMPUESTOS POR RECUPERAR - EMP",
+					"account_number": "1107",
+					"account_name": "IMPUESTOS POR RECUPERAR",
+					"root_type": "Asset",
+					"is_group": 1,
+				},
+				{
+					"name": "110701 - IVA CREDITO FISCAL - EMP",
+					"account_number": "110701",
+					"account_name": "IVA CREDITO FISCAL",
+					"parent_account": "1107 - IMPUESTOS POR RECUPERAR - EMP",
+					"root_type": "Asset",
+					"is_group": 0,
+				},
+			]
+		)
+		self.assertEqual(prop_recup["iva_credito"]["propuesta"], "110701 - IVA CREDITO FISCAL - EMP")
+
+		# Dos cuentas «IVA CREDITO FISCAL» -> sin propuesta, con ambos candidatos.
+		prop_dup = proponer_cuentas_enlace(
+			[
+				{
+					"name": "110601 - IVA CREDITO FISCAL - EMP",
+					"account_number": "110601",
+					"account_name": "IVA CREDITO FISCAL",
+					"root_type": "Asset",
+					"is_group": 0,
+				},
+				{
+					"name": "110701 - IVA CREDITO FISCAL - EMP",
+					"account_number": "110701",
+					"account_name": "IVA CREDITO FISCAL",
+					"root_type": "Asset",
+					"is_group": 0,
+				},
+			]
+		)
+		self.assertIsNone(prop_dup["iva_credito"]["propuesta"])
+		self.assertEqual(
+			prop_dup["iva_credito"]["candidatos"],
+			[
+				"110601 - IVA CREDITO FISCAL - EMP",
+				"110701 - IVA CREDITO FISCAL - EMP",
+			],
+		)
+
+		# Sin ruta por ancestro: hoja sin marcador propio bajo grupo «IVA CREDITO FISCAL» no entra.
+		prop_sin_propio = proponer_cuentas_enlace(
+			[
+				{
+					"name": "1106 - IVA CREDITO FISCAL - EMP",
+					"account_number": "1106",
+					"account_name": "IVA CREDITO FISCAL",
+					"root_type": "Asset",
+					"is_group": 1,
+				},
+				{
+					"name": "110601 - POR COMPRAS LOCALES - EMP",
+					"account_number": "110601",
+					"account_name": "POR COMPRAS LOCALES",
+					"parent_account": "1106 - IVA CREDITO FISCAL - EMP",
+					"root_type": "Asset",
+					"is_group": 0,
+				},
+			]
+		)
+		self.assertIsNone(prop_sin_propio["iva_credito"]["propuesta"])
+		self.assertEqual(prop_sin_propio["iva_credito"]["candidatos"], [])
+
+	def test_iva_debito_consumidor_con_ancestro_acepta_consumidores(self):
+		cuentas = [
+			{
+				"name": "2103 - DEBITO FISCAL IVA - EMP",
+				"account_number": "2103",
+				"account_name": "DEBITO FISCAL IVA",
+				"root_type": "Liability",
+				"is_group": 1,
+			},
+			{
+				"name": "210301 - POR VENTAS A CONSUMIDORES - EMP",
+				"account_number": "210301",
+				"account_name": "POR VENTAS A CONSUMIDORES",
+				"parent_account": "2103 - DEBITO FISCAL IVA - EMP",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+		self.assertEqual(
+			prop["iva_debito_consumidor"]["propuesta"], "210301 - POR VENTAS A CONSUMIDORES - EMP"
+		)
+
+	def test_remanente_y_pendiente_exigen_iva_propio_o_ancestro_directo(self):
+		cuentas = [
+			{
+				"name": "1106 - IVA Y OTROS IMPUESTOS - EMP",
+				"account_number": "1106",
+				"account_name": "IVA Y OTROS IMPUESTOS",
+				"root_type": "Asset",
+				"is_group": 1,
+			},
+			{
+				"name": "110601 - CUENTAS VARIAS - EMP",
+				"account_number": "110601",
+				"account_name": "CUENTAS VARIAS",
+				"parent_account": "1106 - IVA Y OTROS IMPUESTOS - EMP",
+				"root_type": "Asset",
+				"is_group": 1,
+			},
+			{
+				"name": "11060101 - PENDIENTE DE COBRO - EMP",
+				"account_number": "11060101",
+				"account_name": "PENDIENTE DE COBRO",
+				"parent_account": "110601 - CUENTAS VARIAS - EMP",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+			{
+				"name": "11060102 - REMANENTE - EMP",
+				"account_number": "11060102",
+				"account_name": "REMANENTE",
+				"parent_account": "110601 - CUENTAS VARIAS - EMP",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+			{
+				"name": "110901 - REMANENTE DE CAPITAL - EMP",
+				"account_number": "110901",
+				"account_name": "REMANENTE DE CAPITAL",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+		self.assertIsNone(prop["iva_pendiente_aplicar"]["propuesta"])
+		self.assertEqual(prop["iva_pendiente_aplicar"]["candidatos"], [])
+		self.assertIsNone(prop["remanente_iva"]["propuesta"])
+		self.assertEqual(prop["remanente_iva"]["candidatos"], [])
+
+		# Si el ancestro DIRECTO sí tiene «IVA», entra.
+		cuentas_directo = [
+			cuentas[0],
+			{
+				"name": "110602 - PENDIENTE POR APLICAR - EMP",
+				"account_number": "110602",
+				"account_name": "PENDIENTE POR APLICAR",
+				"parent_account": "1106 - IVA Y OTROS IMPUESTOS - EMP",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+		]
+		prop_directo = proponer_cuentas_enlace(cuentas_directo)
+		self.assertEqual(
+			prop_directo["iva_pendiente_aplicar"]["propuesta"], "110602 - PENDIENTE POR APLICAR - EMP"
+		)
 
 
 class TestValidacionCuentasEnlace(unittest.TestCase):
@@ -574,6 +1192,19 @@ class TestValidacionCuentasEnlace(unittest.TestCase):
 		self.assertIn("más de un papel", errores[0])
 		self.assertIn("Banco", errores[0])
 		self.assertIn("IVA crédito fiscal", errores[0])
+
+		# Los papeles nuevos de IVA tampoco pueden compartir cuenta con IVA débito ni entre sí.
+		errores_iva = validar_cuentas_enlace(
+			self.empresa,
+			{
+				"iva_debito_contribuyentes": "2103 - IVA DEBITO - EMP",
+				"iva_por_pagar": "2103 - IVA DEBITO - EMP",
+			},
+			self.buscar,
+		)
+		self.assertEqual(len(errores_iva), 1)
+		self.assertIn("más de un papel", errores_iva[0])
+		self.assertIn("IVA por pagar", errores_iva[0])
 
 	def test_rechaza_papel_desconocido(self):
 		errores = validar_cuentas_enlace(

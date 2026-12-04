@@ -59,6 +59,26 @@ La columna «ERPNext hoy» es la traducción `es` de Frappe y ERPNext 17.0.0-dev
 
 Las filas «sin cambio, se fija» repiten la traducción actual. Así queda escrita en la app y no cambia si una versión futura de ERPNext la modifica.
 
+## Cuentas de IVA (no confundir)
+
+Aclaración de la persona responsable, 2026-12-04. Son cinco cuentas distintas. Cada una es un papel propio en las cuentas de enlace (KF-08.6).
+
+| Cuenta | Qué representa | Estado financiero | Libros |
+| --- | --- | --- | --- |
+| IVA débito fiscal | El 13 % cobrado a clientes en ventas gravadas. Deuda temporal con Hacienda durante el mes. | Balance general, pasivo corriente; se liquida a cero al cierre del mes. | Diario y mayor. IVA: libros de ventas a contribuyentes y a consumidor final. |
+| IVA crédito fiscal | El 13 % pagado a proveedores en compras gravadas del giro. Derecho deducible durante el mes. | Balance general, activo corriente; se liquida a cero al cierre del mes. | Diario y mayor. IVA: libro de compras. |
+| IVA por pagar | Saldo del cierre mensual cuando el débito fiscal es mayor que el crédito fiscal: lo que se paga a Hacienda. | Balance general, pasivo corriente (impuestos por pagar). | Diario (partida de cierre mensual) y mayor. |
+| Remanente de IVA | Saldo del cierre mensual cuando el crédito fiscal es mayor que el débito fiscal: saldo a favor que se arrastra al mes siguiente. | Balance general, activo corriente (impuestos a favor). | Diario (partida de cierre mensual) y mayor. IVA: pasa a la liquidación del mes siguiente. |
+| IVA pendiente por aplicar | Crédito fiscal en tránsito o diferido (p. ej. CCF recibido fuera de plazo) que aún no se declara en el F-07. | Balance general, activo corriente (créditos diferidos). | Diario y mayor; no entra al libro de compras hasta que se reclasifica a crédito fiscal. |
+
+En algunos catálogos las cuentas de IVA débito no dicen «IVA» en su nombre (p. ej. «Por ventas a consumidor final»): lo dice su grupo («Débito fiscal IVA»).
+
+**Dónde está el IVA crédito fiscal** (persona responsable, 2026-12-04). Depende del catálogo de cada empresa; hay dos formas válidas:
+1. **Cuenta de mayor** «IVA crédito fiscal», con código `1106` o `1107` (o su versión rellenada con ceros, p. ej. `110600`).
+2. **Subcuenta** «IVA crédito fiscal» dentro de «Pagos anticipados» o de «Impuestos por recuperar».
+
+En ambos casos la cuenta se llama «IVA crédito fiscal». «Pagos anticipados» e «Impuestos por recuperar» son solo el grupo que la contiene y no son el crédito fiscal. Si el catálogo no tiene la cuenta (p. ej. Vértice, que solo tiene `110701 IMPUESTOS POR RECUPERAR` como detalle), hay que crearla en una de las dos formas.
+
 ## Pendientes para la próxima revisión con el auditor
 
 Estos términos no están en el glosario o tienen más de un uso. **No se traducen todavía:**
