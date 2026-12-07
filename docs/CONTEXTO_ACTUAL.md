@@ -19,7 +19,7 @@ Actualizado el 7 de diciembre de 2026. Punto de entrada para una sesión nueva o
   - **Sin commitear:** KF-08.4 (plantillas de impuestos), iteración 3 con 18 pruebas de integración en verde; falta la suite completa, la doble revisión y el commit (ver su fila en el tablero). También la fila de KF-08.4 y las notas de KF-08.5 en el tablero.
   - **Siguiente paso:** cerrar KF-08.4 y seguir el «Plan de entregas al auditor» del tablero (demo 1: compras y ventas; demo 2: flujo completo; KF-M1 menores). Próxima tarea tras KF-08.4: KF-08.5 (alta de empresa), con los hallazgos anotados en su fila: año fiscal por empresa, inventario perpetuo desactivado en empresas sin inventario, moneda USD (el sitio está en INR) y cuenta de redondeo obligatoria.
   - **Proveedor del VPS decidido: Contabo.** No se contrata hasta que el auditor vea la demo funcional en local.
-  - **Preguntas para el auditor:** qué cuenta usan para diferencias por redondeo; opciones de tipo de contribuyente; términos pendientes del glosario.
+  - **Preguntas para el auditor:** opciones de tipo de contribuyente; términos pendientes del glosario; si la regla del descuadre vale también para partidas manuales. **Redondeo respondido el 2026-12-07:** 2 decimales y, si hay descuadre, la partida se rechaza con un mensaje que explique la causa hasta que el contador la ajuste (ver el tablero).
 - **Pausa del 2026-12-01 (cierre de sesión):**
   - **Sin commitear:** el encargo [`KF-08.6`](encargos/KF-08.6.md) (cuentas de enlace por empresa), listo para delegar, y su marca en el tablero.
   - **Siguiente paso:** lanzar el ejecutor con KF-08.6 y, a la entrega, probar la propuesta con los catálogos reales (fuera del repositorio).
