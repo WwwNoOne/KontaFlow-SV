@@ -1,6 +1,6 @@
 # Contexto actual de KontaFlow SV
 
-Actualizado el 30 de noviembre de 2026, al cierre de la sesión. Punto de entrada para una sesión nueva o para retomar después de una compactación.
+Actualizado el 7 de diciembre de 2026. Punto de entrada para una sesión nueva o para retomar después de una compactación.
 
 ## Dónde continuar
 
@@ -13,6 +13,13 @@ Actualizado el 30 de noviembre de 2026, al cierre de la sesión. Punto de entrad
 - Observaciones sin tarea (en el tablero): los campos `Currency` no indican moneda y el sitio de desarrollo muestra `₹` porque no pasó por el asistente; si un usuario personaliza las columnas de la tabla de ítems, Frappe respeta su selección (KF-07-1).
 - Los encargos están en [`docs/encargos/`](encargos/); el estado y los dictámenes, en el [tablero](ARRANQUE.md). La [visión original](Project_Context.md) y el [historial de entregas](HISTORIAL_KF01_KF03.md) quedan como referencia.
 
+- **Sesión del 2026-12-07:** KF-08.4 cerrada: doble revisión de la iteración 3 aprobada (Sonnet y Gemini low) y suite completa en verde (152 + 125 unitarias, 185 de integración). Pendiente solo el commit, con autorización. Siguiente: **KF-08.5** (alta de empresa SV), con los hallazgos anotados en su fila del tablero.
+- **Pausa del 2026-12-04 (cierre de sesión):**
+  - **En `main` y publicados hoy:** KF-08.6 (`fea8cb5`, `c081996`, cuentas de enlace y cuentas de IVA) y KF-08.7 (`4030a66`, crear «IVA crédito fiscal»). Glosario con las cinco cuentas de IVA.
+  - **Sin commitear:** KF-08.4 (plantillas de impuestos), iteración 3 con 18 pruebas de integración en verde; falta la suite completa, la doble revisión y el commit (ver su fila en el tablero). También la fila de KF-08.4 y las notas de KF-08.5 en el tablero.
+  - **Siguiente paso:** cerrar KF-08.4 y seguir el «Plan de entregas al auditor» del tablero (demo 1: compras y ventas; demo 2: flujo completo; KF-M1 menores). Próxima tarea tras KF-08.4: KF-08.5 (alta de empresa), con los hallazgos anotados en su fila: año fiscal por empresa, inventario perpetuo desactivado en empresas sin inventario, moneda USD (el sitio está en INR) y cuenta de redondeo obligatoria.
+  - **Proveedor del VPS decidido: Contabo.** No se contrata hasta que el auditor vea la demo funcional en local.
+  - **Preguntas para el auditor:** qué cuenta usan para diferencias por redondeo; opciones de tipo de contribuyente; términos pendientes del glosario.
 - **Pausa del 2026-12-01 (cierre de sesión):**
   - **Sin commitear:** el encargo [`KF-08.6`](encargos/KF-08.6.md) (cuentas de enlace por empresa), listo para delegar, y su marca en el tablero.
   - **Siguiente paso:** lanzar el ejecutor con KF-08.6 y, a la entrega, probar la propuesta con los catálogos reales (fuera del repositorio).

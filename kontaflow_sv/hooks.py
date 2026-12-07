@@ -112,12 +112,14 @@ after_install = [
 	"kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos",
 	"kontaflow_sv.configuracion.campos_fiscales.instalar_campos_fiscales",
 	"kontaflow_sv.configuracion.cuentas_enlace.instalar_cuentas_enlace_campos",
+	"kontaflow_sv.configuracion.impuestos_sv.instalar_campos_plantillas_impuesto",
 	"kontaflow_sv.configuracion.idioma_es_sv.instalar_idioma_es_sv",
 ]
 after_migrate = [
 	"kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos",
 	"kontaflow_sv.configuracion.campos_fiscales.instalar_campos_fiscales",
 	"kontaflow_sv.configuracion.cuentas_enlace.instalar_cuentas_enlace_campos",
+	"kontaflow_sv.configuracion.impuestos_sv.instalar_campos_plantillas_impuesto",
 	"kontaflow_sv.configuracion.idioma_es_sv.instalar_idioma_es_sv",
 ]
 

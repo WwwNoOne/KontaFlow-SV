@@ -1,7 +1,7 @@
 """Registro único de campos personalizados ``kf_*`` vigentes por DocType.
 
-Reúne los campos fiscales (KF-08.2) y los campos de cuentas de enlace (KF-08.6) para que la
-limpieza de campos obsoletos en ``after_install`` / ``after_migrate`` nunca borre un campo
+Reúne los campos fiscales (KF-08.2), los campos de cuentas de enlace (KF-08.6) y la marca
+``kf_plantilla_kontaflow`` de las plantillas de impuestos (KF-08.4) para que la limpieza de campos obsoletos en ``after_install`` / ``after_migrate`` nunca borre un campo
 vigente, sin importar el orden en que corran los hooks.
 """
 
@@ -12,11 +12,12 @@ from typing import Any
 
 from kontaflow_sv.configuracion.campos_fiscales import CAMPOS_FISCALES
 from kontaflow_sv.configuracion.cuentas_enlace import CAMPOS_CUENTAS_ENLACE
+from kontaflow_sv.configuracion.impuestos_sv import CAMPOS_PLANTILLAS_IMPUESTO
 
 
 def _construir_registro_vigentes() -> dict[str, frozenset[str]]:
 	acumulado: dict[str, set[str]] = {}
-	for origen in (CAMPOS_FISCALES, CAMPOS_CUENTAS_ENLACE):
+	for origen in (CAMPOS_FISCALES, CAMPOS_CUENTAS_ENLACE, CAMPOS_PLANTILLAS_IMPUESTO):
 		for doctype, definiciones in origen.items():
 			acumulado.setdefault(doctype, set()).update(d["fieldname"] for d in definiciones)
 	return {doctype: frozenset(nombres) for doctype, nombres in acumulado.items()}
