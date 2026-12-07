@@ -790,3 +790,47 @@ Pruebas:
 cd ~/frappe-kf/kf-bench
 bench --site kf.localhost run-tests --app kontaflow_sv --module kontaflow_sv.tests.test_crear_cuenta_iva_integracion
 ```
+
+## KF-08.4 · Plantillas de impuestos SV por empresa
+
+Después de asignar las cuentas de enlace de la empresa (KF-08.6), `instalar_impuestos_sv` crea las categorías de impuesto globales y las plantillas de artículo, compra y venta de esa empresa. Cada fila toma su cuenta de un papel de KF-08.6; si falta un papel, la plantilla se omite e informa del campo de `Company` que falta. Solo `Accounts Manager` con permiso de escritura en la empresa.
+
+```bash
+cd ~/frappe-kf/kf-bench
+bench --site kf.localhost execute kontaflow_sv.configuracion.impuestos_sv.instalar_impuestos_sv --kwargs "{'company': '<Empresa>', 'confirmar': 0}"   # vista previa
+bench --site kf.localhost execute kontaflow_sv.configuracion.impuestos_sv.instalar_impuestos_sv --kwargs "{'company': '<Empresa>', 'confirmar': 1}"   # aplicar
+```
+
+Las plantillas de KontaFlow llevan la marca oculta `kf_plantilla_kontaflow`. Repetir la instalación actualiza solo las plantillas marcadas y activas, y nunca toca las ajenas ni las deshabilitadas. En venta, la retención del 1 % es una fila `On Net Total` con tasa `-1` sobre la cuenta del papel `iva_retenido`.
+
+```bash
+~/frappe-kf/kf-bench/env/bin/python -m unittest -v kontaflow_sv.tests.test_impuestos_sv
+bench --site kf.localhost run-tests --app kontaflow_sv --module kontaflow_sv.tests.test_impuestos_sv_integracion
+```
+
+## KF-08.5a · Configuración SV del sitio, sin pasar por el asistente
+
+Los sitios de KontaFlow no pasan por el asistente de ERPNext. `configurar_sitio_sv` aplica de forma idempotente la configuración base del sitio y marca el asistente como completado (Desk deja de redirigir a `setup-wizard`):
+
+- **Sitio:** El Salvador, idioma `es-SV` (o `es` si aún no existe), `America/El_Salvador`, fecha `dd-mm-yyyy`, USD con 2 decimales y **redondeo comercial**.
+- **Totales:** total redondeado desactivado e IVA sin redondeo por fila (regla del auditor: una partida descuadrada se rechaza, no se cuadra sola).
+- **Datos base de ERPNext:** grupos, territorios y unidades de medida. Quedan con sus nombres en inglés («All Item Groups»), porque ERPNext no los traduce al crearlos.
+- **Listas y modos de pago:** listas de precios `Standard Buying` y `Standard Selling` en USD, y modos de pago `Banco` y `Caja chica`, todavía sin cuentas (las asigna el alta de cada empresa).
+- **Años fiscales:** de enero a diciembre, desde el año anterior al actual, sin empresas asignadas, así que valen para todas. Los siguientes los crea ERPNext a diario (`auto_create_fiscal_year`).
+- **Zona horaria de los usuarios:** pasa a `America/El_Salvador` en los que tenían la de instalación (`Asia/Kolkata`) o ninguna.
+
+No se ejecuta en `after_install` ni en `after_migrate`, para no pisar ajustes manuales. Solo `System Manager` o `Administrator`:
+
+```bash
+cd ~/frappe-kf/kf-bench
+bench --site <sitio> execute kontaflow_sv.configuracion.sitio_sv.configurar_sitio_sv --kwargs "{'confirmar': 0}"   # vista previa, no escribe
+bench --site <sitio> execute kontaflow_sv.configuracion.sitio_sv.configurar_sitio_sv --kwargs "{'confirmar': 1}"   # aplicar
+bench --site <sitio> execute kontaflow_sv.configuracion.sitio_sv.configurar_sitio_sv --kwargs "{'confirmar': 1, 'anio_inicial': 2024}"
+```
+
+También por API: `POST /api/method/kontaflow_sv.api.configurar_sitio_sv`. Lo que ya existe y es distinto (una lista de precios en otra moneda, un modo de pago de otro tipo, un año fiscal traslapado o asignado a empresas) se omite con su motivo y no se cambia. Si algo falla, el savepoint revierte todo y el asistente no se marca. Una segunda ejecución devuelve `estado: "sin cambios"`. `kf.localhost` quedó configurado así el 2026-12-07.
+
+```bash
+~/frappe-kf/kf-bench/env/bin/python -m unittest -v kontaflow_sv.tests.test_sitio_sv
+bench --site kf.localhost run-tests --app kontaflow_sv --module kontaflow_sv.tests.test_sitio_sv_integracion
+```

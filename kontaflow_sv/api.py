@@ -15,6 +15,9 @@ from kontaflow_sv.configuracion.cuentas_enlace import (
 from kontaflow_sv.configuracion.impuestos_sv import (
 	instalar_impuestos_sv as _instalar_impuestos_sv,
 )
+from kontaflow_sv.configuracion.sitio_sv import (
+	configurar_sitio_sv as _configurar_sitio_sv,
+)
 from kontaflow_sv.ingesta.servicio import ingestar_dte_compra as _ingestar_dte_compra
 from kontaflow_sv.libro_compras.exportacion import generar_libro_compras
 
@@ -92,3 +95,9 @@ def crear_cuenta_iva_credito(
 def instalar_impuestos_sv(company: str, confirmar: int = 0) -> dict:
 	"""Previsualiza (``confirmar=0``) o instala/actualiza (``confirmar=1``) las plantillas de impuestos SV de una empresa."""
 	return _instalar_impuestos_sv(company=company, confirmar=confirmar)
+
+
+@frappe.whitelist(methods=["POST"])
+def configurar_sitio_sv(confirmar: int = 0, anio_inicial: int | None = None) -> dict:
+	"""Previsualiza (``confirmar=0``) o aplica (``confirmar=1``) la configuración base SV del sitio."""
+	return _configurar_sitio_sv(confirmar=confirmar, anio_inicial=anio_inicial)
