@@ -18,6 +18,7 @@ IDIOMA_SV = "es-SV"
 IDIOMA_RESPALDO_SV = "es"
 ZONA_HORARIA_SV = "America/El_Salvador"
 ZONA_HORARIA_INSTALACION = "Asia/Kolkata"
+APP_DEFECTO_SV = "kontaflow_sv"
 ZONAS_HORARIAS_REEMPLAZABLES: frozenset[str] = frozenset({"", ZONA_HORARIA_INSTALACION})
 APPS_ASISTENTE: tuple[str, ...] = ("frappe", "erpnext")
 DOCTYPES_UNICOS_ORDEN: tuple[str, ...] = (
@@ -73,6 +74,7 @@ AJUSTES_SITIO_SV: tuple[AjusteUnicoSV, ...] = (
 	AjusteUnicoSV("System Settings", "currency", MONEDA_SV),
 	AjusteUnicoSV("System Settings", "currency_precision", "2"),
 	AjusteUnicoSV("System Settings", "rounding_method", "Commercial Rounding"),
+	AjusteUnicoSV("System Settings", "default_app", APP_DEFECTO_SV),
 	AjusteUnicoSV("Global Defaults", "default_currency", MONEDA_SV),
 	AjusteUnicoSV("Global Defaults", "country", PAIS_SV),
 	AjusteUnicoSV("Global Defaults", "disable_rounded_total", 1),

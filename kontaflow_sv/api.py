@@ -146,3 +146,13 @@ def aplicar_cuentas_operativas(
 		cuenta_redondeo=cuenta_redondeo,
 		confirmar=confirmar,
 	)
+
+
+ROLES_ACCESO_APP: frozenset[str] = frozenset({"System Manager", "Accounts Manager", "Accounts User"})
+
+
+def tiene_acceso_app() -> bool:
+	"""Indica si la persona usuaria en sesión tiene permiso para ver KontaFlow SV."""
+	if getattr(frappe.session, "user", None) == "Administrator":
+		return True
+	return bool(ROLES_ACCESO_APP.intersection(frappe.get_roles()))

@@ -20,6 +20,7 @@ from frappe.utils import cint, getdate, nowdate
 from kontaflow_sv.api import configurar_sitio_sv
 from kontaflow_sv.configuracion.sitio_sv import (
 	AJUSTES_SITIO_SV,
+	APP_DEFECTO_SV,
 	APPS_ASISTENTE,
 	DOCTYPES_UNICOS_ORDEN,
 	IDIOMA_RESPALDO_SV,
@@ -315,6 +316,7 @@ class TestSitioSVIntegracion(IntegrationTestCase):
 		self.assertEqual(ss.currency, MONEDA_SV)
 		self.assertEqual(str(ss.currency_precision), "2")
 		self.assertEqual(ss.rounding_method, "Commercial Rounding")
+		self.assertEqual(ss.default_app, APP_DEFECTO_SV)
 		if frappe.db.exists("Language", IDIOMA_SV):
 			self.assertEqual(ss.language, IDIOMA_SV)
 		elif not self.snapshot_inicial["unicos"]["System Settings"]["language"] and frappe.db.exists(
@@ -444,3 +446,26 @@ class TestSitioSVIntegracion(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		despues = self._capturar_snapshot()
 		self.assertEqual(antes, despues)
+
+	def test_default_app_se_aplica_y_restaura_a_valor_original(self):
+		frappe.db.set_single_value("System Settings", "default_app", "")
+		frappe.clear_cache()
+
+		with (
+			patch("erpnext.setup.setup_wizard.operations.install_fixtures.install"),
+			patch("kontaflow_sv.configuracion.sitio_sv._verificar_datos_base_erpnext"),
+		):
+			vista = configurar_sitio_sv(confirmar=0)
+			ajuste_vista = next(
+				a
+				for a in vista["ajustes"]
+				if a["doctype"] == "System Settings" and a["campo"] == "default_app"
+			)
+			self.assertEqual(ajuste_vista["accion"], "cambiar")
+			self.assertEqual(ajuste_vista["nuevo"], APP_DEFECTO_SV)
+
+			res = configurar_sitio_sv(confirmar=1)
+
+		self.assertTrue(res["aplicado"])
+		self.assertEqual(frappe.get_single("System Settings").default_app, APP_DEFECTO_SV)
+		# La restauración exacta al valor inicial del sitio se verifica en addCleanup(_restaurar_estado_sitio).

@@ -1,0 +1,50 @@
+{
+ "app": "kontaflow_sv",
+ "creation": "2026-12-07 16:30:00.000000",
+ "docstatus": 0,
+ "doctype": "Dock",
+ "idx": 0,
+ "items": [
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "calculator-soft",
+   "link_to": "KontaFlow SV",
+   "link_type": "Workspace",
+   "title": "Inicio"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "shopping-cart-soft",
+   "link_to": "",
+   "link_type": "URL",
+   "title": "Compras",
+   "url": "/desk/kontaflow-dte-compra"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "data-table-soft",
+   "link_to": "",
+   "link_type": "URL",
+   "title": "Libro de compras",
+   "url": "/desk/query-report/Vista%20previa%20del%20Libro%20de%20Compras"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "sliders-soft",
+   "link_to": "",
+   "link_type": "URL",
+   "title": "Alta de empresa",
+   "url": "/desk/alta-empresa-sv"
+  }
+ ],
+ "modified": "2026-12-07 17:14:00.000000",
+ "modified_by": "Administrator",
+ "name": "kontaflow_sv",
+ "owner": "Administrator",
+ "standard": 1,
+ "user": ""
+}

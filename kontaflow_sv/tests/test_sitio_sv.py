@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 
 from kontaflow_sv.configuracion.sitio_sv import (
 	AJUSTES_SITIO_SV,
+	APP_DEFECTO_SV,
 	APPS_ASISTENTE,
 	DOCTYPES_UNICOS_ORDEN,
 	IDIOMA_RESPALDO_SV,
@@ -128,6 +129,7 @@ def _construir_frappe_falso(
 			"currency": "INR",
 			"currency_precision": "",
 			"rounding_method": "Banker's Rounding (legacy)",
+			"default_app": "",
 		},
 		"Global Defaults": {
 			"default_currency": "INR",
@@ -284,7 +286,8 @@ class TestTablaConfiguracionSitioSV(unittest.TestCase):
 				self.assertIsInstance(ajuste.valor, str)
 				self.assertTrue(ajuste.valor.strip())
 
-		self.assertEqual(len(AJUSTES_SITIO_SV), 12)
+		self.assertEqual(len(AJUSTES_SITIO_SV), 13)
+		self.assertIn(("System Settings", "default_app"), vistos)
 		self.assertNotIn(("Global Defaults", "default_company"), vistos)
 		self.assertNotIn(("System Settings", "time_format"), vistos)
 		self.assertNotIn(("System Settings", "first_day_of_the_week"), vistos)
@@ -316,6 +319,7 @@ class TestPlanificarSitioSV(unittest.TestCase):
 					"currency": "INR",
 					"currency_precision": "",
 					"rounding_method": "Banker's Rounding (legacy)",
+					"default_app": "",
 				},
 				"Global Defaults": {
 					"default_currency": "INR",
@@ -559,6 +563,35 @@ class TestPlanificarSitioSV(unittest.TestCase):
 		por_usuario = {u["name"]: u for u in plan["usuarios_zona_horaria"]}
 		self.assertEqual(por_usuario["Administrator"]["accion"], "sin cambios")
 		self.assertEqual(por_usuario["gt@ejemplo.sv"]["accion"], "omitir")
+
+	def test_default_app_en_vista_previa_e_idempotencia(self):
+		estado = _estado_completo(anio_actual=2026)
+		estado["valores_actuales"]["System Settings"]["default_app"] = ""
+		plan_cambio = planificar_sitio_sv(**estado)
+
+		ajuste_cambio = next(
+			a
+			for a in plan_cambio["ajustes"]
+			if a["doctype"] == "System Settings" and a["campo"] == "default_app"
+		)
+		self.assertEqual(ajuste_cambio["accion"], "cambiar")
+		self.assertEqual(ajuste_cambio["actual"], "")
+		self.assertEqual(ajuste_cambio["nuevo"], APP_DEFECTO_SV)
+		self.assertIn(ajuste_cambio, plan_cambio["cambios_ajustes"])
+		self.assertTrue(plan_cambio["tiene_cambios"])
+
+		estado["valores_actuales"]["System Settings"]["default_app"] = APP_DEFECTO_SV
+		plan_igual = planificar_sitio_sv(**estado)
+		ajuste_igual = next(
+			a
+			for a in plan_igual["ajustes"]
+			if a["doctype"] == "System Settings" and a["campo"] == "default_app"
+		)
+		self.assertEqual(ajuste_igual["accion"], "sin cambios")
+		self.assertEqual(ajuste_igual["actual"], APP_DEFECTO_SV)
+		self.assertEqual(ajuste_igual["nuevo"], APP_DEFECTO_SV)
+		self.assertNotIn(ajuste_igual, plan_igual["cambios_ajustes"])
+		self.assertFalse(plan_igual["tiene_cambios"])
 
 
 class TestServicioSitioSVConMocks(unittest.TestCase):

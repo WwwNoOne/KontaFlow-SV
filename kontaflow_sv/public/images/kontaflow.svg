@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="KontaFlow SV">
+  <rect width="64" height="64" rx="14" fill="#1f4e79"/>
+  <path d="M21 17v30M21 33l17-16M21 33l19 16" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="45" cy="19" r="4" fill="#4cc38a"/>
+</svg>

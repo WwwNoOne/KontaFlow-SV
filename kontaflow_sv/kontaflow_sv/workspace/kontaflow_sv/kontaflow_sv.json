@@ -1,0 +1,302 @@
+{
+ "charts": [],
+ "content": "[{\"id\": \"kfHeader01\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Inicio del despacho</b></span><br><span class=\\\"text-muted\\\">Contabilidad y DTE para El Salvador</span>\", \"col\": 12}}, {\"id\": \"kfIntro01\", \"type\": \"paragraph\", \"data\": {\"text\": \"<span class=\\\"text-muted\\\">Si es la primera vez: cree la empresa con <b>Alta de empresa SV</b> y luego cargue los DTE de compra. Cuando haya datos, aquí verá el resumen del período.</span>\", \"col\": 12}}, {\"id\": \"kfShort01\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Bandeja de compras\", \"col\": 3}}, {\"id\": \"kfShort02\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Alta de empresa SV\", \"col\": 3}}, {\"id\": \"kfShort03\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Libro de compras\", \"col\": 3}}, {\"id\": \"kfShort04\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Catálogos\", \"col\": 3}}, {\"id\": \"kfSpace01\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"kfCard01\", \"type\": \"card\", \"data\": {\"card_name\": \"Compras\", \"col\": 4}}, {\"id\": \"kfCard02\", \"type\": \"card\", \"data\": {\"card_name\": \"Ventas\", \"col\": 4}}, {\"id\": \"kfCard03\", \"type\": \"card\", \"data\": {\"card_name\": \"Impuestos\", \"col\": 4}}, {\"id\": \"kfCard04\", \"type\": \"card\", \"data\": {\"card_name\": \"Contabilidad\", \"col\": 4}}, {\"id\": \"kfCard05\", \"type\": \"card\", \"data\": {\"card_name\": \"Configuración SV\", \"col\": 4}}]",
+ "creation": "2026-12-07 16:30:00.000000",
+ "custom_blocks": [],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "for_user": "",
+ "hide_custom": 0,
+ "icon": "book-open",
+ "idx": 0,
+ "indicator_color": "blue",
+ "is_hidden": 0,
+ "label": "KontaFlow SV",
+ "links": [
+  {
+   "description": "Recibir, revisar y contabilizar los DTE de proveedores.",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Compras",
+   "link_count": 4,
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Bandeja de compras",
+   "link_count": 0,
+   "link_to": "KontaFlow DTE Compra",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Proveedores",
+   "link_count": 0,
+   "link_to": "Supplier",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Facturas de compra",
+   "link_count": 0,
+   "link_to": "Purchase Invoice",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Libro de compras",
+   "link_count": 0,
+   "link_to": "Vista previa del Libro de Compras",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "description": "Facturas, clientes y productos. La emisión de DTE llega en la fase 2.",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Ventas",
+   "link_count": 3,
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Facturas de venta",
+   "link_count": 0,
+   "link_to": "Sales Invoice",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Clientes",
+   "link_count": 0,
+   "link_to": "Customer",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Productos y servicios",
+   "link_count": 0,
+   "link_to": "Item",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "description": "Partidas, mayor y estados financieros.",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Contabilidad",
+   "link_count": 5,
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Partidas contables",
+   "link_count": 0,
+   "link_to": "Journal Entry",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Libro mayor",
+   "link_count": 0,
+   "link_to": "General Ledger",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Balance de comprobación",
+   "link_count": 0,
+   "link_to": "Trial Balance",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Balance general",
+   "link_count": 0,
+   "link_to": "Balance Sheet",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Estado de resultados",
+   "link_count": 0,
+   "link_to": "Profit and Loss Statement",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "description": "Plantillas y categorías de impuestos de El Salvador.",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Impuestos",
+   "link_count": 3,
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Plantillas de venta",
+   "link_count": 0,
+   "link_to": "Sales Taxes and Charges Template",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Plantillas de compra",
+   "link_count": 0,
+   "link_to": "Purchase Taxes and Charges Template",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Categorías de impuesto",
+   "link_count": 0,
+   "link_to": "Tax Category",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "description": "Alta de empresa, catálogo de cuentas y catálogos de Hacienda.",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Configuración SV",
+   "link_count": 4,
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Empresas",
+   "link_count": 0,
+   "link_to": "Company",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Catálogo de cuentas",
+   "link_count": 0,
+   "link_to": "Account",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Catálogos de Hacienda",
+   "link_count": 0,
+   "link_to": "KontaFlow Catalogo Hacienda",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Alta de empresa SV",
+   "link_count": 0,
+   "link_to": "alta-empresa-sv",
+   "link_type": "Page",
+   "onboard": 0,
+   "type": "Link"
+  }
+ ],
+ "modified": "2026-12-07 17:10:00.000000",
+ "modified_by": "Administrator",
+ "module": "KontaFlow SV",
+ "name": "KontaFlow SV",
+ "number_cards": [],
+ "owner": "Administrator",
+ "parent_page": "",
+ "public": 1,
+ "quick_lists": [],
+ "restrict_to_domain": "",
+ "roles": [],
+ "sequence_id": 0.5,
+ "shortcuts": [
+  {
+   "color": "Blue",
+   "doc_view": "List",
+   "label": "Bandeja de compras",
+   "link_to": "KontaFlow DTE Compra",
+   "stats_filter": "[]",
+   "type": "DocType"
+  },
+  {
+   "color": "Green",
+   "label": "Alta de empresa SV",
+   "link_to": "alta-empresa-sv",
+   "type": "Page"
+  },
+  {
+   "color": "Orange",
+   "label": "Libro de compras",
+   "link_to": "Vista previa del Libro de Compras",
+   "type": "Report"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Catálogos",
+   "link_to": "KontaFlow Catalogo Hacienda",
+   "stats_filter": "[]",
+   "type": "DocType"
+  }
+ ],
+ "standard": 1,
+ "title": "KontaFlow SV",
+ "type": "Workspace"
+}

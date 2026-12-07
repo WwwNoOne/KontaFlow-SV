@@ -15,15 +15,15 @@ use_json_request_body = True
 required_apps = ["erpnext"]
 
 # Each item in the list will be shown as an app in the apps page
-# add_to_apps_screen = [
-# 	{
-# 		"name": "kontaflow_sv",
-# 		"logo": "/assets/kontaflow_sv/logo.png",
-# 		"title": "KontaFlow SV",
-# 		"route": "/kontaflow_sv",
-# 		"has_permission": "kontaflow_sv.api.permission.has_app_permission",
-# 	}
-# ]
+add_to_apps_screen = [
+	{
+		"name": "kontaflow_sv",
+		"logo": "/assets/kontaflow_sv/images/kontaflow.svg",
+		"title": "KontaFlow SV",
+		"route": "/desk/kontaflow-sv",
+		"has_permission": "kontaflow_sv.api.tiene_acceso_app",
+	}
+]
 
 # The dock, the rail down the left of the desk, is a document rather than a hook. Author it in
 # Manage Dock on a developer-mode site and press Export to App, and it is written to
@@ -57,7 +57,7 @@ required_apps = ["erpnext"]
 
 # include js in doctype views
 doctype_js = {"Company": "public/js/company.js"}
-# doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
+doctype_list_js = {"KontaFlow DTE Compra": "public/js/kontaflow_dte_compra_list.js"}
 # doctype_kanban_js = {"doctype" : "public/js/doctype_kanban.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
