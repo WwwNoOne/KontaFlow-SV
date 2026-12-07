@@ -72,11 +72,11 @@ ROLES_LECTURA_ESTADO: tuple[str, ...] = ("Accounts Manager", "System Manager")
 
 MENSAJE_SITIO_NO_CONFIGURADO = (
 	"El sitio aún no está configurado para El Salvador (asistente completado y moneda USD). "
-	"Ejecute primero configurar_sitio_sv (KF-08.5a)."
+	"Un administrador debe aplicar primero la configuración SV del sitio."
 )
 
 MENSAJE_SIN_CUENTA_REDONDEO = (
-	'Asigna "Gastos por clasificar" en las cuentas de enlace o elige la cuenta de redondeo'
+	'Asigne "Gastos por clasificar" en las cuentas de enlace o elija la cuenta de redondeo'
 )
 
 _RAICES_REDONDEO: frozenset[str] = frozenset({"Expense", "Income"})
@@ -172,7 +172,7 @@ def planificar_creacion_empresa(
 	lleva_inventario = _bandera(datos.get("lleva_inventario", 0))
 
 	if not company_name:
-		errores.append("El nombre de la empresa (company_name) es obligatorio.")
+		errores.append("El nombre de la empresa es obligatorio.")
 	elif empresa_existe:
 		errores.append(f"Ya existe una empresa con el nombre «{company_name}».")
 
@@ -337,7 +337,10 @@ def planificar_cuentas_operativas(
 				"actual": cuenta_actual,
 				"nuevo": None,
 				"accion": "omitir",
-				"motivo": f"El modo de pago «{mp_nombre}» no existe en el sitio (ejecute configurar_sitio_sv).",
+				"motivo": (
+					f"El modo de pago «{mp_nombre}» no existe en el sitio "
+					"(un administrador debe aplicar la configuración SV del sitio)."
+				),
 			}
 			modos_pago_plan.append(entrada)
 			omitidos.append(entrada)
@@ -352,7 +355,7 @@ def planificar_cuentas_operativas(
 				"actual": cuenta_actual,
 				"nuevo": None,
 				"accion": "omitir",
-				"motivo": f"Falta asignar el papel «{clave_papel}» (Company.{papel.campo}).",
+				"motivo": f"Falta asignar la cuenta de enlace «{papel.etiqueta}».",
 			}
 			modos_pago_plan.append(entrada)
 			omitidos.append(entrada)
@@ -367,7 +370,7 @@ def planificar_cuentas_operativas(
 				"actual": cuenta_actual,
 				"nuevo": None,
 				"accion": "omitir",
-				"motivo": f"La cuenta del papel «{clave_papel}» no es válida: {'; '.join(problemas_cuenta)}.",
+				"motivo": f"La cuenta de «{papel.etiqueta}» no es válida: {'; '.join(problemas_cuenta)}.",
 			}
 			modos_pago_plan.append(entrada)
 			omitidos.append(entrada)
@@ -549,11 +552,11 @@ def evaluar_estado_alta_empresa(
 		for papel in _PAPELES_OBLIGATORIOS_SIN_IVA_CREDITO:
 			cuenta = _texto(asignaciones.get(papel.clave))
 			if not cuenta:
-				faltantes_enlace.append(f"{papel.clave} (Company.{papel.campo})")
+				faltantes_enlace.append(papel.etiqueta)
 			else:
 				problemas = _validar_cuenta_simple(company, cuenta, cuentas_info.get(cuenta))
 				if problemas:
-					faltantes_enlace.append(f"{papel.clave} (Company.{papel.campo}: {', '.join(problemas)})")
+					faltantes_enlace.append(f"{papel.etiqueta} ({', '.join(problemas)})")
 		cuentas_enlace_hechas = len(faltantes_enlace) == 0
 		pasos.append(
 			{
@@ -587,16 +590,13 @@ def evaluar_estado_alta_empresa(
 		detalle_iva = ""
 		if not cuenta_iva:
 			detalle_iva = (
-				f"Falta asignar el papel iva_credito (Company.{papel_iva.campo}). "
-				"Créela con crear_cuenta_iva_credito o asígnela con aplicar_cuentas_enlace."
+				f"Falta asignar la cuenta de «{papel_iva.etiqueta}». "
+				"Créela en este paso o asígnela en cuentas de enlace."
 			)
 		else:
 			problemas_iva = _validar_cuenta_simple(company, cuenta_iva, cuentas_info.get(cuenta_iva))
 			if problemas_iva:
-				detalle_iva = (
-					f"La cuenta de iva_credito (Company.{papel_iva.campo}) no es válida: "
-					f"{', '.join(problemas_iva)}."
-				)
+				detalle_iva = f"La cuenta de «{papel_iva.etiqueta}» no es válida: {', '.join(problemas_iva)}."
 			else:
 				iva_credito_hecho = True
 		pasos.append(
@@ -629,21 +629,21 @@ def evaluar_estado_alta_empresa(
 		faltantes_op: list[str] = []
 		ro_cuenta = _texto(round_off_account)
 		if not ro_cuenta:
-			faltantes_op.append("round_off_account sin asignar")
+			faltantes_op.append("cuenta de redondeo sin asignar")
 		else:
 			problemas_ro = _validar_cuenta_simple(
 				company, ro_cuenta, cuentas_info.get(ro_cuenta), tipos_raiz=_RAICES_REDONDEO
 			)
 			if problemas_ro:
-				faltantes_op.append(f"round_off_account inválida ({', '.join(problemas_ro)})")
+				faltantes_op.append(f"cuenta de redondeo inválida ({', '.join(problemas_ro)})")
 
 		ro_cc = _texto(round_off_cost_center)
 		if not ro_cc:
-			faltantes_op.append("round_off_cost_center sin asignar")
+			faltantes_op.append("centro de costo de redondeo sin asignar")
 		else:
 			problemas_cc = _validar_centro_costo(company, ro_cc, centros_costo_info.get(ro_cc))
 			if problemas_cc:
-				faltantes_op.append(f"round_off_cost_center inválido ({', '.join(problemas_cc)})")
+				faltantes_op.append(f"centro de costo de redondeo inválido ({', '.join(problemas_cc)})")
 
 		modos_set = {_texto(mp) for mp in modos_pago_existentes if _texto(mp)}
 		filas_por_mp: dict[str, list[str]] = {}
@@ -664,7 +664,8 @@ def evaluar_estado_alta_empresa(
 				continue
 			cuentas_mp = filas_por_mp.get(mp_nombre, [])
 			if len(cuentas_mp) != 1 or cuentas_mp[0] != cuenta_esperada:
-				faltantes_op.append(f"modo de pago «{mp_nombre}» sin cuenta de «{clave_papel}»")
+				etiqueta_papel = PAPELES_POR_CLAVE[clave_papel].etiqueta
+				faltantes_op.append(f"modo de pago «{mp_nombre}» sin cuenta de «{etiqueta_papel}»")
 
 		if colgantes_op:
 			faltantes_op.append(f"filas colgantes en modos de pago: {', '.join(colgantes_op)}")

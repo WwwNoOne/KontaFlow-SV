@@ -241,7 +241,7 @@ class TestEstadoAltaEmpresa(unittest.TestCase):
 			self.assertTrue(paso["titulo"])
 			self.assertTrue(paso["accion"])
 
-	def test_papel_obligatorio_faltante_nombra_papel_y_campo(self):
+	def test_papel_obligatorio_faltante_nombra_etiqueta_sin_nombres_tecnicos(self):
 		asignaciones = dict(self.asignaciones)
 		asignaciones["proveedores"] = None
 		res = self._evaluar(asignaciones=asignaciones)
@@ -250,8 +250,9 @@ class TestEstadoAltaEmpresa(unittest.TestCase):
 		self.assertFalse(res["completa"])
 		self.assertEqual(res["siguiente_paso"], "cuentas_enlace")
 		self.assertEqual(por_clave["cuentas_enlace"]["estado"], "pendiente")
-		self.assertIn("proveedores", por_clave["cuentas_enlace"]["detalle"])
-		self.assertIn("default_payable_account", por_clave["cuentas_enlace"]["detalle"])
+		self.assertIn("Proveedores (CxP)", por_clave["cuentas_enlace"]["detalle"])
+		self.assertNotIn("Company.", por_clave["cuentas_enlace"]["detalle"])
+		self.assertNotIn("default_payable_account", por_clave["cuentas_enlace"]["detalle"])
 		self.assertEqual(por_clave["cuentas_operativas"]["estado"], "bloqueado")
 		self.assertEqual(por_clave["impuestos"]["estado"], "bloqueado")
 
@@ -515,7 +516,10 @@ class TestPlanificarCuentasOperativas(unittest.TestCase):
 		self.assertTrue(plan["valido"])
 		por_mp = {m["mode_of_payment"]: m for m in plan["modos_pago"]}
 		self.assertEqual(por_mp["Banco"]["accion"], "omitir")
-		self.assertIn("default_bank_account", por_mp["Banco"]["motivo"])
+		self.assertEqual(por_mp["Banco"]["papel"], "banco")
+		self.assertIn("Banco", por_mp["Banco"]["motivo"])
+		self.assertNotIn("Company.", por_mp["Banco"]["motivo"])
+		self.assertNotIn("default_bank_account", por_mp["Banco"]["motivo"])
 		self.assertEqual(por_mp["Caja chica"]["accion"], "crear")
 
 
@@ -548,7 +552,7 @@ class TestPlanificarCreacionEmpresa(unittest.TestCase):
 		)
 		self.assertFalse(plan["sitio_configurado"])
 		self.assertFalse(plan["valido"])
-		self.assertIn("configurar_sitio_sv", " ".join(plan["errores"]))
+		self.assertIn("configuración SV del sitio", " ".join(plan["errores"]))
 
 		plan_moneda = planificar_creacion_empresa(
 			{"company_name": "Comercial Norte SV"},

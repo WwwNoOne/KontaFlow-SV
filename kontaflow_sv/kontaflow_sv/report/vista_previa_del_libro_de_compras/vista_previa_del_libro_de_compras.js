@@ -23,7 +23,7 @@ frappe.query_reports["Vista previa del Libro de Compras"] = {
 			}
 			const { company, mes } = report.get_filter_values();
 			if (!company || !mes) {
-				frappe.msgprint(__("Indica la empresa y el mes para exportar el libro de compras."));
+				frappe.msgprint(__("Indique la empresa y el mes para exportar el libro de compras."));
 				return;
 			}
 
@@ -40,7 +40,7 @@ frappe.query_reports["Vista previa del Libro de Compras"] = {
 					const mensajes = JSON.parse(error?._server_messages ?? "[]");
 					const aviso =
 						respuesta.status === 403
-							? __("No tienes permiso para exportar el libro de compras.")
+							? __("No tiene permiso para exportar el libro de compras.")
 							: mensajeError;
 					frappe.msgprint(mensajes.length ? { message: mensajes } : aviso);
 					return;

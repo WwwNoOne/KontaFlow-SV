@@ -41,3 +41,8 @@ Advance,Anticipo
 Dividend,Dividendo
 Budget,Presupuesto
 Payroll,Planilla
+Expense,Gastos
+"A legal entity with its own books, like your business or a subsidiary.","Entidad legal con contabilidad propia, como su negocio o una subsidiaria."
+No {0} created,No hay registros de {0}
+No {0} found,No se encontraron registros de {0}
+List View,Vista de lista

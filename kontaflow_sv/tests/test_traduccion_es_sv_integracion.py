@@ -62,6 +62,14 @@ class TestTraduccionEsSvIntegracion(IntegrationTestCase):
 		self.assertEqual(_("Balance Sheet"), "Balance general")
 		self.assertEqual(_("Journal Entry"), "Partida contable")
 		self.assertEqual(_("Profit and Loss Statement"), "Estado de resultados")
+		self.assertEqual(_("Liability"), "Pasivo")
+		self.assertEqual(_("Expense"), "Gastos")
+		self.assertEqual(_("No {0} created"), "No hay registros de {0}")
+		self.assertEqual(_("List View"), "Vista de lista")
+		self.assertEqual(
+			_("A legal entity with its own books, like your business or a subsidiary."),
+			"Entidad legal con contabilidad propia, como su negocio o una subsidiaria.",
+		)
 		# Texto fuera del glosario: cae a la traducción base «es».
 		self.assertEqual(_("Fiscal Year"), "Año fiscal")
 

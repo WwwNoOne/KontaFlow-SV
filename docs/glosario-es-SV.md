@@ -59,6 +59,18 @@ La columna «ERPNext hoy» es la traducción `es` de Frappe y ERPNext 17.0.0-dev
 
 Las filas «sin cambio, se fija» repiten la traducción actual. Así queda escrita en la app y no cambia si una versión futura de ERPNext la modifica.
 
+## Microtexto de interfaz
+
+Textos breves de Frappe y ERPNext visibles en la interfaz del contador (KF-21.2). Los tipos raíz `Asset`, `Liability`, `Equity` e `Income` ya están fijados en «Términos cubiertos»; aquí se completa `Expense` para cubrir los cinco tipos raíz sin duplicados.
+
+| Texto original (`msgid`) | ERPNext hoy | Español salvadoreño | Fuente |
+| --- | --- | --- | --- |
+| Expense | Gastos | Gastos | `erpnext/locale/es.po:23876` (sin cambio, se fija) |
+| A legal entity with its own books, like your business or a subsidiary. | (sin traducción) | Entidad legal con contabilidad propia, como su negocio o una subsidiaria. | `erpnext/setup/doctype/company/company.json:7` y `erpnext/locale/es.po:1470` |
+| No {0} created | Ningún {0} creado | No hay registros de {0} | `frappe/public/js/frappe/list/list_view.js:919` y `frappe/locale/es.po:26735` (plantilla genérica para cualquier documento) |
+| No {0} found | Ningún {0} encontrado | No se encontraron registros de {0} | `frappe/public/js/frappe/list/list_view.js:918` y `frappe/locale/es.po:26741` (plantilla genérica para cualquier documento) |
+| List View | Vista de Lista | Vista de lista | `frappe/public/js/frappe/list/base_list.js:1453` y `frappe/locale/es.po:23081` |
+
 ## Cuentas de IVA (no confundir)
 
 Aclaración de la persona responsable, 2026-12-04. Son cinco cuentas distintas. Cada una es un papel propio en las cuentas de enlace (KF-08.6).

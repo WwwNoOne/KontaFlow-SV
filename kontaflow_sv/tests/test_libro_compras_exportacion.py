@@ -43,7 +43,7 @@ XML = {"x": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 PLANTILLA = Path(__file__).resolve().parents[2] / "docs" / "formato-libros-contables.xlsx"
 COLUMNAS_TOTAL = (*"GHIJKLMNOPQ", "Y", "Z", "AA", "AB")
 CUADRA = "Cuadra con la exportación"
-EDITADO = "Editado a mano: revisa los totales"
+EDITADO = "Editado a mano: revise los totales"
 
 
 def _celda_xml(contenido: bytes, ref: str):

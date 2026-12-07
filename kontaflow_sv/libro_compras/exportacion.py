@@ -265,7 +265,7 @@ def _escribir_totales(hoja, numero_total: int, filas: list[dict]) -> None:
 
 	estado = hoja[f"R{control}"]
 	estado.value = (
-		f'=IF(AND({",".join(diferencias)}),"Cuadra con la exportación","Editado a mano: revisa los totales")'
+		f'=IF(AND({",".join(diferencias)}),"Cuadra con la exportación","Editado a mano: revise los totales")'
 	)
 	for celda in (hoja[f"A{control}"], estado):
 		celda.font = fuente

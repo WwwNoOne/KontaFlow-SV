@@ -412,8 +412,9 @@ class TestPlanificarImpuestosSV(unittest.TestCase):
 		self.assertEqual(len(omitida["faltantes"]), 1)
 		self.assertEqual(omitida["faltantes"][0]["papel"], "iva_percibido")
 		self.assertEqual(omitida["faltantes"][0]["campo"], "kf_cuenta_iva_percibido")
-		self.assertIn("iva_percibido", omitida["motivo"])
-		self.assertIn("kf_cuenta_iva_percibido", omitida["motivo"])
+		self.assertIn("IVA percibido (1 %)", omitida["motivo"])
+		self.assertNotIn("Company.", omitida["motivo"])
+		self.assertNotIn("kf_cuenta_iva_percibido", omitida["motivo"])
 
 	def test_sin_iva_credito_omite_seis_y_crea_cinco(self):
 		asig = _asignaciones_completas("E1")

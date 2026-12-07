@@ -520,7 +520,7 @@ def planificar_impuestos_sv(
 				)
 
 		if faltantes:
-			detalle = ", ".join(f"{f['papel']} (Company.{f['campo']})" for f in faltantes)
+			detalle = ", ".join(f["etiqueta"] for f in faltantes)
 			omitidas.append(
 				{
 					"doctype": definicion.doctype,
@@ -558,13 +558,14 @@ def planificar_impuestos_sv(
 						{
 							"papel": papel_def.clave,
 							"campo": papel_def.campo,
+							"etiqueta": papel_def.etiqueta,
 							"cuenta": cuenta,
 							"problema": ", ".join(problemas),
 						}
 					)
 			if cuentas_invalidas:
 				detalle = "; ".join(
-					f"{c['papel']} ({c['cuenta']}: {c['problema']})" for c in cuentas_invalidas
+					f"{c['etiqueta']} ({c['cuenta']}: {c['problema']})" for c in cuentas_invalidas
 				)
 				omitidas.append(
 					{

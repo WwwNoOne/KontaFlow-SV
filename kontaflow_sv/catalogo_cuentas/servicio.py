@@ -95,9 +95,9 @@ def _normalizar_parametro_mapa(mapa_clases: Mapping[Any, Any] | str | None) -> M
 		try:
 			mapa_clases = frappe.parse_json(texto)
 		except Exception:
-			frappe.throw(_("El parámetro mapa_clases no es un JSON válido."))
+			frappe.throw(_("El mapa de clases no es un JSON válido."))
 	if not isinstance(mapa_clases, Mapping):
-		frappe.throw(_("El parámetro mapa_clases debe ser un diccionario (objeto JSON)."))
+		frappe.throw(_("El mapa de clases debe ser un diccionario (objeto JSON)."))
 	return mapa_clases
 
 
@@ -112,11 +112,11 @@ def _normalizar_parametro_excluidas(excluir_clases: Iterable[Any] | str | None) 
 			try:
 				excluir_clases = frappe.parse_json(texto)
 			except Exception:
-				frappe.throw(_("El parámetro excluir_clases no es un JSON válido."))
+				frappe.throw(_("La lista de clases excluidas no es un JSON válido."))
 		else:
 			return [parte.strip() for parte in texto.split(",") if parte.strip()]
 	if isinstance(excluir_clases, Mapping) or not isinstance(excluir_clases, Iterable):
-		frappe.throw(_("El parámetro excluir_clases debe ser una lista de clases."))
+		frappe.throw(_("Las clases excluidas deben ser una lista de clases."))
 	return list(excluir_clases)
 
 

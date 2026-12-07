@@ -242,7 +242,7 @@ def _preparar_mapa_clases(mapa_clases: Mapping[Any, Any] | None) -> tuple[dict[s
 		clase = normalizar_codigo(clave)
 		tipo = str(valor).strip() if valor is not None else ""
 		if not clase or not clase.isascii() or not clase.isdigit() or len(clase) != 1:
-			errores.append(f"La clase «{clave}» en mapa_clases debe ser un solo dígito.")
+			errores.append(f"La clase «{clave}» del mapa de clases debe ser un solo dígito.")
 			continue
 		if tipo not in TIPOS_RAIZ_VALIDOS:
 			validos = ", ".join(TIPOS_RAIZ_VALIDOS)
@@ -432,7 +432,7 @@ def procesar_filas(
 		if len(codigo) == 1 and not tipo_raiz:
 			errores.append(
 				f"Fila {fila_num}: la clase «{codigo}» ({nombre}) no tiene tipo raíz configurado; "
-				"asígnala en mapa_clases o exclúyela en excluir_clases."
+				"asígnele un tipo raíz o exclúyala de la importación."
 			)
 		es_grupo = madre is None or codigo in padres
 		nivel = _calcular_nivel(codigo, madres, cache_niveles)

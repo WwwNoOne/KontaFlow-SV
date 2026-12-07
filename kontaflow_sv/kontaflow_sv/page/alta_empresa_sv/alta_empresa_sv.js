@@ -16,11 +16,11 @@ frappe.provide("kontaflow");
 
 const OPCIONES_MAPA_CLASE = [
 	{ valor: "", etiqueta: () => __("— Sin elegir —") },
-	{ valor: "Asset", etiqueta: () => __("Activo") },
-	{ valor: "Liability", etiqueta: () => __("Pasivo") },
-	{ valor: "Equity", etiqueta: () => __("Capital") },
-	{ valor: "Expense", etiqueta: () => __("Gastos") },
-	{ valor: "Income", etiqueta: () => __("Ingresos") },
+	{ valor: "Asset", etiqueta: () => __("Asset") },
+	{ valor: "Liability", etiqueta: () => __("Liability") },
+	{ valor: "Equity", etiqueta: () => __("Equity") },
+	{ valor: "Expense", etiqueta: () => __("Expense") },
+	{ valor: "Income", etiqueta: () => __("Income") },
 	{ valor: "__EXCLUIR__", etiqueta: () => __("Excluir") },
 ];
 
@@ -38,6 +38,10 @@ const ETIQUETA_ESTADO = {
 
 function escapar(valor) {
 	return frappe.utils.escape_html(valor == null ? "" : String(valor));
+}
+
+function etiqueta_tipo_raiz(tipo) {
+	return tipo ? __(tipo) : "—";
 }
 
 function insignia_estado(estado) {
@@ -111,6 +115,9 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 				this.seleccionar_empresa(valor, { actualizar_ruta: true, forzar: false });
 			},
 		});
+		if (this.campo_empresa && this.campo_empresa.$wrapper) {
+			this.campo_empresa.$wrapper.removeClass("col-md-2").addClass("kf-alta-selector-empresa");
+		}
 
 		if (this.es_system_manager()) {
 			this.page.set_primary_action(__("Nueva empresa"), () => {
@@ -236,8 +243,8 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 			? `<button class="btn btn-primary btn-sm mt-3" data-accion="nueva-empresa">${escapar(__("Nueva empresa"))}</button>`
 			: "";
 		const mensaje = this.es_system_manager()
-			? __("Elige una empresa en el selector superior o crea una nueva para iniciar el alta guiada SV.")
-			: __("Elige una empresa en el selector superior para ver y continuar su alta guiada SV.");
+			? __("Elija una empresa en el selector superior o cree una nueva para iniciar el alta guiada SV.")
+			: __("Elija una empresa en el selector superior para ver y continuar su alta guiada SV.");
 
 		this.$contenedor.html(`
 			<div class="kf-alta-vacio">
@@ -740,7 +747,7 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 						<td>${escapar(c.codigo)}</td>
 						<td>${escapar(c.nombre)}</td>
 						<td>${escapar(c.es_grupo ? __("Grupo") : __("Detalle"))}</td>
-						<td>${escapar(c.tipo_raiz || "—")}</td>
+						<td>${escapar(etiqueta_tipo_raiz(c.tipo_raiz))}</td>
 					</tr>
 				`
 				)
@@ -786,7 +793,7 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 
 		const ejecutar_vista_previa = async () => {
 			if (!this._catalogo_estado.file_url) {
-				frappe.msgprint(__("Sube primero un archivo Excel (.xls o .xlsx)."));
+				frappe.msgprint(__("Suba primero un archivo Excel (.xls o .xlsx)."));
 				return;
 			}
 			const { mapa_clases, excluir_clases } = leer_parametros_clases();
@@ -841,7 +848,7 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 
 		$cuerpo.find('[data-accion="importar-catalogo"]').on("click", () => {
 			if (!this._catalogo_estado.file_url) {
-				frappe.msgprint(__("Sube primero un archivo Excel (.xls o .xlsx)."));
+				frappe.msgprint(__("Suba primero un archivo Excel (.xls o .xlsx)."));
 				return;
 			}
 			const { mapa_clases, excluir_clases } = leer_parametros_clases();
@@ -965,7 +972,7 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 					<tr data-papel="${escapar(papel.clave)}" class="${resaltada}">
 						<td>
 							<div>${escapar(__(papel.etiqueta))}${marca_req}</div>
-							<div class="text-muted small">${escapar((papel.tipos_raiz || []).join(", "))}</div>
+							<div class="text-muted small">${escapar((papel.tipos_raiz || []).map((t) => etiqueta_tipo_raiz(t)).join(", "))}</div>
 						</td>
 						<td class="kf-alta-celda-control"></td>
 						<td data-celda="estado-papel">${nota_inicial}</td>
@@ -1036,12 +1043,18 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 					});
 					const salida = res.message || {};
 					const faltantes = salida.obligatorios_faltantes || [];
+					const etiquetas_por_clave = Object.fromEntries(
+						papeles.map((p) => [p.clave, __(p.etiqueta)])
+					);
+					const faltantes_etiquetas = faltantes.map(
+						(clave) => etiquetas_por_clave[clave] || clave
+					);
 					const badge = salida.valido
 						? `<span class="indicator-pill green">${escapar(__("Validación correcta"))}</span>`
 						: `<span class="indicator-pill red">${escapar(__("Hay errores"))}</span>`;
-					const aviso_faltantes = faltantes.length
+					const aviso_faltantes = faltantes_etiquetas.length
 						? renderizar_advertencias([
-								__("Papeles obligatorios aún sin asignar: {0}", [faltantes.join(", ")]),
+								__("Papeles obligatorios aún sin asignar: {0}", [faltantes_etiquetas.join(", ")]),
 							])
 						: "";
 					$res.html(`
@@ -1097,7 +1110,7 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 		$cuerpo.html(`
 			<div>
 				<div class="mb-3">
-					<p class="mb-2">${escapar(__("Si la cuenta de IVA crédito fiscal ya existe en tu catálogo, puedes asignarla directamente en el paso de cuentas de enlace."))}</p>
+					<p class="mb-2">${escapar(__("Si la cuenta de IVA crédito fiscal ya existe en su catálogo, puede asignarla directamente en el paso de cuentas de enlace."))}</p>
 					<button type="button" class="btn btn-default btn-sm" data-accion="usar-cuenta-existente">
 						${escapar(__("Usar una cuenta existente"))}
 					</button>
@@ -1503,7 +1516,7 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 		$cuerpo.html(
 			renderizar_advertencias([
 				__(
-					"El año fiscal vigente se configura a nivel de sitio por el administrador del sistema mediante configurar_sitio_sv (KF-08.5a). Solicite al administrador que complete esa configuración."
+					"El año fiscal vigente lo configura el administrador del sistema, como parte de la configuración SV del sitio. Solicítele que complete esa configuración."
 				),
 			])
 		);

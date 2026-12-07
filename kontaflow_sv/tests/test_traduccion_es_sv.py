@@ -8,6 +8,7 @@ from kontaflow_sv import hooks
 from kontaflow_sv.configuracion.idioma_es_sv import CODIGO_IDIOMA, IDIOMA_BASE, NOMBRE_IDIOMA
 from kontaflow_sv.tests.glosario_es_sv import (
 	leer_csv_traducciones,
+	leer_seccion_glosario,
 	leer_terminos_glosario,
 	ruta_csv_es_sv,
 	ruta_glosario_es_sv,
@@ -77,8 +78,32 @@ class TestTraduccionEsSv(unittest.TestCase):
 			pares_csv,
 			terminos_glosario,
 			"kontaflow_sv/translations/es-SV.csv debe coincidir fila por fila con "
-			"«Términos cubiertos» de docs/glosario-es-SV.md",
+			"«Términos cubiertos» más «Microtexto de interfaz» de docs/glosario-es-SV.md",
 		)
+
+	def test_lector_glosario_combina_terminos_cubiertos_y_microtexto(self):
+		ruta_glosario = ruta_glosario_es_sv()
+		cubiertos = leer_seccion_glosario("## Términos cubiertos", ruta_glosario)
+		microtexto = leer_seccion_glosario("## Microtexto de interfaz", ruta_glosario)
+
+		self.assertGreater(len(cubiertos), 0, "«Términos cubiertos» no debe estar vacío")
+		self.assertGreater(len(microtexto), 0, "«Microtexto de interfaz» no debe estar vacío")
+		self.assertEqual(leer_terminos_glosario(ruta_glosario), cubiertos + microtexto)
+
+	def test_tipos_raiz_y_microtexto_en_csv(self):
+		mapa = dict(leer_csv_traducciones())
+		self.assertEqual(mapa.get("Asset"), "Activo")
+		self.assertEqual(mapa.get("Liability"), "Pasivo")
+		self.assertEqual(mapa.get("Equity"), "Patrimonio")
+		self.assertEqual(mapa.get("Expense"), "Gastos")
+		self.assertEqual(mapa.get("Income"), "Ingresos")
+		self.assertEqual(
+			mapa.get("A legal entity with its own books, like your business or a subsidiary."),
+			"Entidad legal con contabilidad propia, como su negocio o una subsidiaria.",
+		)
+		self.assertEqual(mapa.get("No {0} created"), "No hay registros de {0}")
+		self.assertEqual(mapa.get("No {0} found"), "No se encontraron registros de {0}")
+		self.assertEqual(mapa.get("List View"), "Vista de lista")
 
 	def test_terminos_pendientes_no_se_traducen_en_csv(self):
 		origenes_csv = {fila[0] for fila in leer_csv_traducciones()}

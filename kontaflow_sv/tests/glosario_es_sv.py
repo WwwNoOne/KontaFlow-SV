@@ -11,6 +11,8 @@ from pathlib import Path
 from kontaflow_sv.configuracion.idioma_es_sv import CODIGO_IDIOMA
 
 _ENCABEZADO_CUBIERTOS = "## Términos cubiertos"
+_ENCABEZADO_MICROTEXTO = "## Microtexto de interfaz"
+_SECCIONES_CSV: tuple[str, ...] = (_ENCABEZADO_CUBIERTOS, _ENCABEZADO_MICROTEXTO)
 
 
 def ruta_raiz_repo() -> Path:
@@ -34,8 +36,8 @@ def _es_separador_markdown(celdas: list[str]) -> bool:
 	)
 
 
-def leer_terminos_glosario(ruta: Path | None = None) -> list[tuple[str, str]]:
-	"""Lee la tabla «Términos cubiertos» del glosario y devuelve pares ``(msgid, es_sv)``."""
+def leer_seccion_glosario(encabezado: str, ruta: Path | None = None) -> list[tuple[str, str]]:
+	"""Lee una tabla de sección del glosario y devuelve pares ``(msgid, es_sv)``."""
 	ruta_archivo = ruta or ruta_glosario_es_sv()
 	lineas = ruta_archivo.read_text(encoding="utf-8").splitlines()
 
@@ -47,7 +49,7 @@ def leer_terminos_glosario(ruta: Path | None = None) -> list[tuple[str, str]]:
 	for linea in lineas:
 		texto = linea.strip()
 		if texto.startswith("## "):
-			if texto.startswith(_ENCABEZADO_CUBIERTOS):
+			if texto.startswith(encabezado):
 				en_seccion = True
 				continue
 			if en_seccion:
@@ -67,6 +69,14 @@ def leer_terminos_glosario(ruta: Path | None = None) -> list[tuple[str, str]]:
 
 		terminos.append((celdas[0], celdas[2]))
 
+	return terminos
+
+
+def leer_terminos_glosario(ruta: Path | None = None) -> list[tuple[str, str]]:
+	"""Lee «Términos cubiertos» más «Microtexto de interfaz» del glosario en ese orden."""
+	terminos: list[tuple[str, str]] = []
+	for encabezado in _SECCIONES_CSV:
+		terminos.extend(leer_seccion_glosario(encabezado, ruta))
 	return terminos
 
 
