@@ -1,0 +1,234 @@
+.kf-alta-contenedor {
+	padding: 16px;
+}
+
+.kf-alta-layout {
+	display: grid;
+	grid-template-columns: 290px 1fr;
+	gap: 20px;
+	align-items: start;
+}
+
+@media (max-width: 900px) {
+	.kf-alta-layout {
+		grid-template-columns: 1fr;
+	}
+}
+
+.kf-alta-sidebar {
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+	background: var(--card-bg);
+	overflow: hidden;
+}
+
+.kf-alta-lista-pasos {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.kf-alta-paso-item {
+	border-bottom: 1px solid var(--border-color);
+}
+
+.kf-alta-paso-item:last-child {
+	border-bottom: none;
+}
+
+.kf-alta-paso-btn {
+	width: 100%;
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 12px 14px;
+	text-align: left;
+	background: transparent;
+	border: none;
+	border-left: 3px solid transparent;
+	color: var(--text-color);
+	cursor: pointer;
+}
+
+.kf-alta-paso-btn:hover:not(:disabled) {
+	background: var(--control-bg);
+}
+
+.kf-alta-paso-btn.activo {
+	background: var(--control-bg);
+	border-left-color: var(--primary);
+	font-weight: 600;
+}
+
+.kf-alta-paso-btn:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+.kf-alta-paso-titulo {
+	flex: 1;
+	font-size: var(--text-md);
+	line-height: 1.35;
+}
+
+.kf-alta-avance {
+	padding: 12px 14px;
+	border-top: 1px solid var(--border-color);
+	background: var(--subtle-fg);
+	font-size: var(--text-sm);
+}
+
+.kf-alta-completa {
+	margin-top: 6px;
+	font-weight: 600;
+	color: var(--text-on-green);
+	background: var(--bg-green);
+	display: inline-block;
+	padding: 2px 8px;
+	border-radius: var(--border-radius-sm);
+}
+
+.kf-alta-panel {
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+	background: var(--card-bg);
+	padding: 20px;
+	min-height: 360px;
+}
+
+.kf-alta-panel-cabecera {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+	margin-bottom: 12px;
+	padding-bottom: 10px;
+	border-bottom: 1px solid var(--border-color);
+}
+
+.kf-alta-panel-cabecera h4 {
+	margin: 0;
+}
+
+.kf-alta-detalle {
+	margin-bottom: 14px;
+	color: var(--text-muted);
+}
+
+.kf-alta-advertencias {
+	background: var(--bg-yellow);
+	color: var(--text-on-yellow);
+	border: 1px solid var(--yellow-300, #f0c36d);
+	border-radius: var(--border-radius-sm);
+	padding: 10px 14px;
+	margin-bottom: 16px;
+}
+
+.kf-alta-advertencias ul {
+	margin: 6px 0 0;
+	padding-left: 18px;
+}
+
+.kf-alta-errores {
+	background: var(--bg-red);
+	color: var(--text-on-red);
+	border: 1px solid var(--red-300, #e5989b);
+	border-radius: var(--border-radius-sm);
+	padding: 10px 14px;
+	margin-top: 12px;
+}
+
+.kf-alta-errores ul {
+	margin: 6px 0 0;
+	padding-left: 18px;
+}
+
+.kf-alta-acciones {
+	display: flex;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin-top: 14px;
+	margin-bottom: 14px;
+}
+
+.kf-alta-preview {
+	margin-top: 14px;
+	padding: 14px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-sm);
+	background: var(--subtle-fg);
+}
+
+.kf-alta-vacio {
+	text-align: center;
+	padding: 48px 20px;
+	border: 1px dashed var(--border-color);
+	border-radius: var(--border-radius-md);
+	background: var(--card-bg);
+}
+
+.kf-alta-tabla {
+	width: 100%;
+	margin-top: 10px;
+	margin-bottom: 10px;
+}
+
+.kf-alta-tabla th,
+.kf-alta-tabla td {
+	vertical-align: middle;
+}
+
+.kf-alta-celda-control .frappe-control {
+	margin-bottom: 0;
+}
+
+.kf-alta-celda-control .control-label,
+.kf-alta-celda-control .help-box {
+	display: none;
+}
+
+.kf-alta-fila-resaltada {
+	background: var(--bg-yellow);
+}
+
+.kf-alta-etiqueta-propuesto {
+	display: inline-block;
+	font-size: var(--text-xs);
+	padding: 2px 6px;
+	border-radius: var(--border-radius-sm);
+	background: var(--bg-blue);
+	color: var(--text-on-blue);
+}
+
+.kf-alta-datos-empresa {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 12px;
+	margin-bottom: 16px;
+}
+
+.kf-alta-dato-item {
+	padding: 8px 10px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-sm);
+	background: var(--subtle-fg);
+}
+
+.kf-alta-dato-etiqueta {
+	font-size: var(--text-xs);
+	color: var(--text-muted);
+	margin-bottom: 2px;
+}
+
+.kf-alta-dato-valor {
+	font-weight: 500;
+	word-break: break-word;
+}
+
+.kf-alta-seccion {
+	margin-top: 16px;
+	padding-top: 14px;
+	border-top: 1px solid var(--border-color);
+}

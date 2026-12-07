@@ -50,10 +50,10 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-08.2 | Gemini (ejecutor) | Hecha (2026-12-01; commit `fb43b0b` en `main`); dos iteraciones con doble revisión aprobada; suite 180 unitarias y 140 de integración en verde; recorrido en Desk. Encargo [`KF-08.2.md`](encargos/KF-08.2.md) | Campos fiscales SV en Company, Supplier y Customer (NRC, actividad CAT-019, tipo de contribuyente, tipo de documento CAT-022, departamento y municipio), como campos propios de la app. **Proveedores y clientes compartidos entre empresas** (decisión de la persona responsable, 2026-12-01). |
 | KF-08.3 | Gemini (ejecutor) | **Hecha** (2026-12-01; commit `55d2097` en `main`). Tres iteraciones, doble revisión aprobada, suite en verde e importación real verificada. Encargo [`KF-08.3.md`](encargos/KF-08.3.md); ver «KF-08.3 · Entrega y revisión» | Catálogo de cuentas **propio de cada empresa** (confirmado por el auditor): **importador desde Excel** (`id_cuenta`, `nombre_cuenta` y, si viene, `categoria`), con la jerarquía deducida por prefijo del código. Debe admitir niveles de 1, 2, 4, 6, 8 y 10 dígitos y catálogos que repiten una cuenta rellenada con ceros (`1100`, `110000`, `11000000`, `1100000000`). Cuenta de grupo o de detalle según tenga hijas. Plantilla base SV opcional para empresas sin catálogo. |
 | KF-08.4 | Gemini (ejecutor) | **Hecha** (2026-12-07; pendiente de commit). Tres iteraciones; la iteración 3 (marca `kf_plantilla_kontaflow`, no toca plantillas ajenas ni deshabilitadas, diferencias en la vista previa, savepoint) tiene doble revisión **APROBADA** (Sonnet low y Gemini low, solo notas menores); suite completa en verde el 2026-12-07 (152 + 125 unitarias y 185 de integración, con esquemas), `ruff` limpio y el sitio sin restos de prueba. Ver «KF-08.4 · Entrega y revisión». Encargo [`KF-08.4.md`](encargos/KF-08.4.md) | Plantillas de impuestos y categorías fiscales SV (IVA 13 %, exento, no sujeto, exportación 0 %, retención 1 %, percepción 1 %, renta 10 %, FOVIAL, COTRANS). IVA 13 %, pago a cuenta 1,75 %, retención 1 % y renta 10 % ya confirmados por el material del auditor. |
-| KF-08.5 | Claude (planifica) | Dividida el 2026-12-07 en 08.5a, 08.5b y 08.5c (decisión de la persona responsable) | Alta de empresa SV reproducible, sin consola y sin pasar el asistente a mano. **Hallazgos de KF-08.4 (2026-12-04):** el sitio no tiene años fiscales (hay que crearlos por empresa); con inventario perpetuo activo ERPNext exige la cuenta «Stock Received But Not Billed» aun sin artículos de inventario, así que las empresas **sin inventario** (las pequeñas) deben tenerlo **desactivado**; las listas de precios estándar y la moneda global del sitio están en INR y arrastran las facturas a INR; ERPNext **exige la cuenta de redondeo** de la empresa para guardar cualquier factura (en KF-08.6 es opcional y el catálogo de Vértice no tiene candidata): el alta debe asignarla o crearla. **Redondeo (auditor, 2026-12-07):** dejar `round_row_wise_tax = 0` y desactivar el total redondeado (`disable_rounded_total`) como código; la cuenta de redondeo se asigna porque ERPNext la exige, pero no debe recibir movimientos (ver «Respuesta del auditor sobre el redondeo»). |
+| KF-08.5 | Claude (planifica) | **Hecha** (2026-12-07): sus tres partes (08.5a, 08.5b y 08.5c) están cerradas. Dividida el 2026-12-07 por decisión de la persona responsable | Alta de empresa SV reproducible, sin consola y sin pasar el asistente a mano. **Hallazgos de KF-08.4 (2026-12-04):** el sitio no tiene años fiscales (hay que crearlos por empresa); con inventario perpetuo activo ERPNext exige la cuenta «Stock Received But Not Billed» aun sin artículos de inventario, así que las empresas **sin inventario** (las pequeñas) deben tenerlo **desactivado**; las listas de precios estándar y la moneda global del sitio están en INR y arrastran las facturas a INR; ERPNext **exige la cuenta de redondeo** de la empresa para guardar cualquier factura (en KF-08.6 es opcional y el catálogo de Vértice no tiene candidata): el alta debe asignarla o crearla. **Redondeo (auditor, 2026-12-07):** dejar `round_row_wise_tax = 0` y desactivar el total redondeado (`disable_rounded_total`) como código; la cuenta de redondeo se asigna porque ERPNext la exige, pero no debe recibir movimientos (ver «Respuesta del auditor sobre el redondeo»). |
 | KF-08.5a | Gemini (ejecutor) | **Hecha** (2026-12-07; pendiente de commit). Cuatro iteraciones, doble revisión aprobada, suite completa en verde con el sitio configurado; probada en un sitio nuevo desechable (Desk abre sin asistente) y aplicada en `kf.localhost`. Ver «KF-08.5a · Entrega y revisión». Encargo [`KF-08.5a.md`](encargos/KF-08.5a.md) | **Configuración SV del sitio por código**, una vez por sitio, idempotente, con vista previa y solo `System Manager`: país, `es-SV`, `America/El_Salvador`, `dd-mm-yyyy`, USD, **redondeo comercial** (decisión del 2026-12-07), total redondeado desactivado, IVA sin redondeo por fila, datos base de ERPNext en español, listas de precios en USD, modos de pago `Banco` y `Caja chica`, años fiscales enero-diciembre para todas las empresas y **asistente marcado como completado** sin ejecutarlo. |
 | KF-08.5b | Gemini (ejecutor) | **Hecha** (2026-12-07; pendiente de commit). Una iteración, doble revisión aprobada, suite completa en verde; recorrido completo hasta `completa = True` con factura de compra en borrador. Ver «KF-08.5b · Entrega y revisión». Encargo [`KF-08.5b.md`](encargos/KF-08.5b.md). Cuenta de redondeo por defecto: papel «Gastos por clasificar» o la que elija el contador (decisión de la persona responsable, 2026-12-07); empresa creada con el catálogo estándar y reemplazada con KF-08.3 | **Alta de empresa por API** con lista de pasos y su estado: crear la `Company` (USD, El Salvador, campos fiscales de KF-08.2, inventario perpetuo **desactivado** salvo que se pida), importar el catálogo (KF-08.3), cuentas de enlace (KF-08.6), IVA crédito (KF-08.7), **cuenta y centro de costo de redondeo** (sin movimientos, por la regla del descuadre), impuestos (KF-08.4) y cuentas de `Banco` y `Caja chica` en sus modos de pago. |
-| KF-08.5c | Claude (planifica) | Pendiente, sin encargo (depende de 08.5b) | **Página guiada «Alta de empresa SV»** en Desk que recorre los pasos de 08.5b con vista previa en cada uno. Absorbe **KF-08.3b** (subir el catálogo) y **KF-08.6b** (proponer y asignar las cuentas SV). |
+| KF-08.5c | Gemini (ejecutor) | **Hecha** (2026-12-07; pendiente de commit). Dos iteraciones, doble revisión aprobada, recorrido en el navegador hasta «Alta completa» y suite completa en verde (152 unitarias, 197 de integración y 168 sin categoría). Ver «KF-08.5c · Entrega y revisión». Encargo [`KF-08.5c.md`](encargos/KF-08.5c.md). Diseño elegido por la persona responsable: lista de pasos con panel, y aviso «Alta SV: N de 7 · Continuar» en el formulario de la empresa | **Página guiada «Alta de empresa SV»** en Desk que recorre los pasos de 08.5b con vista previa en cada uno. Absorbe **KF-08.3b** (subir el catálogo) y **KF-08.6b** (proponer y asignar las cuentas SV). |
 | KF-08.6 | Gemini (ejecutor) | **Hecha** (2026-12-04; commit `fea8cb5` y el siguiente con las iteraciones 3 y 4 de las cuentas de IVA). Cuatro iteraciones, doble revisión aprobada, suite en verde; propuesta probada con el catálogo real. Ver «KF-08.6 · Entrega y revisión». Encargo [`KF-08.6.md`](encargos/KF-08.6.md). Resuelve también el menor 1 de KF-08.2 (registro único de campos `kf_`) | **Cuentas de enlace por empresa**: qué cuenta del catálogo es Proveedores (CxP), Clientes (CxC), IVA crédito fiscal, IVA débito a contribuyentes y a consumidor final, IVA retenido y percibido, retención de renta, pago a cuenta, Banco, Caja chica, Inventario, Costo de venta y «Gastos por clasificar». Las partidas automáticas usan solo estas cuentas. |
 | KF-08.7 | Gemini (ejecutor) | **Hecha** (2026-12-04; commit siguiente a `c081996`). Dos iteraciones, doble revisión aprobada, suite en verde; opciones probadas con el catálogo real. Ver «KF-08.7 · Entrega y revisión». Encargo [`KF-08.7.md`](encargos/KF-08.7.md) | **Crear la cuenta «IVA crédito fiscal»** cuando el catálogo no la tiene: como cuenta de mayor `1106`/`1107` o como subcuenta de «Pagos anticipados» o «Impuestos por recuperar» (decisión de la persona responsable), con vista previa y asignación al papel `iva_credito`. |
 | KF-09 | Claude (planifica) | Pendiente, sin encargo | Proveedores desde el DTE: crear o emparejar el Supplier por NIT/NRC al ingerir, sin duplicados (proveedores compartidos). Cada proveedor tiene, **por empresa**, su cuenta por pagar y su **cuenta de gasto por defecto** (pedido del auditor: «según los proveedores registrados»). |
@@ -105,7 +105,7 @@ El auditor quiere ver una versión funcional **antes de contratar el VPS** (Cont
 
 **Demo 1 · Compras y ventas.** Una empresa SV dada de alta sin consola, su catálogo importado, y los DTE de compra y de venta convertidos en partidas con vista previa antes de contabilizar.
 1. Base contable: KF-08.7 (crear «IVA crédito fiscal», en curso) → KF-08.4 (impuestos SV) → KF-08.5 (alta de empresa).
-2. Pantallas para no usar la consola: **KF-08.5c** (página guiada del alta, que absorbe KF-08.3b y KF-08.6b) y KF-11 (subida web de JSON).
+2. Pantallas para no usar la consola: **KF-08.5c** está hecha (página guiada del alta, que absorbe KF-08.3b y KF-08.6b); falta KF-11 (subida web de JSON).
 3. Compras: KF-09 (proveedor y su cuenta de gasto por empresa) → KF-10.1 (vista previa de la partida) → KF-10.2 (factura de compra en borrador y aprobación).
 4. Ventas: KF-13.1 (factura de venta desde el DTE emitido, con su vista previa) → KF-13.2 (libros de ventas a contribuyentes y a consumidor final).
 5. **KF-M1 · Menores:** corregir y agregar los menores pendientes de las entregas anteriores (lista abajo), antes de la demo.
@@ -188,6 +188,39 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
 
+### KF-08.5c · Entrega y revisión · 2026-12-07
+
+**Entrega (Gemini, dos iteraciones).**
+- Página de Desk `alta-empresa-sv` («Alta de empresa SV», roles `System Manager` y `Accounts Manager`): `.json`, `.js` y `.css` en `kontaflow_sv/kontaflow_sv/page/alta_empresa_sv/`.
+- Aviso en el formulario de la empresa: `public/js/company.js`, registrado como `doctype_js` en `hooks.py`.
+- Dos ayudas en Python para no duplicar datos en el JS, con sus pruebas:
+  - `resumen.clases_encontradas` en el importador (`nucleo.py`);
+  - `papeles_cuentas_enlace()` en `api.py`.
+- Integración nueva: `test_pagina_alta_empresa_integracion.py` (3 pruebas).
+
+**Doble revisión.** Sonnet low y Gemini low: **APROBADA**, sin bloqueantes. Contrato JS ↔ API comprobado campo por campo; todo HTML insertado va escapado. Menores corregidos en la iteración 2:
+1. Los nombres de empresa y de cuenta llegaban sin escapar a `frappe.confirm`, `show_alert` y `msgprint`, que interpretan HTML (Gemini low).
+2. «Sin elegir» en las clases 1 a 5 no tenía efecto, porque el servidor aplica el tipo por defecto. Ahora solo se ofrece en las clases sin mapa (Sonnet).
+3. El aviso del formulario no se limpiaba al completar el alta (Sonnet).
+
+**Deuda anotada (Sonnet, menor):** el diálogo «Nueva empresa» repite en el JS los catálogos de los campos fiscales (`CAT-022`, `CAT-019`, `CAT-012`, `CAT-013` y los tipos de contribuyente) de `campos_fiscales.py`. Si cambian en Python, hay que cambiarlos también ahí.
+
+**Verificación del orquestador.**
+- `bench migrate`: la página queda instalada. Integración nueva 3 de 3.
+- Recorrido en Chromium con `playwright-core` sobre `kf.localhost`, con datos ficticios y repetido tras la iteración 2:
+  - el `System Manager` crea la empresa desde el diálogo, con vista previa y confirmación;
+  - sube un Excel ficticio con una clase 6 sin tipo, la asigna a Capital e importa;
+  - aplica la propuesta de cuentas de enlace, crea la cuenta de IVA crédito como mayor 1106, aplica las cuentas operativas (redondeo en «Gastos por clasificar») e instala los impuestos, con 7 plantillas y 4 omitidas por papeles opcionales;
+  - llega a **«Avance: 7 de 7 · Alta completa»**.
+- Aviso del formulario:
+  - en una empresa a medias muestra «Alta SV: 2 de 7 pasos · Continuar», y el enlace abre la página con la empresa elegida;
+  - desaparece con el alta completa.
+- Usuario solo `Accounts Manager`:
+  - no ve «Nueva empresa» y sí ve el avance y el aviso;
+  - `crear_empresa_sv` le responde 403.
+- Sin errores de JS propios; solo los de `socket.io`, que `bench serve` no levanta.
+- Al terminar se borraron las empresas, el archivo, las categorías y el usuario temporal. `ruff` y `node --check` limpios.
+
 ### KF-08.5b · Entrega y revisión · 2026-12-07
 
 **Entrega (Gemini, una iteración).**
@@ -267,7 +300,7 @@ Mutaciones (a) a (e) detectadas; hashes idénticos tras restaurar.
 
 **Propuesta con el catálogo real** (formato A, 213 cuentas, función pura sin base de datos): propone 8 papeles (Proveedores, Clientes, Caja chica, IVA débito compartido para contribuyentes y consumidor final, retención de renta y pago a cuenta). Sin elegir, por tener varios candidatos: **Banco** (2) y **Ventas** (6). **IVA crédito fiscal:** este catálogo no tiene `110600` ni una cuenta «IVA crédito fiscal»; el papel se llama así y no se confunde con otras cuentas de IVA (pendiente por aplicar, por pagar, remanente). Se asigna a mano. Costo de venta solo existe como grupo (`4101`).
 
-**Pendientes (menores):** botón «Proponer cuentas SV» en el formulario (KF-08.6b); crear cuentas que falten, p. ej. «Gastos por clasificar».
+**Pendientes (menores):** botón «Proponer cuentas SV» en el formulario (KF-08.6b; resuelto por la página de KF-08.5c, paso 3); crear cuentas que falten, p. ej. «Gastos por clasificar».
 
 ### KF-08.7 · Entrega y revisión · 2026-12-04
 
@@ -327,7 +360,7 @@ Mutaciones (a) madre por el prefijo más corto, (b) sin normalizar `1101.0` y (c
 
 **Pendientes de KF-08.3 (menores):**
 1. Tras importar, los campos de cuentas por defecto de la empresa quedan vacíos (`set_default_accounts` no se llama a propósito): los asigna **KF-08.6**.
-2. Falta la pantalla para subir el archivo (**KF-08.3b**); hoy se usa la consola o la API.
+2. La pantalla para subir el archivo (**KF-08.3b**) quedó resuelta en la página de KF-08.5c, paso 2.
 3. Los mensajes de error de `xlrd`/`openpyxl` se muestran tal cual al usuario.
 4. Faltan pruebas de un fallo a mitad de `create_charts` y de JSON inválido en `mapa_clases` y `excluir_clases` por la API.
 5. El importador solo sirve para empresas **nuevas** (sin partidas ni configuraciones en uso). Agregar cuentas a un catálogo existente sería otra tarea.

@@ -256,6 +256,21 @@ PAPELES_POR_CLAVE: dict[str, PapelCuenta] = {p.clave: p for p in PAPELES_CUENTA}
 PAPELES_POR_CAMPO: dict[str, PapelCuenta] = {p.campo: p for p in PAPELES_CUENTA}
 
 
+def listar_papeles_cuentas_enlace() -> list[dict[str, Any]]:
+	"""Devuelve la definición ordenada de todos los papeles contables desde ``PAPELES_CUENTA``."""
+	return [
+		{
+			"clave": papel.clave,
+			"etiqueta": papel.etiqueta,
+			"campo": papel.campo,
+			"obligatorio": papel.obligatorio,
+			"tipos_raiz": list(papel.tipos_raiz),
+			"account_type": papel.account_type,
+		}
+		for papel in PAPELES_CUENTA
+	]
+
+
 def _filtros_cuenta_json(tipos_raiz: tuple[str, ...]) -> str:
 	filtros: list[list[Any]] = [
 		["Account", "company", "=", "eval:doc.name"],

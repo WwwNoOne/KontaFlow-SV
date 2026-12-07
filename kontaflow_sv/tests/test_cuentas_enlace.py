@@ -1366,6 +1366,18 @@ class TestAsignacionTipoCuentaDefensa(unittest.TestCase):
 		self.assertEqual(docs_fake["110600 - IVA CREDITO - EMP"].account_type, "Tax")
 		self.assertEqual(docs_fake["110600 - IVA CREDITO - EMP"].guardados, 1)
 
+	def test_listar_papeles_cuentas_enlace_conserva_orden_y_metadatos(self):
+		from kontaflow_sv.configuracion.cuentas_enlace import listar_papeles_cuentas_enlace
+
+		listado = listar_papeles_cuentas_enlace()
+		self.assertEqual([p["clave"] for p in listado], [p.clave for p in PAPELES_CUENTA])
+		for entrada, papel in zip(listado, PAPELES_CUENTA, strict=True):
+			self.assertEqual(entrada["etiqueta"], papel.etiqueta)
+			self.assertEqual(entrada["campo"], papel.campo)
+			self.assertEqual(entrada["obligatorio"], papel.obligatorio)
+			self.assertEqual(entrada["tipos_raiz"], list(papel.tipos_raiz))
+			self.assertEqual(entrada["account_type"], papel.account_type)
+
 
 if __name__ == "__main__":
 	unittest.main()

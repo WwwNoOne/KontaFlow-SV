@@ -19,6 +19,9 @@ from kontaflow_sv.configuracion.cuentas_enlace import (
 	aplicar_cuentas_enlace_empresa as _aplicar_cuentas_enlace,
 )
 from kontaflow_sv.configuracion.cuentas_enlace import (
+	listar_papeles_cuentas_enlace as _listar_papeles_cuentas_enlace,
+)
+from kontaflow_sv.configuracion.cuentas_enlace import (
 	obtener_propuesta_cuentas_enlace as _proponer_cuentas_enlace,
 )
 from kontaflow_sv.configuracion.impuestos_sv import (
@@ -68,6 +71,13 @@ def importar_catalogo_cuentas(
 		excluir_clases=excluir_clases,
 		confirmar=confirmar,
 	)
+
+
+@frappe.whitelist()
+def papeles_cuentas_enlace() -> list[dict]:
+	"""Devuelve la definición ordenada de todos los papeles de cuentas de enlace SV."""
+	frappe.only_for(("Accounts Manager", "System Manager"))
+	return _listar_papeles_cuentas_enlace()
 
 
 @frappe.whitelist()

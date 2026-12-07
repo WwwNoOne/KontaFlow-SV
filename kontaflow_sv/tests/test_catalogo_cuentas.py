@@ -385,6 +385,82 @@ class TestCatalogoCuentasUnitarias(unittest.TestCase):
 		self.assertEqual(buscar_madre("1100000000", existentes), "11000000")
 		self.assertIsNone(buscar_madre("1", existentes))
 
+	def test_clases_encontradas_en_resumen_incluye_sin_mapa_y_excluidas(self):
+		filas: list[list[object]] = [
+			["id_cuenta", "nombre_cuenta"],
+			["1", "ACTIVO"],
+			["11", "ACTIVO CORRIENTE"],
+			["6", "CUENTAS DE ORDEN"],
+			["61", "ORDEN DEUDORAS"],
+			["7", "CUENTAS DE ORDEN POR CONTRA"],
+			["71", "ORDEN ACREEDORAS"],
+		]
+		# Clase 6 sin mapa y clase 7 excluida: ambas aparecen en clases_encontradas.
+		res = procesar_excel(_crear_xlsx(filas), "xlsx", excluir_clases=["7"])
+		self.assertFalse(res.valido)
+		self.assertEqual(
+			res.resumen["clases_encontradas"],
+			[
+				{
+					"clase": "1",
+					"nombre": "ACTIVO",
+					"tipo_raiz": "Asset",
+					"excluida": False,
+					"tiene_mapa": True,
+					"total_cuentas": 2,
+				},
+				{
+					"clase": "6",
+					"nombre": "CUENTAS DE ORDEN",
+					"tipo_raiz": None,
+					"excluida": False,
+					"tiene_mapa": False,
+					"total_cuentas": 2,
+				},
+				{
+					"clase": "7",
+					"nombre": "CUENTAS DE ORDEN POR CONTRA",
+					"tipo_raiz": None,
+					"excluida": True,
+					"tiene_mapa": False,
+					"total_cuentas": 2,
+				},
+			],
+		)
+
+		# Cuando todas las clases se excluyen, clases_encontradas conserva nombres y conteo.
+		res_todas_excl = procesar_excel(_crear_xlsx(filas), "xlsx", excluir_clases=["1", "6", "7"])
+		self.assertFalse(res_todas_excl.valido)
+		self.assertEqual(
+			res_todas_excl.resumen["clases_encontradas"],
+			[
+				{
+					"clase": "1",
+					"nombre": "ACTIVO",
+					"tipo_raiz": None,
+					"excluida": True,
+					"tiene_mapa": False,
+					"total_cuentas": 2,
+				},
+				{
+					"clase": "6",
+					"nombre": "CUENTAS DE ORDEN",
+					"tipo_raiz": None,
+					"excluida": True,
+					"tiene_mapa": False,
+					"total_cuentas": 2,
+				},
+				{
+					"clase": "7",
+					"nombre": "CUENTAS DE ORDEN POR CONTRA",
+					"tipo_raiz": None,
+					"excluida": True,
+					"tiene_mapa": False,
+					"total_cuentas": 2,
+				},
+			],
+		)
+
 
 if __name__ == "__main__":
 	unittest.main()

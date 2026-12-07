@@ -268,6 +268,7 @@ def _resumen_vacio() -> dict[str, Any]:
 		"por_nivel": {},
 		"clases": [],
 		"clases_excluidas": [],
+		"clases_encontradas": [],
 	}
 
 
@@ -348,6 +349,7 @@ def procesar_filas(
 
 	vistos: dict[str, int] = {}
 	excluidas_conteo: Counter[str] = Counter()
+	nombres_raiz_excluidas: dict[str, str] = {}
 	activas: list[tuple[int, str, str, dict[str, Any]]] = []
 
 	for item in filas_norm:
@@ -364,6 +366,8 @@ def procesar_filas(
 
 		if codigo_valido and codigo[0] in excluidas:
 			excluidas_conteo[codigo[0]] += 1
+			if len(codigo) == 1 and codigo not in nombres_raiz_excluidas and nombre:
+				nombres_raiz_excluidas[codigo] = nombre
 			continue
 
 		if not nombre:
@@ -387,6 +391,17 @@ def procesar_filas(
 		resumen = _resumen_vacio()
 		resumen["clases_excluidas"] = [
 			{"clase": clase, "total_cuentas": excluidas_conteo[clase]} for clase in sorted(excluidas_conteo)
+		]
+		resumen["clases_encontradas"] = [
+			{
+				"clase": clase,
+				"nombre": nombres_raiz_excluidas.get(clase, ""),
+				"tipo_raiz": None,
+				"excluida": True,
+				"tiene_mapa": False,
+				"total_cuentas": excluidas_conteo[clase],
+			}
+			for clase in sorted(excluidas_conteo)
 		]
 		return ResultadoCatalogo(
 			valido=False,
@@ -438,6 +453,7 @@ def procesar_filas(
 	por_nivel_conteo = Counter(c.nivel for c in cuentas)
 	por_clase_conteo = Counter(c.clase for c in cuentas)
 	nombres_raiz = {c.codigo: c.nombre for c in cuentas if len(c.codigo) == 1}
+	todas_clases = sorted(set(por_clase_conteo) | set(excluidas_conteo))
 
 	resumen = {
 		"total_cuentas": len(cuentas),
@@ -455,6 +471,17 @@ def procesar_filas(
 		],
 		"clases_excluidas": [
 			{"clase": clase, "total_cuentas": excluidas_conteo[clase]} for clase in sorted(excluidas_conteo)
+		],
+		"clases_encontradas": [
+			{
+				"clase": clase,
+				"nombre": nombres_raiz.get(clase) or nombres_raiz_excluidas.get(clase, ""),
+				"tipo_raiz": None if clase in excluidas else mapa.get(clase),
+				"excluida": clase in excluidas,
+				"tiene_mapa": False if clase in excluidas else (mapa.get(clase) is not None),
+				"total_cuentas": por_clase_conteo.get(clase, 0) + excluidas_conteo.get(clase, 0),
+			}
+			for clase in todas_clases
 		],
 	}
 

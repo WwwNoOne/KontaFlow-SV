@@ -862,3 +862,31 @@ bench --site kf.localhost run-tests --app kontaflow_sv --module kontaflow_sv.tes
 ```
 
 La prueba de integración recorre el alta completa de una empresa ficticia hasta `completa = True`. Al final guarda en borrador, sin enviarla, una factura de compra de 100,00 con `Compras gravadas SV`, con total 113,00.
+
+## KF-08.5c · Página «Alta de empresa SV» en Desk
+
+El alta de KF-08.5b se hace sin consola desde la página **Alta de empresa SV** (`/app/alta-empresa-sv`). La pueden abrir `System Manager` y `Accounts Manager`. Hace falta haber ejecutado antes `bench migrate`, que instala la página.
+
+- **Cabecera:**
+  - el selector **Empresa**;
+  - **Nueva empresa**, solo para `System Manager`;
+  - **Actualizar**.
+  - La empresa elegida queda en la dirección (`?company=...`).
+- **Columna izquierda:** los 7 pasos con su estado (verde si está hecho, naranja si está pendiente, gris si está bloqueado) y el avance. Un paso bloqueado no se abre; uno hecho sí, para revisarlo o volver a aplicarlo.
+- **Panel derecho:** el paso elegido. Cada paso tiene **Vista previa**, que no escribe, y **Aplicar**, **Importar** o **Crear**, que piden confirmación. Los errores del servidor se muestran tal cual.
+
+Pasos:
+1. **Empresa:** «Nueva empresa» abre un diálogo con el nombre, la abreviatura, el NIT/DUI, los datos fiscales SV y «Lleva inventario». Con una empresa elegida, el panel muestra sus datos y un enlace a su formulario.
+2. **Catálogo:**
+   - Se sube el Excel como archivo privado.
+   - La vista previa muestra un selector por clase del archivo: Activo, Pasivo, Capital, Gastos, Ingresos o Excluir. Las clases 1 a 5 traen su tipo por defecto; una clase sin tipo (p. ej. la 6) hay que asignarla o excluirla.
+   - «Importar» reemplaza el catálogo de la empresa.
+3. **Cuentas de enlace:** una tabla con todos los papeles, con los obligatorios marcados con `*`. Cada cuenta se elige con un buscador filtrado por empresa, cuentas de detalle y tipo raíz. Si el papel aún no tiene cuenta, se precarga la propuesta automática, marcada como «propuesto».
+4. **IVA crédito:** «Usar una cuenta existente» lleva al paso 3. «Crear la cuenta» la crea como mayor (1106/1107) o como subcuenta de una cuenta de grupo, y la asigna.
+5. **Cuentas operativas:** la cuenta de redondeo es opcional; vacía, se usa la actual o «Gastos por clasificar». La vista previa muestra también el centro de costo, `Banco`, `Caja chica` y las filas colgantes que se eliminarán.
+6. **Impuestos:** la vista previa lista las plantillas que se crean, se actualizan, quedan igual o se omiten, con su motivo.
+7. **Año fiscal:** solo informa. Si está pendiente, el administrador debe ejecutar `configurar_sitio_sv`.
+
+Mientras el alta no esté completa, el formulario de la empresa muestra arriba el aviso **«Alta SV: N de 7 pasos · Continuar»**, que abre la página con la empresa ya elegida.
+
+Para probar la página en local, `bench serve --port 8000` basta. Los errores de `socket.io` en la consola del navegador son normales, porque ese servidor no levanta socket.io.
