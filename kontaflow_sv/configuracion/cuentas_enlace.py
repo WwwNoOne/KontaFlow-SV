@@ -30,6 +30,11 @@ INSERT_AFTER_SECCION = "default_finance_book"
 PAPELES_IVA_DEBITO_COMPARTIDO: frozenset[str] = frozenset(
 	{"iva_debito_contribuyentes", "iva_debito_consumidor"}
 )
+PAPELES_REDONDEO_COMPARTIDO: frozenset[str] = frozenset({"redondeo", "gastos_por_clasificar"})
+PAPELES_COMPARTIDOS_PERMITIDOS: tuple[frozenset[str], ...] = (
+	PAPELES_IVA_DEBITO_COMPARTIDO,
+	PAPELES_REDONDEO_COMPARTIDO,
+)
 
 CODIGO_IVA_CREDITO_FISCAL = "110600"
 
@@ -396,7 +401,7 @@ def validar_cuentas_enlace(
 		if len(lista_papeles) <= 1:
 			continue
 		claves = {p.clave for p in lista_papeles}
-		if claves == PAPELES_IVA_DEBITO_COMPARTIDO:
+		if claves in PAPELES_COMPARTIDOS_PERMITIDOS:
 			continue
 		if claves_set is not None and not (claves & claves_set):
 			continue

@@ -834,3 +834,31 @@ También por API: `POST /api/method/kontaflow_sv.api.configurar_sitio_sv`. Lo qu
 ~/frappe-kf/kf-bench/env/bin/python -m unittest -v kontaflow_sv.tests.test_sitio_sv
 bench --site kf.localhost run-tests --app kontaflow_sv --module kontaflow_sv.tests.test_sitio_sv_integracion
 ```
+
+## KF-08.5b · Alta de una empresa SV por API
+
+El sitio debe estar configurado antes con `configurar_sitio_sv` (KF-08.5a). El alta se hace en este orden, y `estado_alta_empresa` dice en cada momento qué paso sigue y qué método de la API lo resuelve:
+
+1. **Crear la empresa:** `crear_empresa_sv(datos, confirmar)`, solo `System Manager`.
+   - `datos` lleva `company_name`, `abbr` (opcional), `tax_id`, los campos fiscales `kf_*` de KF-08.2 y `lleva_inventario` (0 por defecto).
+   - Fija El Salvador, USD y el catálogo estándar de ERPNext, que el paso 2 reemplaza.
+   - El inventario perpetuo queda desactivado salvo que `lleva_inventario = 1`.
+   - Si `Global Defaults.default_company` está vacío, lo fija en la nueva empresa.
+2. **Importar el catálogo:** `importar_catalogo_cuentas` (KF-08.3). Al terminar con éxito fija la marca oculta `Company.kf_catalogo_importado_en`. Las empresas importadas antes de KF-08.5b, o creadas de otra forma (p. ej., la de `demo.localhost`), no la tienen, y el estado las verá con el catálogo pendiente.
+3. **Cuentas de enlace:** `proponer_cuentas_enlace` y `aplicar_cuentas_enlace` (KF-08.6).
+4. **IVA crédito fiscal:** `crear_cuenta_iva_credito` (KF-08.7), si el catálogo no la tiene.
+5. **Cuentas operativas:** `aplicar_cuentas_operativas(company, cuenta_redondeo=None, confirmar)`, para `Accounts Manager` con escritura en la empresa.
+   - **Cuenta de redondeo:** la indicada; si no hay, la actual si es válida; si tampoco, la del papel «Gastos por clasificar». «Redondeo» y «Gastos por clasificar» pueden compartir cuenta. La cuenta existe porque ERPNext la exige para guardar facturas, pero no debe recibir movimientos: una partida descuadrada se rechaza (KF-10).
+   - **Centro de costo de redondeo:** el actual o el principal de la empresa.
+   - **Modos de pago:** `Banco` y `Caja chica` quedan enlazados a los papeles `banco` y `caja_chica`. Se eliminan las filas de esta empresa que apunten a cuentas que ya no existen, en cualquier modo de pago.
+6. **Impuestos:** `instalar_impuestos_sv` (KF-08.4). Las plantillas omitidas por papeles opcionales salen como advertencias y no impiden completar el alta.
+7. **Año fiscal:** lo crea `configurar_sitio_sv`. El paso comprueba que haya uno vigente para la empresa.
+
+```bash
+cd ~/frappe-kf/kf-bench
+bench --site kf.localhost execute kontaflow_sv.configuracion.alta_empresa.estado_alta_empresa --kwargs "{'company': '<Empresa>'}"
+~/frappe-kf/kf-bench/env/bin/python -m unittest -v kontaflow_sv.tests.test_alta_empresa
+bench --site kf.localhost run-tests --app kontaflow_sv --module kontaflow_sv.tests.test_alta_empresa_integracion
+```
+
+La prueba de integración recorre el alta completa de una empresa ficticia hasta `completa = True`. Al final guarda en borrador, sin enviarla, una factura de compra de 100,00 con `Compras gravadas SV`, con total 113,00.

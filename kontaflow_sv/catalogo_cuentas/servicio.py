@@ -13,9 +13,10 @@ from erpnext.accounts.doctype.chart_of_accounts_importer.chart_of_accounts_impor
 )
 from frappe import _
 from frappe.core.doctype.file.utils import find_file_by_url
-from frappe.utils import cint
+from frappe.utils import cint, now_datetime
 
 from kontaflow_sv.catalogo_cuentas.nucleo import EXTENSIONES_ADMITIDAS, MAX_BYTES_ARCHIVO, procesar_excel
+from kontaflow_sv.configuracion.alta_empresa import CAMPO_MARCA_CATALOGO
 
 # Igual que el importador de ERPNext (``frappe.only_for("Accounts Manager")``). ``System Manager``
 # no tiene permisos sobre ``Account`` ni ``Chart of Accounts Importer``; no se suplanta a nadie.
@@ -64,6 +65,8 @@ def _reemplazar_catalogo_empresa(company: str, arbol: dict[str, Any]) -> None:
 			frappe.local.flags.ignore_root_company_validation = previo_root
 			frappe.local.flags.ignore_update_nsm = previo_nsm
 			frappe.db.auto_commit_on_many_writes = previo_autocommit
+
+		frappe.db.set_value("Company", company, CAMPO_MARCA_CATALOGO, now_datetime())
 	except frappe.LinkExistsError as exc:
 		frappe.db.rollback(save_point=savepoint)
 		detalle = str(exc).strip()

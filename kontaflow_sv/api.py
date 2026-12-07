@@ -3,6 +3,15 @@ import frappe
 from kontaflow_sv.catalogo_cuentas.servicio import (
 	importar_catalogo_cuentas as _importar_catalogo_cuentas,
 )
+from kontaflow_sv.configuracion.alta_empresa import (
+	aplicar_cuentas_operativas as _aplicar_cuentas_operativas,
+)
+from kontaflow_sv.configuracion.alta_empresa import (
+	crear_empresa_sv as _crear_empresa_sv,
+)
+from kontaflow_sv.configuracion.alta_empresa import (
+	estado_alta_empresa as _estado_alta_empresa,
+)
 from kontaflow_sv.configuracion.crear_cuenta_iva import (
 	crear_cuenta_iva_credito as _crear_cuenta_iva_credito,
 )
@@ -101,3 +110,29 @@ def instalar_impuestos_sv(company: str, confirmar: int = 0) -> dict:
 def configurar_sitio_sv(confirmar: int = 0, anio_inicial: int | None = None) -> dict:
 	"""Previsualiza (``confirmar=0``) o aplica (``confirmar=1``) la configuración base SV del sitio."""
 	return _configurar_sitio_sv(confirmar=confirmar, anio_inicial=anio_inicial)
+
+
+@frappe.whitelist(methods=["POST"])
+def crear_empresa_sv(datos: dict | str, confirmar: int = 0) -> dict:
+	"""Previsualiza (``confirmar=0``) o crea (``confirmar=1``) una empresa SV."""
+	return _crear_empresa_sv(datos=datos, confirmar=confirmar)
+
+
+@frappe.whitelist()
+def estado_alta_empresa(company: str) -> dict:
+	"""Devuelve el estado de los 7 pasos del alta de una empresa SV."""
+	return _estado_alta_empresa(company=company)
+
+
+@frappe.whitelist(methods=["POST"])
+def aplicar_cuentas_operativas(
+	company: str,
+	cuenta_redondeo: str | None = None,
+	confirmar: int = 0,
+) -> dict:
+	"""Previsualiza (``confirmar=0``) o aplica (``confirmar=1``) redondeo, centro de costo y modos de pago."""
+	return _aplicar_cuentas_operativas(
+		company=company,
+		cuenta_redondeo=cuenta_redondeo,
+		confirmar=confirmar,
+	)
