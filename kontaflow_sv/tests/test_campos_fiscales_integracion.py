@@ -42,18 +42,18 @@ class TestCamposFiscalesIntegracion(IntegrationTestCase):
 		self.fx.limpiar()
 		super().tearDown()
 
-	def test_instalacion_crea_siete_campos_con_filtros_y_es_idempotente(self):
+	def test_instalacion_crea_ocho_campos_con_filtros_y_es_idempotente(self):
 		estado_inicial: dict[tuple[str, str], object] = {}
 		for doctype in DOCTYPES_FISCALES:
 			esperados = [c["fieldname"] for c in CAMPOS_FISCALES[doctype]]
-			self.assertEqual(len(esperados), 7)
+			self.assertEqual(len(esperados), 8)
 			filas = frappe.get_all(
 				"Custom Field",
 				filters={"dt": doctype, "fieldname": ["in", esperados]},
 				fields=["name", "fieldname", "link_filters", "depends_on", "modified"],
 				limit_page_length=0,
 			)
-			self.assertEqual(len(filas), 7, f"Faltan campos personalizados en {doctype}")
+			self.assertEqual(len(filas), 8, f"Faltan campos personalizados en {doctype}")
 			por_campo = {f["fieldname"]: f for f in filas}
 			self.assertEqual(set(por_campo), set(esperados))
 
@@ -78,7 +78,7 @@ class TestCamposFiscalesIntegracion(IntegrationTestCase):
 				fields=["fieldname", "modified"],
 				limit_page_length=0,
 			)
-			self.assertEqual(len(filas), 7)
+			self.assertEqual(len(filas), 8)
 			for fila in filas:
 				self.assertEqual(
 					fila["modified"],
@@ -111,13 +111,14 @@ class TestCamposFiscalesIntegracion(IntegrationTestCase):
 		self.assertFalse(frappe.db.exists("Custom Field", viejo.name))
 
 	def test_ubicacion_real_en_metadatos_de_company_supplier_y_customer(self):
-		seis_campos = [
+		siete_campos = [
 			"kf_tipo_documento",
 			"kf_nrc",
 			"kf_actividad_economica",
 			"kf_tipo_contribuyente",
 			"kf_departamento",
 			"kf_municipio",
+			"kf_distrito",
 		]
 
 		for doctype, ultimo_impuesto in (
@@ -148,14 +149,19 @@ class TestCamposFiscalesIntegracion(IntegrationTestCase):
 				len(campos),
 			)
 			en_pestana = nombres[idx_pestana + 1 : siguiente_tab]
-			for campo in seis_campos:
+			for campo in siete_campos:
 				self.assertIn(
 					campo,
 					en_pestana,
 					f"{campo} no quedó dentro de kf_pestana_fiscal en {doctype} (campos en pestaña: {en_pestana})",
 				)
-			indices_seis = [en_pestana.index(c) for c in seis_campos]
-			self.assertEqual(indices_seis, sorted(indices_seis))
+			indices_siete = [en_pestana.index(c) for c in siete_campos]
+			self.assertEqual(indices_siete, sorted(indices_siete))
+			self.assertEqual(
+				en_pestana.index("kf_distrito"),
+				en_pestana.index("kf_municipio") + 1,
+				f"kf_distrito debe ir inmediatamente después de kf_municipio en {doctype}",
+			)
 
 		meta_company = frappe.get_meta("Company", cached=False)
 		campos_c = meta_company.fields
@@ -181,17 +187,23 @@ class TestCamposFiscalesIntegracion(IntegrationTestCase):
 			len(campos_c),
 		)
 		antes_siguiente_tab = nombres_c[idx_seccion + 1 : siguiente_tab_c]
-		for campo in seis_campos:
+		for campo in siete_campos:
 			self.assertIn(
 				campo,
 				antes_siguiente_tab,
 				f"{campo} quedó fuera de la pestaña de kf_seccion_fiscal en Company",
 			)
-		indices_seis_c = [antes_siguiente_tab.index(c) for c in seis_campos]
-		self.assertEqual(indices_seis_c, sorted(indices_seis_c))
+		indices_siete_c = [antes_siguiente_tab.index(c) for c in siete_campos]
+		self.assertEqual(indices_siete_c, sorted(indices_siete_c))
+		self.assertEqual(
+			antes_siguiente_tab.index("kf_distrito"),
+			antes_siguiente_tab.index("kf_municipio") + 1,
+			"kf_distrito debe ir inmediatamente después de kf_municipio en Company",
+		)
 
 	def test_seccion_datos_fiscales_contiene_solo_campos_kf_esperados(self):
-		seis_campos = list(_CAMPOS_KF)
+		siete_campos = list(_CAMPOS_KF)
+		self.assertIn("kf_distrito", siete_campos)
 
 		for doctype in ("Supplier", "Customer"):
 			meta = frappe.get_meta(doctype, cached=False)
@@ -206,7 +218,7 @@ class TestCamposFiscalesIntegracion(IntegrationTestCase):
 			en_pestana = nombres[idx_pestana + 1 : siguiente_tab]
 			self.assertEqual(
 				en_pestana,
-				seis_campos,
+				siete_campos,
 				f"La pestaña «Datos fiscales SV» de {doctype} absorbió campos inesperados: {en_pestana}",
 			)
 
@@ -224,14 +236,14 @@ class TestCamposFiscalesIntegracion(IntegrationTestCase):
 			len(campos_c),
 		)
 		en_seccion = nombres_c[idx_seccion + 1 : siguiente_corte]
-		permitidos_company = set(seis_campos) | {CAMPO_MARCA_CATALOGO}
+		permitidos_company = set(siete_campos) | {CAMPO_MARCA_CATALOGO}
 
 		self.assertTrue(
 			all(campo.startswith("kf_") and campo in permitidos_company for campo in en_seccion),
 			f"La sección «Datos fiscales SV» de Company absorbió campos inesperados: {en_seccion}",
 		)
-		solo_fiscales = [campo for campo in en_seccion if campo in seis_campos]
-		self.assertEqual(solo_fiscales, seis_campos)
+		solo_fiscales = [campo for campo in en_seccion if campo in siete_campos]
+		self.assertEqual(solo_fiscales, siete_campos)
 
 	def test_guardar_supplier_y_customer_validos_normaliza_nrc_y_conserva_tax_id(self):
 		supplier = frappe.get_doc(
@@ -246,11 +258,13 @@ class TestCamposFiscalesIntegracion(IntegrationTestCase):
 				"kf_tipo_contribuyente": "Mediano contribuyente",
 				"kf_departamento": "CAT-012-06",
 				"kf_municipio": "CAT-013-06-23",
+				"kf_distrito": "CAT-008-06-14",
 			}
 		).insert(ignore_permissions=True)
 		self.proveedores_creados.append(supplier.name)
 		self.assertEqual(supplier.kf_nrc, "1234567")
 		self.assertEqual(supplier.tax_id, "9999-010101-101-1")
+		self.assertEqual(supplier.kf_distrito, "CAT-008-06-14")
 
 		customer = frappe.get_doc(
 			{
@@ -264,11 +278,25 @@ class TestCamposFiscalesIntegracion(IntegrationTestCase):
 				"kf_tipo_contribuyente": "Otro contribuyente",
 				"kf_departamento": "CAT-012-06",
 				"kf_municipio": "CAT-013-06-23",
+				"kf_distrito": "CAT-008-06-14",
 			}
 		).insert(ignore_permissions=True)
 		self.clientes_creados.append(customer.name)
 		self.assertEqual(customer.kf_nrc, "987654")
 		self.assertEqual(customer.tax_id, "12345678-9")
+		self.assertEqual(customer.kf_distrito, "CAT-008-06-14")
+
+	def test_rechaza_distrito_de_otro_departamento(self):
+		with self.assertRaisesRegex(frappe.ValidationError, "no pertenece al departamento"):
+			frappe.get_doc(
+				{
+					"doctype": "Supplier",
+					"supplier_name": f"KF Proveedor Dist Mal {self.token}",
+					"supplier_type": "Company",
+					"kf_departamento": "CAT-012-06",
+					"kf_distrito": "CAT-008-08-14",
+				}
+			).insert(ignore_permissions=True)
 
 	def test_rechaza_municipio_de_otro_departamento_y_catalogo_equivocado(self):
 		with self.assertRaisesRegex(frappe.ValidationError, "no pertenece al departamento"):

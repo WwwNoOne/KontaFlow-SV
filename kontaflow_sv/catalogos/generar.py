@@ -19,8 +19,29 @@ _RE_SECCION_CAT015 = re.compile(r"^(\d+)\s*-\s*.+")
 _RE_NOTA_PIE_CAT014 = re.compile(r"^\d+\s*:")
 _RE_REF_NOTAS_CAT014 = re.compile(r"\s+(\d+(?:\s*,\s*\d+)*)$")
 
-_CATALOGOS_2_DIGITOS = frozenset({"CAT-002", "CAT-012", "CAT-013", "CAT-014", "CAT-022"})
+_CATALOGOS_2_DIGITOS = frozenset({"CAT-002", "CAT-008", "CAT-012", "CAT-013", "CAT-014", "CAT-022"})
 _ENCABEZADOS_VALOR = frozenset({"VALORES", "ACTIVIDADES ECONOMICAS"})
+
+# Cantidad oficial de distritos por departamento en CAT-008: 262 antiguos municipios
+# repartidos en 14 bloques consecutivos en el orden de CAT-012 (01 Ahuachapán … 14 La Unión).
+# Origen: libro oficial Catalogos-Facturacion-Electronica-Hacienda.xlsx, hoja Hoja1, filas 57 a 322.
+DISTRITOS_POR_DEPARTAMENTO_CAT008: tuple[tuple[str, int], ...] = (
+	("01", 12),
+	("02", 13),
+	("03", 16),
+	("04", 33),
+	("05", 22),
+	("06", 19),
+	("07", 16),
+	("08", 22),
+	("09", 9),
+	("10", 13),
+	("11", 23),
+	("12", 20),
+	("13", 26),
+	("14", 18),
+)
+TOTAL_DISTRITOS_CAT008: int = sum(cantidad for _, cantidad in DISTRITOS_POR_DEPARTAMENTO_CAT008)
 
 
 def _texto_celda(valor: Any) -> str:
@@ -115,6 +136,87 @@ def _procesar_simple(catalogo: str, filas: list[tuple[int, str, str]]) -> list[d
 			raise ValueError(f"Fila {num_fila} ({catalogo}): código duplicado {codigo!r}.")
 		vistos.add(codigo)
 		registros.append(_construir_registro(catalogo, codigo, texto_b))
+	return registros
+
+
+def _procesar_cat008(
+	filas: list[tuple[int, str, str]],
+	departamentos_cat012: list[dict[str, str]],
+) -> list[dict[str, str]]:
+	departamentos_esperados = [depto for depto, _ in DISTRITOS_POR_DEPARTAMENTO_CAT008]
+	codigos_cat012 = [
+		reg["codigo"]
+		for reg in sorted(departamentos_cat012, key=lambda r: r["codigo"])
+		if reg["codigo"] != "00"
+	]
+	if codigos_cat012 != departamentos_esperados:
+		raise ValueError(
+			"CAT-008 requiere los 14 departamentos (01 a 14) de CAT-012 para asignar cada bloque "
+			f"(encontrados: {codigos_cat012})."
+		)
+
+	fila_extranjero: tuple[int, str] | None = None
+	bloques: list[list[tuple[int, str, str]]] = []
+
+	for num_fila, texto_a, texto_b in filas:
+		if not texto_a or not texto_b:
+			raise ValueError(
+				f"Fila {num_fila} (CAT-008): fila incompleta (código={texto_a!r}, valor={texto_b!r})."
+			)
+		codigo = _normalizar_codigo("CAT-008", texto_a, num_fila)
+		if codigo == "00":
+			if fila_extranjero is not None:
+				raise ValueError(f"Fila {num_fila} (CAT-008): código '00' duplicado.")
+			fila_extranjero = (num_fila, texto_b)
+			continue
+
+		num_codigo = int(codigo)
+		if num_codigo == 1:
+			bloques.append([(num_fila, codigo, texto_b)])
+			continue
+
+		if not bloques:
+			raise ValueError(
+				f"Fila {num_fila} (CAT-008): el primer bloque debe iniciar con código '01', llegó {codigo!r}."
+			)
+		esperado = len(bloques[-1]) + 1
+		if num_codigo != esperado:
+			raise ValueError(
+				f"Fila {num_fila} (CAT-008): en el bloque {len(bloques)} se esperaba el código "
+				f"{esperado:02d}, llegó {codigo!r}."
+			)
+		bloques[-1].append((num_fila, codigo, texto_b))
+
+	if fila_extranjero is None:
+		raise ValueError("CAT-008: falta la fila '00' (Otro (Para extranjeros)).")
+
+	if len(bloques) != len(DISTRITOS_POR_DEPARTAMENTO_CAT008):
+		raise ValueError(
+			f"CAT-008: se esperaban {len(DISTRITOS_POR_DEPARTAMENTO_CAT008)} bloques "
+			f"(departamentos 01 a 14), se encontraron {len(bloques)}."
+		)
+
+	for (depto, cantidad_esperada), bloque in zip(DISTRITOS_POR_DEPARTAMENTO_CAT008, bloques, strict=True):
+		if len(bloque) != cantidad_esperada:
+			raise ValueError(
+				f"CAT-008: el departamento {depto} esperaba {cantidad_esperada} distritos, "
+				f"pero el bloque tiene {len(bloque)}."
+			)
+
+	total_distritos = sum(len(bloque) for bloque in bloques)
+	if total_distritos != TOTAL_DISTRITOS_CAT008:
+		raise ValueError(
+			f"CAT-008: se esperaban {TOTAL_DISTRITOS_CAT008} distritos en total, "
+			f"se encontraron {total_distritos}."
+		)
+
+	registros: list[dict[str, str]] = [
+		_construir_registro("CAT-008", "00", fila_extranjero[1], departamento="")
+	]
+	for (depto, _), bloque in zip(DISTRITOS_POR_DEPARTAMENTO_CAT008, bloques, strict=True):
+		for _num_fila, codigo, descripcion in bloque:
+			registros.append(_construir_registro("CAT-008", codigo, descripcion, departamento=depto))
+
 	return registros
 
 
@@ -292,6 +394,9 @@ def generar_desde_filas(filas: Iterable[Sequence[Any]]) -> list[dict[str, str]]:
 	for catalogo in ("CAT-002", "CAT-022"):
 		if catalogo in filas_por_catalogo:
 			registros.extend(_procesar_simple(catalogo, filas_por_catalogo[catalogo]))
+
+	if "CAT-008" in filas_por_catalogo:
+		registros.extend(_procesar_cat008(filas_por_catalogo["CAT-008"], cat012_registros))
 
 	if "CAT-013" in filas_por_catalogo:
 		registros.extend(_procesar_cat013(filas_por_catalogo["CAT-013"], cat012_registros))

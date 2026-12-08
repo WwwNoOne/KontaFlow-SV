@@ -56,6 +56,34 @@ class TestSincronizacionCatalogosHacienda(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value(DOCTYPE_CATALOGO, "CAT-015-D4", "seccion"), "1,2")
 		self.assertEqual(frappe.db.get_value(DOCTYPE_CATALOGO, "CAT-014-22", "notas"), "1,4")
 
+	def test_sincronizacion_crea_y_restaura_cat008(self):
+		distritos = frappe.get_all(
+			DOCTYPE_CATALOGO,
+			filters={"catalogo": "CAT-008", "activo": 1},
+			fields=["name", "codigo", "departamento", "descripcion"],
+			limit_page_length=0,
+		)
+		self.assertEqual(len(distritos), 263)
+		con_depto = [d for d in distritos if d["departamento"]]
+		sin_depto = [d for d in distritos if not d["departamento"]]
+		self.assertEqual(len(con_depto), 262)
+		self.assertEqual([d["name"] for d in sin_depto], ["CAT-008-00"])
+
+		por_nombre = {d["name"]: d for d in distritos}
+		self.assertEqual(por_nombre["CAT-008-06-14"]["descripcion"], "SAN SALVADOR")
+		self.assertEqual(por_nombre["CAT-008-06-14"]["departamento"], "06")
+
+		frappe.db.set_value(
+			DOCTYPE_CATALOGO,
+			"CAT-008-06-14",
+			{"departamento": "99", "activo": 0},
+		)
+		resumen = sincronizar_catalogos()
+		self.assertEqual(resumen, {"creados": 0, "actualizados": 1, "desactivados": 0})
+		restaurado = frappe.get_doc(DOCTYPE_CATALOGO, "CAT-008-06-14")
+		self.assertEqual(restaurado.departamento, "06")
+		self.assertEqual(restaurado.activo, 1)
+
 	def test_desactiva_registro_fuera_del_json_sin_borrarlo(self):
 		codigo_ficticio = "99"
 		nombre_ficticio = f"CAT-022-{codigo_ficticio}"

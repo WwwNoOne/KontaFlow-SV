@@ -27,8 +27,10 @@ class TestPaginaAltaEmpresaSV(IntegrationTestCase):
 	def test_hooks_registra_doctype_js_de_company(self):
 		self.assertIsInstance(hooks.doctype_js, dict)
 		self.assertEqual(hooks.doctype_js.get("Company"), "public/js/company.js")
-		ruta_js = Path(frappe.get_app_path("kontaflow_sv")) / hooks.doctype_js["Company"]
-		self.assertTrue(ruta_js.is_file(), f"No existe el archivo {ruta_js}")
+		for doctype in ("Company", "Supplier", "Customer"):
+			self.assertIn(doctype, hooks.doctype_js)
+			ruta_js = Path(frappe.get_app_path("kontaflow_sv")) / hooks.doctype_js[doctype]
+			self.assertTrue(ruta_js.is_file(), f"No existe el archivo {ruta_js}")
 
 	def test_api_papeles_cuentas_enlace_devuelve_todos_los_papeles(self):
 		listado = papeles_cuentas_enlace()
@@ -38,3 +40,18 @@ class TestPaginaAltaEmpresaSV(IntegrationTestCase):
 		listado = definicion_campos_fiscales()
 		self.assertEqual(listado, listar_definicion_campos_fiscales())
 		self.assertIn("GET", frappe.allowed_http_methods_for_whitelisted_func[definicion_campos_fiscales])
+		por_nombre = {item["fieldname"]: item for item in listado}
+		self.assertIn("kf_distrito", por_nombre)
+		distrito = por_nombre["kf_distrito"]
+		self.assertEqual(distrito["catalogo"], "CAT-008")
+		self.assertEqual(distrito["depends_on"], "kf_departamento")
+		self.assertEqual(distrito["filtros"], {"catalogo": "CAT-008", "activo": 1})
+		self.assertEqual(
+			distrito["filtro_dependiente"],
+			{
+				"campo_origen": "kf_departamento",
+				"campo_filtro": "departamento",
+				"valor_vacio": "CAT-012-00",
+				"prefijo_a_quitar": "CAT-012-",
+			},
+		)

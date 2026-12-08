@@ -19,6 +19,7 @@ from kontaflow_sv.api import (
 	importar_catalogo_cuentas,
 	instalar_impuestos_sv,
 )
+from kontaflow_sv.catalogos.sincronizar import sincronizar_catalogos
 from kontaflow_sv.configuracion.alta_empresa import (
 	CAMPO_MARCA_CATALOGO,
 	instalar_campos_alta_empresa,
@@ -82,6 +83,7 @@ class TestAltaEmpresaIntegracion(IntegrationTestCase):
 	def setUp(self):
 		super().setUp()
 		frappe.set_user("Administrator")
+		sincronizar_catalogos()
 		instalar_campos_fiscales()
 		instalar_cuentas_enlace_campos()
 		instalar_campos_plantillas_impuesto()
@@ -231,6 +233,9 @@ class TestAltaEmpresaIntegracion(IntegrationTestCase):
 			"kf_tipo_documento": "CAT-022-36",
 			"kf_nrc": "123456-7",
 			"kf_tipo_contribuyente": "Mediano contribuyente",
+			"kf_departamento": "CAT-012-06",
+			"kf_municipio": "CAT-013-06-23",
+			"kf_distrito": "CAT-008-06-14",
 		}
 
 		previa = crear_empresa_sv(datos=datos, confirmar=0)
@@ -256,6 +261,9 @@ class TestAltaEmpresaIntegracion(IntegrationTestCase):
 		self.assertEqual(doc.kf_tipo_documento, "CAT-022-36")
 		self.assertEqual(doc.kf_nrc, "1234567")
 		self.assertEqual(doc.kf_tipo_contribuyente, "Mediano contribuyente")
+		self.assertEqual(doc.kf_departamento, "CAT-012-06")
+		self.assertEqual(doc.kf_municipio, "CAT-013-06-23")
+		self.assertEqual(doc.kf_distrito, "CAT-008-06-14")
 		self.assertFalse(doc.get(CAMPO_MARCA_CATALOGO))
 
 		# Nombre repetido se rechaza

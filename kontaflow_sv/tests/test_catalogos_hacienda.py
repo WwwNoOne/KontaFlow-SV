@@ -9,8 +9,40 @@ import json
 import unittest
 from collections import Counter
 
-from kontaflow_sv.catalogos.generar import RUTA_JSON_POR_DEFECTO, generar_desde_filas
+from kontaflow_sv.catalogos.generar import (
+	DISTRITOS_POR_DEPARTAMENTO_CAT008,
+	RUTA_JSON_POR_DEFECTO,
+	generar_desde_filas,
+)
 from kontaflow_sv.catalogos.nombres import CATALOGOS_SOPORTADOS, nombre_registro_catalogo
+
+
+def _filas_cat008_validas(
+	cantidades: list[tuple[str, int]] | None = None,
+	*,
+	incluir_cero: bool = True,
+) -> list[tuple[object, object]]:
+	espec = list(DISTRITOS_POR_DEPARTAMENTO_CAT008 if cantidades is None else cantidades)
+	filas: list[tuple[object, object]] = [
+		("CAT-012 Departamento", None),
+		("Código", "Valores"),
+		("00", "Otro (Para extranjeros)"),
+	]
+	for depto, _ in DISTRITOS_POR_DEPARTAMENTO_CAT008:
+		filas.append((depto, f"Departamento {depto}"))
+	filas.extend(
+		[
+			(None, None),
+			("CAT-008 Distrito", None),
+			("Código", "Valores"),
+		]
+	)
+	if incluir_cero:
+		filas.append(("00", "Otro (Para extranjeros)"))
+	for depto, total in espec:
+		for codigo in range(1, total + 1):
+			filas.append((f"{codigo:02d}", f"DISTRITO {depto}-{codigo:02d}"))
+	return filas
 
 
 class TestGeneradorCatalogosHacienda(unittest.TestCase):
@@ -25,7 +57,7 @@ class TestGeneradorCatalogosHacienda(unittest.TestCase):
 			("03", "Comprobante de crédito fiscal"),
 			(14, "Factura de sujeto excluido"),
 			(None, None),
-			("CAT-008 Distrito", None),
+			("CAT-009 Tipo de establecimiento", None),
 			("Código", "Valores"),
 			("01", "No debe incluirse"),
 			("CAT-022 Tipo de documento de identificación ", None),
@@ -185,7 +217,54 @@ class TestGeneradorCatalogosHacienda(unittest.TestCase):
 			self.assertEqual(por_nombre[nombre]["descripcion"], esperado)
 			self.assertEqual(por_nombre[nombre]["notas"], "")
 
+	def test_cat008_asigna_departamentos_por_bloque_nombres_y_cero_sin_depto(self):
+		registros = generar_desde_filas(_filas_cat008_validas())
+		distritos = {r["name"]: r for r in registros if r["catalogo"] == "CAT-008"}
+		self.assertEqual(len(distritos), 263)
+		self.assertEqual(distritos["CAT-008-00"]["departamento"], "")
+		self.assertEqual(distritos["CAT-008-00"]["descripcion"], "Otro (Para extranjeros)")
+		self.assertEqual(distritos["CAT-008-01-01"]["departamento"], "01")
+		self.assertEqual(distritos["CAT-008-06-14"]["departamento"], "06")
+		self.assertEqual(distritos["CAT-008-14-18"]["departamento"], "14")
+
+		por_depto = Counter(r["departamento"] for r in distritos.values() if r["departamento"])
+		self.assertEqual(dict(por_depto), dict(DISTRITOS_POR_DEPARTAMENTO_CAT008))
+
+	def test_cat008_falla_si_falta_un_bloque(self):
+		filas = _filas_cat008_validas(list(DISTRITOS_POR_DEPARTAMENTO_CAT008[:-1]))
+		with self.assertRaisesRegex(ValueError, "14 bloques"):
+			generar_desde_filas(filas)
+
+	def test_cat008_falla_si_bloques_estan_desordenados(self):
+		desordenados = list(DISTRITOS_POR_DEPARTAMENTO_CAT008)
+		desordenados[0], desordenados[1] = desordenados[1], desordenados[0]
+		filas = _filas_cat008_validas(desordenados)
+		with self.assertRaisesRegex(ValueError, "departamento 01"):
+			generar_desde_filas(filas)
+
+	def test_cat008_falla_si_codigo_se_salta_en_un_bloque(self):
+		filas = _filas_cat008_validas()
+		idx_segundo = next(i for i, f in enumerate(filas) if f == ("02", "DISTRITO 01-02"))
+		filas[idx_segundo] = ("03", "DISTRITO 01-02")
+		with self.assertRaisesRegex(ValueError, "se esperaba el código 02"):
+			generar_desde_filas(filas)
+
+	def test_cat008_falla_si_total_no_es_262(self):
+		con_sobrante = list(DISTRITOS_POR_DEPARTAMENTO_CAT008)
+		depto_ult, cant_ult = con_sobrante[-1]
+		con_sobrante[-1] = (depto_ult, cant_ult + 1)
+		filas = _filas_cat008_validas(con_sobrante)
+		with self.assertRaisesRegex(ValueError, "departamento 14"):
+			generar_desde_filas(filas)
+
+	def test_cat008_falla_si_falta_fila_cero_cero(self):
+		filas = _filas_cat008_validas(incluir_cero=False)
+		with self.assertRaisesRegex(ValueError, "falta la fila '00'"):
+			generar_desde_filas(filas)
+
 	def test_nombre_registro_catalogo(self):
+		self.assertEqual(nombre_registro_catalogo("CAT-008", "14", "06"), "CAT-008-06-14")
+		self.assertEqual(nombre_registro_catalogo("CAT-008", "00", ""), "CAT-008-00")
 		self.assertEqual(nombre_registro_catalogo("CAT-013", "26", "05"), "CAT-013-05-26")
 		self.assertEqual(nombre_registro_catalogo("CAT-013", "00", ""), "CAT-013-00")
 		self.assertEqual(nombre_registro_catalogo("CAT-022", "36"), "CAT-022-36")
@@ -206,7 +285,9 @@ class TestArchivoHaciendaJson(unittest.TestCase):
 
 	def test_recuentos_esperados(self):
 		conteos = Counter(r["catalogo"] for r in self.registros)
+		self.assertEqual(len(self.registros), 939 + 263)
 		self.assertEqual(conteos["CAT-002"], 13)
+		self.assertEqual(conteos["CAT-008"], 263)
 		self.assertEqual(conteos["CAT-012"], 15)
 		self.assertEqual(conteos["CAT-013"], 45)
 		self.assertEqual(conteos["CAT-014"], 40)
@@ -214,8 +295,22 @@ class TestArchivoHaciendaJson(unittest.TestCase):
 		self.assertEqual(conteos["CAT-019"], 774)
 		self.assertEqual(conteos["CAT-022"], 5)
 
+	def test_cat008_tiene_262_distritos_con_departamento_y_uno_sin_el(self):
+		cat008 = [r for r in self.registros if r["catalogo"] == "CAT-008"]
+		con_depto = [r for r in cat008 if r["departamento"]]
+		sin_depto = [r for r in cat008 if not r["departamento"]]
+		self.assertEqual(len(con_depto), 262)
+		self.assertEqual([r["name"] for r in sin_depto], ["CAT-008-00"])
+		self.assertEqual(len({r["name"] for r in cat008}), 263)
+		por_depto = Counter(r["departamento"] for r in con_depto)
+		self.assertEqual(dict(por_depto), dict(DISTRITOS_POR_DEPARTAMENTO_CAT008))
+
 	def test_registros_clave_del_libro(self):
 		esperados = {
+			"CAT-008-00": ("Otro (Para extranjeros)", ""),
+			"CAT-008-01-01": ("AHUACHAPÁN", "01"),
+			"CAT-008-06-14": ("SAN SALVADOR", "06"),
+			"CAT-008-14-18": ("YUCUAIQUÍN", "14"),
 			"CAT-013-00": ("Otro (Para extranjeros)", ""),
 			"CAT-013-05-26": ("LA LIBERTAD ESTE", "05"),
 			"CAT-013-04-36": ("CHALATENANGO SUR", "04"),

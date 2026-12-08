@@ -48,7 +48,7 @@ CAMPOS_ALTA_EMPRESA: dict[str, list[dict[str, Any]]] = {
 			"fieldtype": "Datetime",
 			"read_only": 1,
 			"hidden": 1,
-			"insert_after": "kf_municipio",
+			"insert_after": "kf_distrito",
 		}
 	]
 }
@@ -61,6 +61,7 @@ CAMPOS_FISCALES_ENTRADA: tuple[str, ...] = (
 	"kf_tipo_contribuyente",
 	"kf_departamento",
 	"kf_municipio",
+	"kf_distrito",
 )
 
 MODOS_PAGO_OPERATIVOS: tuple[tuple[str, str], ...] = (

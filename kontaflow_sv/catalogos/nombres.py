@@ -1,5 +1,6 @@
 CATALOGOS_SOPORTADOS: tuple[str, ...] = (
 	"CAT-002",
+	"CAT-008",
 	"CAT-012",
 	"CAT-013",
 	"CAT-014",
@@ -7,6 +8,8 @@ CATALOGOS_SOPORTADOS: tuple[str, ...] = (
 	"CAT-019",
 	"CAT-022",
 )
+
+_CATALOGOS_POR_DEPARTAMENTO: frozenset[str] = frozenset({"CAT-008", "CAT-013"})
 
 
 def nombre_registro_catalogo(catalogo: str, codigo: str, departamento: str | None = None) -> str:
@@ -16,6 +19,6 @@ def nombre_registro_catalogo(catalogo: str, codigo: str, departamento: str | Non
 	departamento_limpio = (departamento or "").strip()
 	if not catalogo_limpio or not codigo_limpio:
 		raise ValueError("El catálogo y el código son obligatorios para construir el nombre.")
-	if catalogo_limpio == "CAT-013" and departamento_limpio:
+	if catalogo_limpio in _CATALOGOS_POR_DEPARTAMENTO and departamento_limpio:
 		return f"{catalogo_limpio}-{departamento_limpio}-{codigo_limpio}"
 	return f"{catalogo_limpio}-{codigo_limpio}"

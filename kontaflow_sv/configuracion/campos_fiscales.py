@@ -29,6 +29,7 @@ CATALOGO_TIPO_DOCUMENTO = "CAT-022"
 CATALOGO_ACTIVIDAD_ECONOMICA = "CAT-019"
 CATALOGO_DEPARTAMENTO = "CAT-012"
 CATALOGO_MUNICIPIO = "CAT-013"
+CATALOGO_DISTRITO = "CAT-008"
 
 CODIGO_TIPO_DOC_DUI = "13"
 CODIGO_TIPO_DOC_NIT = "36"
@@ -38,6 +39,7 @@ CAMPOS_ENLACE_CATALOGO: dict[str, tuple[str, str]] = {
 	"kf_actividad_economica": (CATALOGO_ACTIVIDAD_ECONOMICA, "Actividad económica"),
 	"kf_departamento": (CATALOGO_DEPARTAMENTO, "Departamento"),
 	"kf_municipio": (CATALOGO_MUNICIPIO, "Municipio"),
+	"kf_distrito": (CATALOGO_DISTRITO, "Distrito"),
 }
 
 _CAMPOS_KF: tuple[str, ...] = (
@@ -47,6 +49,7 @@ _CAMPOS_KF: tuple[str, ...] = (
 	"kf_tipo_contribuyente",
 	"kf_departamento",
 	"kf_municipio",
+	"kf_distrito",
 )
 
 # Ubicación de «Datos fiscales SV» en cada DocType estándar:
@@ -78,12 +81,13 @@ _CABECERA_FISCAL: dict[str, dict[str, Any]] = {
 	},
 }
 
-# En KontaFlow Catalogo Hacienda, el campo ``departamento`` de CAT-013 guarda el código de dos
-# dígitos (p. ej. ``06``), o vacío para ``CAT-013-00`` (extranjeros), mientras que el enlace
-# ``kf_departamento`` guarda el nombre del registro (``CAT-012-06`` o ``CAT-012-00``).
+# En KontaFlow Catalogo Hacienda, el campo ``departamento`` de CAT-013 y CAT-008 guarda el código
+# de dos dígitos (p. ej. ``06``), o vacío para ``CAT-013-00`` / ``CAT-008-00`` (extranjeros),
+# mientras que el enlace ``kf_departamento`` guarda el nombre del registro (``CAT-012-06`` o
+# ``CAT-012-00``).
 CODIGO_DEPARTAMENTO_EXTRANJERO = f"{CATALOGO_DEPARTAMENTO}-00"
 PREFIJO_REGISTRO_DEPARTAMENTO = f"{CATALOGO_DEPARTAMENTO}-"
-_EVAL_DEPARTAMENTO_MUNICIPIO = (
+_EVAL_DEPARTAMENTO_DEPENDIENTE = (
 	f"eval:doc.kf_departamento === '{CODIGO_DEPARTAMENTO_EXTRANJERO}' "
 	f"? '' : (doc.kf_departamento || '').replace(/^{PREFIJO_REGISTRO_DEPARTAMENTO}/, '')"
 )
@@ -160,7 +164,22 @@ def _definicion_campos_para(doctype: str) -> list[dict[str, Any]]:
 				[
 					[DOCTYPE_CATALOGO, "catalogo", "=", CATALOGO_MUNICIPIO],
 					[DOCTYPE_CATALOGO, "activo", "=", 1],
-					[DOCTYPE_CATALOGO, "departamento", "=", _EVAL_DEPARTAMENTO_MUNICIPIO],
+					[DOCTYPE_CATALOGO, "departamento", "=", _EVAL_DEPARTAMENTO_DEPENDIENTE],
+				]
+			),
+		},
+		{
+			"fieldname": "kf_distrito",
+			"label": "Distrito",
+			"fieldtype": "Link",
+			"options": DOCTYPE_CATALOGO,
+			"insert_after": "kf_municipio",
+			"depends_on": "kf_departamento",
+			"link_filters": _filtros_json(
+				[
+					[DOCTYPE_CATALOGO, "catalogo", "=", CATALOGO_DISTRITO],
+					[DOCTYPE_CATALOGO, "activo", "=", 1],
+					[DOCTYPE_CATALOGO, "departamento", "=", _EVAL_DEPARTAMENTO_DEPENDIENTE],
 				]
 			),
 		},
@@ -315,6 +334,7 @@ def validar_campos_fiscales(
 		registros[campo] = registro
 
 	municipio = _valor_texto(datos, "kf_municipio")
+	distrito = _valor_texto(datos, "kf_distrito")
 	departamento = _valor_texto(datos, "kf_departamento")
 	if municipio:
 		if not departamento:
@@ -327,6 +347,19 @@ def validar_campos_fiscales(
 			raise ErrorValidacionFiscal(
 				f"El municipio «{municipio}» no pertenece al departamento «{departamento}» "
 				f"(código {codigo_depto})."
+			)
+
+	if distrito:
+		if not departamento:
+			raise ErrorValidacionFiscal("Para indicar un distrito, seleccione primero un Departamento.")
+		codigo_depto = str(registros["kf_departamento"].get("codigo") or "").strip()
+		depto_dist = str(registros["kf_distrito"].get("departamento") or "").strip()
+		codigo_dist = str(registros["kf_distrito"].get("codigo") or "").strip()
+		es_extranjero = codigo_depto == "00" and codigo_dist == "00" and not depto_dist
+		if not es_extranjero and (not depto_dist or depto_dist != codigo_depto):
+			raise ErrorValidacionFiscal(
+				f"El distrito «{distrito}» no pertenece al departamento «{departamento}» "
+				f"(código {codigo_depto}). Seleccione un distrito de ese departamento."
 			)
 
 	nrc_normalizado = normalizar_nrc(datos.get("kf_nrc"))
@@ -359,6 +392,7 @@ def validar_campos_fiscales_doc(doc: Any, method: str | None = None) -> None:
 		"kf_tipo_contribuyente": doc.get("kf_tipo_contribuyente"),
 		"kf_departamento": doc.get("kf_departamento"),
 		"kf_municipio": doc.get("kf_municipio"),
+		"kf_distrito": doc.get("kf_distrito"),
 	}
 
 	def buscar_catalogo(nombre: str) -> dict[str, Any] | None:

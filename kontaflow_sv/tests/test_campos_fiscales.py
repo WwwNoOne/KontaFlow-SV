@@ -121,6 +121,27 @@ def _catalogo_en_memoria() -> dict[str, dict[str, Any]]:
 			"departamento": "08",
 			"activo": 1,
 		},
+		"CAT-008-00": {
+			"name": "CAT-008-00",
+			"catalogo": "CAT-008",
+			"codigo": "00",
+			"departamento": "",
+			"activo": 1,
+		},
+		"CAT-008-06-14": {
+			"name": "CAT-008-06-14",
+			"catalogo": "CAT-008",
+			"codigo": "14",
+			"departamento": "06",
+			"activo": 1,
+		},
+		"CAT-008-08-14": {
+			"name": "CAT-008-08-14",
+			"catalogo": "CAT-008",
+			"codigo": "14",
+			"departamento": "08",
+			"activo": 1,
+		},
 	}
 
 
@@ -133,21 +154,23 @@ def _datos_validos(**cambios: Any) -> dict[str, Any]:
 		"kf_tipo_contribuyente": "Mediano contribuyente",
 		"kf_departamento": "CAT-012-06",
 		"kf_municipio": "CAT-013-06-23",
+		"kf_distrito": "CAT-008-06-14",
 	}
 	base.update(cambios)
 	return base
 
 
 class TestDefinicionCamposFiscales(unittest.TestCase):
-	def test_siete_campos_en_los_tres_doctypes_con_filtros_json_validos(self):
+	def test_ocho_campos_en_los_tres_doctypes_con_filtros_json_validos(self):
 		self.assertEqual(tuple(CAMPOS_FISCALES.keys()), DOCTYPES_FISCALES)
-		seis_campos = [
+		siete_campos = [
 			"kf_tipo_documento",
 			"kf_nrc",
 			"kf_actividad_economica",
 			"kf_tipo_contribuyente",
 			"kf_departamento",
 			"kf_municipio",
+			"kf_distrito",
 		]
 		cabecera_esperada = {
 			"Company": ("kf_seccion_fiscal", "Section Break", "reporting_currency"),
@@ -157,7 +180,7 @@ class TestDefinicionCamposFiscales(unittest.TestCase):
 		for doctype in DOCTYPES_FISCALES:
 			nombre_cabecera, tipo_cabecera, insert_after_cabecera = cabecera_esperada[doctype]
 			campos = CAMPOS_FISCALES[doctype]
-			self.assertEqual([c["fieldname"] for c in campos], [nombre_cabecera, *seis_campos])
+			self.assertEqual([c["fieldname"] for c in campos], [nombre_cabecera, *siete_campos])
 			por_nombre = {c["fieldname"]: c for c in campos}
 			cabecera = por_nombre[nombre_cabecera]
 			self.assertEqual(cabecera["label"], "Datos fiscales SV")
@@ -173,12 +196,15 @@ class TestDefinicionCamposFiscales(unittest.TestCase):
 				"\n".join(OPCIONES_TIPO_CONTRIBUYENTE),
 			)
 			self.assertEqual(por_nombre["kf_municipio"]["depends_on"], "kf_departamento")
+			self.assertEqual(por_nombre["kf_distrito"]["insert_after"], "kf_municipio")
+			self.assertEqual(por_nombre["kf_distrito"]["depends_on"], "kf_departamento")
 
 			for enlace in (
 				"kf_tipo_documento",
 				"kf_actividad_economica",
 				"kf_departamento",
 				"kf_municipio",
+				"kf_distrito",
 			):
 				self.assertEqual(por_nombre[enlace]["fieldtype"], "Link")
 				self.assertEqual(por_nombre[enlace]["options"], DOCTYPE_CATALOGO)
@@ -187,10 +213,11 @@ class TestDefinicionCamposFiscales(unittest.TestCase):
 				self.assertTrue(all(isinstance(f, list) and len(f) == 4 for f in filtros))
 				self.assertIn([DOCTYPE_CATALOGO, "activo", "=", 1], filtros)
 
-			filtros_muni = json.loads(por_nombre["kf_municipio"]["link_filters"])
-			filtro_depto = [f for f in filtros_muni if f[1] == "departamento"]
-			self.assertEqual(len(filtro_depto), 1)
-			self.assertTrue(str(filtro_depto[0][3]).startswith("eval:"))
+			for campo_dep in ("kf_municipio", "kf_distrito"):
+				filtros_dep = json.loads(por_nombre[campo_dep]["link_filters"])
+				filtro_depto = [f for f in filtros_dep if f[1] == "departamento"]
+				self.assertEqual(len(filtro_depto), 1)
+				self.assertTrue(str(filtro_depto[0][3]).startswith("eval:"))
 
 	def test_detecta_solo_custom_fields_kf_obsoletos_por_doctype(self):
 		existentes_supplier = [
@@ -228,6 +255,7 @@ class TestDefinicionCamposFiscales(unittest.TestCase):
 			"kf_tipo_contribuyente",
 			"kf_departamento",
 			"kf_municipio",
+			"kf_distrito",
 		]
 		self.assertEqual([d["fieldname"] for d in definiciones], esperados)
 		por_nombre = {d["fieldname"]: d for d in definiciones}
@@ -242,16 +270,15 @@ class TestDefinicionCamposFiscales(unittest.TestCase):
 
 		self.assertIsNone(por_nombre["kf_tipo_documento"]["filtro_dependiente"])
 		self.assertIsNone(por_nombre["kf_departamento"]["filtro_dependiente"])
-		self.assertEqual(por_nombre["kf_municipio"]["depends_on"], "kf_departamento")
-		self.assertEqual(
-			por_nombre["kf_municipio"]["filtro_dependiente"],
-			{
-				"campo_origen": "kf_departamento",
-				"campo_filtro": "departamento",
-				"valor_vacio": CODIGO_DEPARTAMENTO_EXTRANJERO,
-				"prefijo_a_quitar": PREFIJO_REGISTRO_DEPARTAMENTO,
-			},
-		)
+		filtro_esperado = {
+			"campo_origen": "kf_departamento",
+			"campo_filtro": "departamento",
+			"valor_vacio": CODIGO_DEPARTAMENTO_EXTRANJERO,
+			"prefijo_a_quitar": PREFIJO_REGISTRO_DEPARTAMENTO,
+		}
+		for campo_dep in ("kf_municipio", "kf_distrito"):
+			self.assertEqual(por_nombre[campo_dep]["depends_on"], "kf_departamento")
+			self.assertEqual(por_nombre[campo_dep]["filtro_dependiente"], filtro_esperado)
 
 		contrib = por_nombre["kf_tipo_contribuyente"]
 		self.assertEqual(contrib["fieldtype"], "Select")
@@ -284,6 +311,7 @@ class TestDefinicionCamposFiscales(unittest.TestCase):
 			"CAT-019",
 			"CAT-012",
 			"CAT-013",
+			"CAT-008",
 			"Gran contribuyente",
 			"Mediano contribuyente",
 			"Otro contribuyente",
@@ -314,7 +342,7 @@ class TestReglasCamposFiscales(unittest.TestCase):
 		self.assertEqual(datos["tax_id"], "9999-010101-101-1")
 
 	def test_rechaza_catalogo_equivocado(self):
-		datos = _datos_validos(kf_departamento="CAT-019-01111", kf_municipio="")
+		datos = _datos_validos(kf_departamento="CAT-019-01111", kf_municipio="", kf_distrito="")
 		with self.assertRaisesRegex(ErrorValidacionFiscal, "CAT-012"):
 			validar_campos_fiscales(datos, self.buscar)
 
@@ -329,7 +357,7 @@ class TestReglasCamposFiscales(unittest.TestCase):
 			validar_campos_fiscales(datos, self.buscar)
 
 	def test_rechaza_municipio_sin_departamento(self):
-		datos = _datos_validos(kf_departamento="", kf_municipio="CAT-013-06-23")
+		datos = _datos_validos(kf_departamento="", kf_municipio="CAT-013-06-23", kf_distrito="")
 		with self.assertRaisesRegex(ErrorValidacionFiscal, "Departamento"):
 			validar_campos_fiscales(datos, self.buscar)
 
@@ -339,19 +367,56 @@ class TestReglasCamposFiscales(unittest.TestCase):
 			validar_campos_fiscales(datos, self.buscar)
 
 	def test_acepta_municipio_correcto_con_codigo_repetido_en_otro_departamento(self):
-		datos = _datos_validos(kf_departamento="CAT-012-06", kf_municipio="CAT-013-06-23")
+		datos = _datos_validos(kf_departamento="CAT-012-06", kf_municipio="CAT-013-06-23", kf_distrito="")
 		self.assertEqual(validar_campos_fiscales(datos, self.buscar), {"kf_nrc": "1234567"})
 
-		datos_la_paz = _datos_validos(kf_departamento="CAT-012-08", kf_municipio="CAT-013-08-23")
+		datos_la_paz = _datos_validos(
+			kf_departamento="CAT-012-08", kf_municipio="CAT-013-08-23", kf_distrito=""
+		)
 		self.assertEqual(validar_campos_fiscales(datos_la_paz, self.buscar), {"kf_nrc": "1234567"})
 
 	def test_extranjero_cero_cero_pasa_y_no_se_mezcla_con_departamento_local(self):
-		datos_ext = _datos_validos(kf_departamento="CAT-012-00", kf_municipio="CAT-013-00")
+		datos_ext = _datos_validos(kf_departamento="CAT-012-00", kf_municipio="CAT-013-00", kf_distrito="")
 		self.assertEqual(validar_campos_fiscales(datos_ext, self.buscar), {"kf_nrc": "1234567"})
 
-		datos_mezcla = _datos_validos(kf_departamento="CAT-012-06", kf_municipio="CAT-013-00")
+		datos_mezcla = _datos_validos(kf_departamento="CAT-012-06", kf_municipio="CAT-013-00", kf_distrito="")
 		with self.assertRaisesRegex(ErrorValidacionFiscal, "no pertenece al departamento"):
 			validar_campos_fiscales(datos_mezcla, self.buscar)
+
+	def test_rechaza_distrito_sin_departamento(self):
+		datos = _datos_validos(kf_departamento="", kf_municipio="", kf_distrito="CAT-008-06-14")
+		with self.assertRaisesRegex(ErrorValidacionFiscal, "Departamento"):
+			validar_campos_fiscales(datos, self.buscar)
+
+	def test_rechaza_distrito_de_otro_departamento(self):
+		datos = _datos_validos(kf_departamento="CAT-012-06", kf_distrito="CAT-008-08-14")
+		with self.assertRaisesRegex(ErrorValidacionFiscal, "no pertenece al departamento"):
+			validar_campos_fiscales(datos, self.buscar)
+
+	def test_acepta_distrito_correcto_con_codigo_repetido_en_otro_departamento(self):
+		datos = _datos_validos(kf_departamento="CAT-012-06", kf_municipio="", kf_distrito="CAT-008-06-14")
+		self.assertEqual(validar_campos_fiscales(datos, self.buscar), {"kf_nrc": "1234567"})
+
+		datos_la_paz = _datos_validos(
+			kf_departamento="CAT-012-08", kf_municipio="", kf_distrito="CAT-008-08-14"
+		)
+		self.assertEqual(validar_campos_fiscales(datos_la_paz, self.buscar), {"kf_nrc": "1234567"})
+
+	def test_distrito_extranjero_cero_cero_pasa_y_no_se_mezcla_con_departamento_local(self):
+		datos_ext = _datos_validos(
+			kf_departamento="CAT-012-00", kf_municipio="CAT-013-00", kf_distrito="CAT-008-00"
+		)
+		self.assertEqual(validar_campos_fiscales(datos_ext, self.buscar), {"kf_nrc": "1234567"})
+
+		datos_mezcla = _datos_validos(kf_departamento="CAT-012-06", kf_municipio="", kf_distrito="CAT-008-00")
+		with self.assertRaisesRegex(ErrorValidacionFiscal, "no pertenece al departamento"):
+			validar_campos_fiscales(datos_mezcla, self.buscar)
+
+		datos_ext_con_local = _datos_validos(
+			kf_departamento="CAT-012-00", kf_municipio="", kf_distrito="CAT-008-06-14"
+		)
+		with self.assertRaisesRegex(ErrorValidacionFiscal, "no pertenece al departamento"):
+			validar_campos_fiscales(datos_ext_con_local, self.buscar)
 
 	def test_nrc_normaliza_guiones_y_espacios(self):
 		self.assertEqual(normalizar_nrc("123456-7"), "1234567")

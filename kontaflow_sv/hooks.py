@@ -56,7 +56,11 @@ app_include_js = "/assets/kontaflow_sv/js/mensajes_servidor.js"
 # page_js = {"page" : "public/js/file.js"}
 
 # include js in doctype views
-doctype_js = {"Company": "public/js/company.js"}
+doctype_js = {
+	"Company": "public/js/company.js",
+	"Supplier": "public/js/campos_fiscales.js",
+	"Customer": "public/js/campos_fiscales.js",
+}
 doctype_list_js = {"KontaFlow DTE Compra": "public/js/kontaflow_dte_compra_list.js"}
 # doctype_kanban_js = {"doctype" : "public/js/doctype_kanban.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}

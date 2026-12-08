@@ -1,4 +1,13 @@
 frappe.ui.form.on("Company", {
+	kf_departamento(frm) {
+		if (frm.doc.kf_municipio) {
+			frm.set_value("kf_municipio", "");
+		}
+		if (frm.doc.kf_distrito) {
+			frm.set_value("kf_distrito", "");
+		}
+	},
+
 	refresh(frm) {
 		if (frm.is_new() || !frm.doc || !frm.doc.name) {
 			return;

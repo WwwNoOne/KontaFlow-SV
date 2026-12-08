@@ -388,6 +388,7 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 			"kf_tipo_contribuyente",
 			"kf_departamento",
 			"kf_municipio",
+			"kf_distrito",
 			"enable_perpetual_inventory",
 		];
 
@@ -409,6 +410,7 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 				[__("Tipo de contribuyente"), doc.kf_tipo_contribuyente || "—"],
 				[__("Departamento"), doc.kf_departamento || "—"],
 				[__("Municipio"), doc.kf_municipio || "—"],
+				[__("Distrito"), doc.kf_distrito || "—"],
 				[__("Lleva inventario"), doc.enable_perpetual_inventory ? __("Sí") : __("No")],
 			];
 

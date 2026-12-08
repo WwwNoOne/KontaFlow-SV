@@ -536,6 +536,13 @@ class TestPlanificarCreacionEmpresa(unittest.TestCase):
 				"departamento": "06",
 				"activo": 1,
 			},
+			"CAT-008-06-14": {
+				"name": "CAT-008-06-14",
+				"catalogo": "CAT-008",
+				"codigo": "14",
+				"departamento": "06",
+				"activo": 1,
+			},
 		}
 
 	def _buscar(self, nombre: str):
@@ -576,6 +583,7 @@ class TestPlanificarCreacionEmpresa(unittest.TestCase):
 				"kf_tipo_contribuyente": "Mediano contribuyente",
 				"kf_departamento": "CAT-012-06",
 				"kf_municipio": "CAT-013-0614",
+				"kf_distrito": "CAT-008-06-14",
 			},
 			setup_complete=True,
 			moneda_sitio="USD",
@@ -591,6 +599,7 @@ class TestPlanificarCreacionEmpresa(unittest.TestCase):
 		self.assertEqual(plan["datos"]["chart_of_accounts"], "Standard")
 		self.assertEqual(plan["datos"]["enable_perpetual_inventory"], 0)
 		self.assertEqual(plan["datos"]["kf_nrc"], "1234567")
+		self.assertEqual(plan["datos"]["kf_distrito"], "CAT-008-06-14")
 
 	def test_rechaza_nombre_o_abbr_repetidos_y_nit_invalido(self):
 		plan = planificar_creacion_empresa(
