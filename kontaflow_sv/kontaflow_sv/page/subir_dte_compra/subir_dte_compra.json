@@ -1,0 +1,25 @@
+{
+ "creation": "2026-12-08 12:45:00.000000",
+ "docstatus": 0,
+ "doctype": "Page",
+ "idx": 0,
+ "modified": "2026-12-08 12:45:00.000000",
+ "modified_by": "Administrator",
+ "module": "KontaFlow SV",
+ "name": "subir-dte-compra",
+ "owner": "Administrator",
+ "page_name": "subir-dte-compra",
+ "roles": [
+  {
+   "role": "Accounts User"
+  },
+  {
+   "role": "Accounts Manager"
+  },
+  {
+   "role": "System Manager"
+  }
+ ],
+ "standard": "Yes",
+ "title": "Subir DTE de compra"
+}

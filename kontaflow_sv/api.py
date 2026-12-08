@@ -33,6 +33,7 @@ from kontaflow_sv.configuracion.impuestos_sv import (
 from kontaflow_sv.configuracion.sitio_sv import (
 	configurar_sitio_sv as _configurar_sitio_sv,
 )
+from kontaflow_sv.ingesta.lote import ingestar_lote_dte_compra as _ingestar_lote_dte_compra
 from kontaflow_sv.ingesta.servicio import ingestar_dte_compra as _ingestar_dte_compra
 from kontaflow_sv.libro_compras.exportacion import generar_libro_compras
 from kontaflow_sv.periodo.servicio import (
@@ -53,6 +54,12 @@ def ingestar_dte_compra(company: str, dte_json: str) -> dict:
 	El tipo se toma de ``identificacion.tipoDte`` y la versión de ``identificacion.version``; cualquier otra combinación se rechaza.
 	"""
 	return _ingestar_dte_compra(company, dte_json)
+
+
+@frappe.whitelist(methods=["POST"])
+def ingestar_lote_dte_compra(company: str, archivos: list | str) -> list[dict]:
+	"""Registra un lote de hasta 10 archivos JSON de DTE de compra para la empresa indicada."""
+	return _ingestar_lote_dte_compra(company, archivos)
 
 
 @frappe.whitelist(methods=["POST"])

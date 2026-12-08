@@ -319,6 +319,53 @@ class TestArchivosNavegacion(unittest.TestCase):
 				encontrado_ws = True
 		self.assertTrue(encontrado_ws, "Falta el enlace «Períodos contables» en el Workspace")
 
+	def test_subir_dte_compra_aparece_en_compras_de_sidebar_y_workspace(self):
+		objetivo = ("Page", "subir-dte-compra")
+
+		sidebar = _cargar_json(RUTA_SIDEBAR)
+		seccion = ""
+		encontrado_sb = False
+		for item in sidebar.get("items", []):
+			if item.get("type") == "Section Break":
+				seccion = str(item.get("label") or "")
+			elif item.get("type") == "Link" and (item.get("link_type"), item.get("link_to")) == objetivo:
+				self.assertEqual(seccion, "Compras")
+				self.assertEqual(item.get("label"), "Subir DTE de compra")
+				encontrado_sb = True
+		self.assertTrue(encontrado_sb, "Falta el enlace «Subir DTE de compra» en la barra lateral")
+
+		workspace = _cargar_json(RUTA_WORKSPACE)
+		seccion = ""
+		encontrado_ws = False
+		for fila in workspace.get("links", []):
+			if fila.get("type") == "Card Break":
+				seccion = str(fila.get("label") or "")
+			elif fila.get("type") == "Link" and (fila.get("link_type"), fila.get("link_to")) == objetivo:
+				self.assertEqual(seccion, "Compras")
+				self.assertEqual(fila.get("label"), "Subir DTE de compra")
+				encontrado_ws = True
+		self.assertTrue(encontrado_ws, "Falta el enlace «Subir DTE de compra» en el Workspace")
+
+	def test_pagina_subir_dte_compra_tiene_json_roles_y_fechas_validas(self):
+		ruta_pagina = RAIZ_APP / "kontaflow_sv" / "page" / "subir_dte_compra" / "subir_dte_compra.json"
+		self.assertTrue(ruta_pagina.is_file(), f"No existe {ruta_pagina}")
+		pagina = _cargar_json(ruta_pagina)
+		self.assertEqual(pagina.get("doctype"), "Page")
+		self.assertEqual(pagina.get("name"), "subir-dte-compra")
+		self.assertEqual(pagina.get("page_name"), "subir-dte-compra")
+		self.assertEqual(pagina.get("title"), "Subir DTE de compra")
+		self.assertEqual(pagina.get("standard"), "Yes")
+
+		roles = {r.get("role") for r in pagina.get("roles", [])}
+		self.assertEqual(roles, {"Accounts User", "Accounts Manager", "System Manager"})
+
+		hoy = date.today()
+		for campo in ("modified", "creation"):
+			fecha = _parsear_fecha(str(pagina.get(campo) or ""))
+			self.assertLessEqual(
+				fecha.date(), hoy, f"La página tiene {campo} adelantada: {pagina.get(campo)}"
+			)
+
 
 class TestHooksNavegacion(unittest.TestCase):
 	def test_add_to_apps_screen_tiene_ruta_logo_y_has_permission_validos(self):

@@ -18,7 +18,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Compras",
-   "link_count": 4,
+   "link_count": 5,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -30,6 +30,16 @@
    "link_count": 0,
    "link_to": "KontaFlow DTE Compra",
    "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Subir DTE de compra",
+   "link_count": 0,
+   "link_to": "subir-dte-compra",
+   "link_type": "Page",
    "onboard": 0,
    "type": "Link"
   },
@@ -264,7 +274,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-08 11:30:00.000000",
+ "modified": "2026-12-08 12:45:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow SV",

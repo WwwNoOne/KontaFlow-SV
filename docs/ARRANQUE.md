@@ -72,7 +72,7 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-10 | Claude (planifica) | Dividida el 2026-12-01 en KF-10.1 y KF-10.2 | Partida de compra desde el DTE. **Sin IA en la primera versión** (decisión del 2026-12-01): la cuenta del Debe sale de reglas y precedentes (KF-22). |
 | KF-10.1 | Claude (planifica) | Pendiente, sin encargo (fase 1) | **Vista previa de la partida** en el DTE de compra (pedido del auditor), antes de contabilizar: Debe = gasto por defecto del proveedor (o «Gastos por clasificar») + IVA crédito fiscal (+ FOVIAL/COTRANS al gasto); Haber = **Proveedores (CxP)** siempre, porque al registrar no se sabe si se pagará por banco o caja. Retención y percepción en sus cuentas. NC en sentido inverso. Funciones puras y tabla en el formulario. **Descuadre (auditor, 2026-12-07):** si la partida propuesta no cuadra o no coincide al centavo con el DTE, la vista previa la marca como descuadrada y muestra la causa y las cifras. |
 | KF-10.2 | Claude (planifica) | Pendiente, sin encargo (fase 1) | **Factura de compra en borrador** desde el DTE con esa partida (y **aprobación en lote** de las que no tienen advertencias, pedido de la auditoría); el contador la revisa (ERPNext ya trae la vista previa del mayor en borradores: `show_accounting_ledger_preview`) y la aprueba. Enlace DTE ↔ factura, sin duplicados. **Descuadre (auditor, 2026-12-07):** importes tomados del resumen del DTE; antes de contabilizar se rechaza la factura si Debe ≠ Haber o si difiere del DTE, con un mensaje que explique la causa. ERPNext no debe cuadrarla sola con la cuenta de redondeo. |
-| KF-11 | Claude (planifica) | Pendiente, sin encargo (fase 1) | Subida web de JSON para contadores (varios archivos, por empresa y período, con resumen de creados, existentes, rechazados y advertencias). Es la acción principal de la bandeja (KF-27) y la entrada de los DTE emitidos de KF-13.1. Es también la entrada de lo que produzca Oculus v2. |
+| KF-11 | Gemini (ejecutor) | **Hecha, pendiente de commit** (2026-12-08; ver «KF-11 · Entrega y revisión»; encargo [`KF-11.md`](encargos/KF-11.md)). Decisiones del 2026-12-08: solo `.json` (sin ZIP), hasta 500 por subida, enviados en tandas de 10 desde el navegador, cada DTE en su propia transacción | Subida web de JSON para contadores (varios archivos, por empresa y período, con resumen de creados, existentes, rechazados y advertencias). Es la acción principal de la bandeja (KF-27) y la entrada de los DTE emitidos de KF-13.1. Es también la entrada de lo que produzca Oculus v2. |
 | KF-12 | Claude (planifica) | Pendiente, sin encargo | DTE recibidos que faltan: 01 Factura (compra sin crédito fiscal, el IVA va al gasto) y 07 Comprobante de retención (IVA retenido por cobrar contra Clientes; alimenta el anexo 7 art. 162). |
 | KF-13 | Claude (planifica) | Pendiente, sin encargo; se dividirá en 13.1 y 13.2 (fase 2). **Sin emisión propia** (2026-12-07): las ventas entran como los DTE que emite el sistema actual del cliente, subidos por KF-11 | **13.1** Ventas desde los DTE emitidos (01, 03, 05, 06, 11) como factura de venta: Debe **Clientes (CxC)**, Haber Ventas + IVA débito; si hay inventario, la partida aparte de **Costo de venta contra Inventario**. **13.2** Libro de Ventas a Contribuyentes y a Consumidor Final con el formato de los libros del despacho. |
 | KF-14 | Claude (planifica) | Dividida el 2026-12-07 en KF-14.1 (sala de impuestos y anexos 1, 2, 3 y 5, para la próxima demo) y KF-14.2 (resto, tras confirmar el anexo 7 con el auditor) | Anexos del F-07 en el **formato exacto de los archivos del auditor** (CSV/Excel sin encabezados): anexo 1 ventas a contribuyentes, consumidor final, anexo 3 compras, anexo 5 sujetos excluidos, anexo 7 retenciones art. 162 y retenciones de renta; informe F-930 según el manual de la DGII. |
@@ -242,6 +242,49 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
+
+### KF-11 · Entrega y revisión · 2026-12-08
+
+**Ejecutor:** Gemini (`gemini-4-neon-medium`), dos iteraciones. Encargo: [KF-11](encargos/KF-11.md).
+
+**Entrega.**
+- Página «Subir DTE de compra» (`subir-dte-compra`):
+  - selector de empresa y zona para arrastrar varios `.json` (hasta 500, de 2 MB cada uno);
+  - envío en tandas de 10 archivos o 5 MB, leídas y codificadas en base64 tanda a tanda, con barra de progreso;
+  - resumen con contadores y una tabla por archivo: resultado, DTE, período, fuera de período, y motivo o advertencias;
+  - se cancela al salir de la página.
+- API `ingestar_lote_dte_compra`: hasta 10 archivos por petición, una transacción por archivo, el registro de mensajes limpio, y los errores inesperados registrados sin cortar el lote.
+- La ingesta rechaza los DTE emitidos por la propia empresa con «… es una venta. La carga de ventas aún no está disponible.», sin tocar el FSE.
+- Enlace en Compras y botón primario «Subir DTE» en la lista de DTE, con su estado vacío actualizado.
+
+**Doble revisión.**
+- Iteración 1: Gemini low aprueba; Sonnet pide cambios.
+  - La página leía y codificaba todos los archivos antes de la primera tanda, lo que con 500 archivos sería más de 1 GB en el navegador. Corregido.
+  - El aviso de cancelación se arrastraba a resúmenes posteriores.
+  - Faltaban una prueba del permiso de creación y la separación de otra prueba.
+- Un hallazgo de Sonnet («el `Error Log` se pierde con el `rollback`») resultó **falso** en esta versión de Frappe. El `Error Log` es virtual y se guarda en SQLite, que confirma al momento. El orquestador lo había aceptado sin leer `log_error` entero. El `commit` añadido es inofensivo. La prueba nueva consultaba `tabError Log`, que no existe; el orquestador la corrigió para usar la API de documentos.
+- Iteración 2: **ambos aprueban**.
+
+**Verificación del orquestador.**
+- Unitarias OK. `test_subida_dte_integracion`: 6/6 OK.
+- Mutación: sin el `commit` por archivo, 2 pruebas fallan.
+- Suite completa: 152 (14 omitidas), 234 de integración y 238 unitarias, todo OK.
+- Sin restos en `kf.localhost`: empresas, usuarios, DTE, períodos ni `Error Log`.
+- Una primera suite falló en `test_ingesta_concurrente` (error 1020 en `tabCompany`). La causa fue que el orquestador creó la empresa del recorrido mientras corría la suite; el módulo, repetido solo, pasa 5/5.
+- Navegador (`kf.localhost`). Empresa ficticia con febrero de 2025 cerrado; se subieron 17 archivos: 12 CCF, una copia, un JSON roto, una venta propia, un CCF de febrero y un `.txt`.
+  - Salieron 2 peticiones (10 + 6) y el `.txt` se rechazó en el navegador.
+  - Resultado: 13 creados, 1 ya existía y 3 rechazados con su motivo.
+  - El CCF de febrero entró en «Marzo 2025» marcado «fuera de período».
+  - 14 enlaces a DTE; ninguna ventana emergente.
+  - El doble clic no duplicó el envío.
+  - El botón «Subir DTE» de la lista abre la página.
+  - Datos borrados al terminar.
+
+**Pendientes (menores).**
+- Un fallo al leer un archivo local (por ejemplo, borrado tras elegirlo) se informa como «error del servidor».
+- La prueba del `commit` tras `log_error` no detecta que se quite, porque el registro persiste igual.
+- El selector de empresa de la página muestra el aviso de Frappe en «tú» («Empieza a escribir…»): pendiente de KF-21.3.
+- Los motivos del parser son técnicos («JSON inválido: Expecting property name…»); traducirlos queda para después.
 
 ### KF-25.2 · Entrega y revisión · 2026-12-08
 

@@ -1,0 +1,183 @@
+#page-subir-dte-compra .page-form .frappe-control[data-fieldname="company"],
+.kf-subida-selector-empresa {
+	flex: 0 1 440px;
+	width: 440px;
+	max-width: 100%;
+}
+
+@media (max-width: 600px) {
+	#page-subir-dte-compra .page-form .frappe-control[data-fieldname="company"],
+	.kf-subida-selector-empresa {
+		flex: 1 1 100%;
+		width: 100%;
+	}
+}
+
+.kf-subida-contenedor {
+	padding: 16px;
+}
+
+.kf-subida-panel {
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+	background: var(--card-bg);
+	padding: 20px;
+}
+
+.kf-subida-zona {
+	border: 2px dashed var(--border-color);
+	border-radius: var(--border-radius-md);
+	background: var(--subtle-fg);
+	padding: 36px 20px;
+	text-align: center;
+	transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.kf-subida-zona.kf-subida-zona-activa {
+	border-color: var(--primary);
+	background: var(--control-bg);
+}
+
+.kf-subida-zona-titulo {
+	font-size: var(--text-lg);
+	font-weight: 600;
+	margin-bottom: 6px;
+}
+
+.kf-subida-input-oculto {
+	display: none;
+}
+
+.kf-subida-seleccion {
+	margin-top: 16px;
+	padding: 12px 14px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-sm);
+	background: var(--subtle-fg);
+}
+
+.kf-subida-seleccion-cabecera {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 8px;
+}
+
+.kf-subida-lista-previa {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	font-size: var(--text-sm);
+}
+
+.kf-subida-lista-previa li {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 3px 0;
+	border-top: 1px solid var(--border-color);
+	word-break: break-word;
+}
+
+.kf-subida-lista-previa li:first-child {
+	border-top: none;
+}
+
+.kf-subida-progreso {
+	margin-top: 16px;
+}
+
+.kf-subida-progreso-texto {
+	font-size: var(--text-sm);
+	font-weight: 500;
+	margin-bottom: 6px;
+}
+
+.kf-subida-acciones {
+	display: flex;
+	gap: 8px;
+	margin-top: 16px;
+}
+
+.kf-subida-alerta {
+	background: var(--bg-yellow);
+	color: var(--text-on-yellow);
+	border: 1px solid var(--yellow-300, #f0c36d);
+	border-radius: var(--border-radius-sm);
+	padding: 10px 14px;
+	margin-bottom: 14px;
+}
+
+.kf-subida-resumen-cabecera {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+	margin-bottom: 16px;
+}
+
+.kf-subida-contadores {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+	gap: 12px;
+	margin-bottom: 18px;
+}
+
+.kf-subida-contador {
+	padding: 12px 14px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-sm);
+	background: var(--subtle-fg);
+}
+
+.kf-subida-contador-valor {
+	font-size: 1.5rem;
+	font-weight: 700;
+	line-height: 1.2;
+}
+
+.kf-subida-contador-etiqueta {
+	font-size: var(--text-xs);
+	color: var(--text-muted);
+	margin-top: 2px;
+}
+
+.kf-contador-creados .kf-subida-contador-valor {
+	color: var(--text-on-green);
+}
+
+.kf-contador-rechazados .kf-subida-contador-valor {
+	color: var(--text-on-red);
+}
+
+.kf-contador-advertencias .kf-subida-contador-valor,
+.kf-contador-fuera .kf-subida-contador-valor {
+	color: var(--text-on-orange, var(--text-on-yellow));
+}
+
+.kf-subida-tabla {
+	width: 100%;
+	margin-bottom: 0;
+}
+
+.kf-subida-tabla th,
+.kf-subida-tabla td {
+	vertical-align: middle;
+}
+
+.kf-subida-celda-nombre {
+	word-break: break-word;
+	font-weight: 500;
+}
+
+.kf-subida-motivo {
+	color: var(--text-on-red);
+}
+
+.kf-subida-lista-advertencias {
+	margin: 0;
+	padding-left: 18px;
+	font-size: var(--text-sm);
+}

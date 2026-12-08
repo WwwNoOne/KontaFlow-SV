@@ -58,6 +58,22 @@
    "child": 1,
    "collapsible": 1,
    "hidden": 0,
+   "icon": "upload",
+   "indent": 0,
+   "is_default_module": 0,
+   "keep_closed": 0,
+   "label": "Subir DTE de compra",
+   "link_type": "Page",
+   "open_in_new_tab": 0,
+   "show_arrow": 0,
+   "type": "Link",
+   "link_to": "subir-dte-compra"
+  },
+  {
+   "added": 0,
+   "child": 1,
+   "collapsible": 1,
+   "hidden": 0,
    "icon": "users",
    "indent": 0,
    "is_default_module": 0,
@@ -418,7 +434,7 @@
    "link_to": "alta-empresa-sv"
   }
  ],
- "modified": "2026-12-08 11:30:00.000000",
+ "modified": "2026-12-08 12:45:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow SV",

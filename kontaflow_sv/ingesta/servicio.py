@@ -40,8 +40,14 @@ def ingestar_dte_compra(company: str, crudo) -> dict:
 		nit_empresa = digitos(frappe.get_cached_value("Company", company, "tax_id"))
 		if not nit_empresa:
 			raise DTEInvalido("La empresa no tiene NIT configurado (campo Tax ID)")
+		es_fse = datos["identificacion"]["tipo_dte"] == TIPO_FSE
+		if not es_fse and datos["emisor"]["nit"] == nit_empresa:
+			raise DTEInvalido(
+				"Este DTE fue emitido por la empresa (es una venta). "
+				"La carga de ventas aún no está disponible."
+			)
 		if datos["receptor"]["nit"] != nit_empresa:
-			parte_empresa = "emisor" if datos["identificacion"]["tipo_dte"] == TIPO_FSE else "receptor"
+			parte_empresa = "emisor" if es_fse else "receptor"
 			raise DTEInvalido(f"El {parte_empresa} del DTE no corresponde a la empresa seleccionada")
 	except DTEInvalido as e:
 		frappe.throw(str(e), title=_("DTE inválido"))
