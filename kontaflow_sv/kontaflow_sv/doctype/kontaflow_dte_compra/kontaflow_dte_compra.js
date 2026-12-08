@@ -168,8 +168,7 @@ async function descargar_original_dte(frm) {
 		});
 		if (!respuesta.ok) {
 			const error = await respuesta.json().catch(() => ({}));
-			const mensajes = JSON.parse(error?._server_messages ?? "[]");
-			frappe.msgprint(mensajes.length ? { message: mensajes } : mensaje_error);
+			kontaflow.mostrar_mensajes_servidor(error, mensaje_error);
 			return;
 		}
 

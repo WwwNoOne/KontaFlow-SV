@@ -50,6 +50,13 @@ def main():
 				cfg["periodo_destino"],
 				motivo=cfg.get("motivo") or "Traslado concurrente",
 			)
+		elif accion == "ingestar_dte":
+			from kontaflow_sv.ingesta import servicio as ingesta_servicio
+
+			resultado = ingesta_servicio.ingestar_dte_compra(
+				cfg["company"],
+				cfg["crudo"],
+			)
 		else:
 			raise ValueError(f"Acción no soportada: {accion}")
 

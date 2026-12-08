@@ -350,7 +350,10 @@ class TestProcesamientoLoteSimulado(unittest.TestCase):
 		self.assertEqual(salida[1]["dte"], "EMP-OK")
 		ff.log_error.assert_called_once()
 
-	def test_error_inesperado_confirma_log_error_antes_del_siguiente_archivo(self):
+	def test_error_inesperado_registra_error_y_cierra_transaccion_limpia_antes_del_siguiente_archivo(self):
+		"""Verifica que tras un error inesperado se revierte, se registra el Error Log y se cierra
+		la transacción limpia antes de procesar el siguiente archivo.
+		"""
 		ff = _frappe_falso()
 		ff.db.get_value.return_value = {}
 		eventos: list[str] = []

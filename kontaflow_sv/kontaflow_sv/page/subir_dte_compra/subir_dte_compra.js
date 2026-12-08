@@ -319,18 +319,46 @@ kontaflow.SubirDTECompra = class SubirDTECompra {
 					break;
 				}
 				const payload = [];
+				const enviados = [];
 				for (const item of tanda) {
 					if (this._cancelado || this._id_subida !== id_subida) {
 						break;
 					}
-					const buffer = await item.archivo.arrayBuffer();
+					let buffer;
+					try {
+						buffer = await item.archivo.arrayBuffer();
+					} catch {
+						if (this._id_subida !== id_subida) {
+							return;
+						}
+						this.resultados[item.idx] = {
+							nombre: item.nombre,
+							resultado: "rechazado",
+							motivo: __("No se pudo leer el archivo desde su equipo."),
+							dte: null,
+							codigo_generacion: null,
+							tipo_dte: null,
+							fecha_emision: null,
+							periodo: null,
+							periodo_titulo: null,
+							fuera_de_periodo: false,
+							advertencias: [],
+						};
+						this.procesados += 1;
+						this.actualizar_progreso();
+						continue;
+					}
 					payload.push({
 						nombre: item.nombre,
 						contenido_base64: bytes_a_base64(buffer),
 					});
+					enviados.push(item);
 				}
 				if (this._cancelado || this._id_subida !== id_subida) {
 					break;
+				}
+				if (!enviados.length) {
+					continue;
 				}
 
 				const res = await frappe.call({
@@ -347,7 +375,7 @@ kontaflow.SubirDTECompra = class SubirDTECompra {
 				}
 
 				const respuesta = Array.isArray(res?.message) ? res.message : [];
-				tanda.forEach((item, pos) => {
+				enviados.forEach((item, pos) => {
 					const fila = respuesta[pos] || {
 						nombre: item.nombre,
 						resultado: "rechazado",

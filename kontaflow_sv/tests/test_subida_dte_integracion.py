@@ -243,7 +243,10 @@ class TestSubidaDTEIntegracion(IntegrationTestCase):
 		for nombre in frappe.get_all("Error Log", filters={"method": titulo}, pluck="name"):
 			frappe.delete_doc("Error Log", nombre, ignore_permissions=True)
 
-	def test_error_inesperado_persiste_error_log_tras_fallo_posterior(self):
+	def test_error_inesperado_registra_error_log_y_deja_transaccion_limpia_tras_fallo_posterior(self):
+		"""Verifica que el Error Log persiste (en la base de registros SQLite) y la transacción
+		de MariaDB queda limpia sin documentos parciales aunque falle un archivo posterior.
+		"""
 		nombre_fallo = f"inesperado_{self.fx.token}.json"
 		titulo_error = f"Error inesperado al ingestar DTE ({nombre_fallo})"[:140]
 		self.addCleanup(self._borrar_error_log, titulo_error)
@@ -268,7 +271,8 @@ class TestSubidaDTEIntegracion(IntegrationTestCase):
 		self.assertEqual(resultados[0]["motivo"], modulo_lote.MOTIVO_ERROR_INESPERADO)
 		self.assertEqual(resultados[1]["resultado"], "rechazado")
 
-		# El Error Log debe seguir registrado pese al rollback provocado por el archivo inválido
-		# posterior (vive en la base de registros, que confirma al insertar).
+		# Comprueba que el Error Log persiste (vive en la base de registros SQLite, que confirma
+		# al insertar) y que la transacción de MariaDB quedó limpia sin registros parciales.
 		frappe.db.rollback()
 		self.assertTrue(frappe.get_all("Error Log", filters={"method": titulo_error}, pluck="name"))
+		self.assertEqual(frappe.db.count(DOCTYPE, {"company": self.empresa_a.name}), 0)

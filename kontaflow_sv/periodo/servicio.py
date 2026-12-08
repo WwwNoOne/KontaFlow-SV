@@ -12,7 +12,6 @@ from frappe.utils import getdate, now_datetime, nowdate
 from kontaflow_sv.bandeja.reglas import (
 	ESTADO_DESCARTADO,
 	ESTADOS_POR_REVISAR,
-	MENSAJE_CONFLICTO_CONCURRENTE,
 )
 from kontaflow_sv.ingesta.servicio import _tiene_acceso
 from kontaflow_sv.periodo.reglas import (
@@ -20,6 +19,7 @@ from kontaflow_sv.periodo.reglas import (
 	ESTADO_ABIERTO,
 	ESTADO_CERRADO,
 	ESTADO_EN_REVISION,
+	ESTADOS_ADMITEN_DTE,
 	ErrorPermisoTransicion,
 	ErrorTransicion,
 	calcular_totales_dte,
@@ -33,6 +33,12 @@ from kontaflow_sv.periodo.reglas import (
 DOCTYPE_PERIODO = "KontaFlow Periodo"
 DOCTYPE_DTE_COMPRA = "KontaFlow DTE Compra"
 DOCTYPE_ACCOUNTING_PERIOD = "Accounting Period"
+MAX_INTENTOS_ASIGNACION_PERIODO = 12
+
+
+def mensaje_conflicto_concurrente() -> str:
+	"""Devuelve el mensaje traducible para conflictos concurrentes entre período y DTE."""
+	return _("Otro usuario modificó el período o sus DTE mientras se procesaba. Intente de nuevo.")
 
 
 def _verificar_acceso_empresa(company: str) -> None:
@@ -151,21 +157,77 @@ def obtener_o_crear_periodo(company: str, anio: int | str, mes: int | str) -> di
 	}
 
 
-def asignar_periodo_para_dte(company: str, fecha_emision: date | str) -> tuple[str, bool]:
-	"""Resuelve y asegura el período que corresponde a un DTE de compra de ``company``.
+def _bloquear_periodo_para_ingesta(nombre: str) -> dict | None:
+	"""Bloquea la fila del período con ``FOR UPDATE`` y devuelve su ``name`` y ``estado`` actuales.
+
+	Respeta el orden único de bloqueo del sistema: períodos (por ``name`` ascendente) → DTE,
+	ejecutándose siempre antes de insertar el DTE.
+	"""
+	filas = frappe.db.sql(
+		f"SELECT `name`, `estado` FROM `tab{DOCTYPE_PERIODO}` WHERE `name` = %(name)s FOR UPDATE",
+		{"name": nombre},
+		as_dict=True,
+	)
+	return dict(filas[0]) if filas else None
+
+
+def asignar_periodo_para_dte(
+	company: str,
+	fecha_emision: date | str,
+	*,
+	max_intentos: int = MAX_INTENTOS_ASIGNACION_PERIODO,
+) -> tuple[str, bool]:
+	"""Resuelve, asegura y bloquea (``FOR UPDATE``) el período que corresponde a un DTE de compra.
+
+	Debe ejecutarse antes de cualquier escritura de la transacción (restricción de
+	``obtener_o_crear_periodo``) y antes de insertar el DTE, manteniendo el orden de bloqueo
+	períodos (por ``name`` ascendente) → DTE.
 
 	Devuelve ``(nombre_periodo, fuera_de_periodo)``.
 	"""
-	try:
-		anio, mes, fuera_de_periodo = resolver_periodo_para_fecha(
-			fecha_emision,
-			lambda a, m: _estado_periodo_existente(company, a, m),
-		)
-	except ErrorTransicion as exc:
-		frappe.throw(str(exc), title=_("Período no disponible"))
+	estados_bloqueados: dict[tuple[int, int], str] = {}
 
-	periodo = obtener_o_crear_periodo(company, anio, mes)
-	return periodo["name"], fuera_de_periodo
+	def _estado_para_resolucion(anio: int, mes: int) -> str | None:
+		if (anio, mes) in estados_bloqueados:
+			return estados_bloqueados[(anio, mes)]
+		return _estado_periodo_existente(company, anio, mes)
+
+	for _intento in range(max_intentos):
+		try:
+			anio, mes, fuera_de_periodo = resolver_periodo_para_fecha(
+				fecha_emision,
+				_estado_para_resolucion,
+			)
+		except ErrorTransicion as exc:
+			frappe.throw(str(exc), title=_("Período no disponible"))
+
+		try:
+			periodo = obtener_o_crear_periodo(company, anio, mes)
+			bloqueado = _bloquear_periodo_para_ingesta(periodo["name"])
+		except frappe.QueryDeadlockError:
+			frappe.db.rollback()
+			frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))
+
+		if not bloqueado:
+			frappe.db.rollback()
+			frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))
+
+		estado_actual = bloqueado["estado"]
+		if estado_actual in ESTADOS_ADMITEN_DTE:
+			return bloqueado["name"], fuera_de_periodo
+
+		# El período se declaró o cerró antes de adquirir el bloqueo: se registra el estado real
+		# leído con FOR UPDATE (visible aunque la instantánea REPEATABLE READ sea anterior) y se
+		# vuelve a resolver hacia el siguiente período disponible.
+		estados_bloqueados[(anio, mes)] = estado_actual
+
+	frappe.throw(
+		_(
+			"No se pudo reservar un período abierto para el documento porque los períodos "
+			"disponibles cambiaron mientras se procesaba. Intente de nuevo."
+		),
+		title=_("Período no disponible"),
+	)
 
 
 def periodo_de(company: str, anio: int | str, mes: int | str) -> dict:
@@ -284,7 +346,7 @@ def cambiar_estado_periodo(periodo: str, nuevo_estado: str, motivo: str = "") ->
 		doc = _cargar_periodo_autorizado(periodo, for_update=True)
 	except frappe.QueryDeadlockError:
 		frappe.db.rollback()
-		frappe.throw(_(MENSAJE_CONFLICTO_CONCURRENTE), title=_("Conflicto concurrente"))
+		frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))
 	estado_anterior = doc.estado
 	usuario = frappe.session.user
 	es_admin = usuario == "Administrator"
@@ -336,12 +398,15 @@ def cambiar_estado_periodo(periodo: str, nuevo_estado: str, motivo: str = "") ->
 		# Con innodb_snapshot_isolation = ON (error 1020) o interbloqueo (1213), el motor ya
 		# revirtió toda la transacción (savepoint incluido); no se intenta rollback al savepoint.
 		frappe.db.rollback()
-		frappe.throw(_(MENSAJE_CONFLICTO_CONCURRENTE), title=_("Conflicto concurrente"))
+		frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))
 	except Exception:
 		try:
 			frappe.db.rollback(save_point=punto_guardado)
 		except Exception:
-			pass
+			frappe.log_error(
+				title=f"Error al revertir savepoint de período ({doc.name})"[:140],
+				message=frappe.get_traceback(),
+			)
 		raise
 
 	return {

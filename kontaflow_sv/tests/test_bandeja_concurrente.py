@@ -281,3 +281,63 @@ class TestBandejaConcurrente(IntegrationTestCase):
 			self.assertEqual(periodo_doc.cantidad_dte, 1)
 			self.assertEqual(D(str(periodo_doc.total_gravado)), D("100"))
 			self.assertEqual(D(str(periodo_doc.iva_credito)), D("13"))
+
+	def test_cierre_concurrente_no_permite_ingesta_en_periodo_cerrado(self):
+		"""Cierre de período en curso con espera antes del commit frente a ingesta concurrente.
+
+		Mutación que detecta: omitir el bloqueo FOR UPDATE y la revalidación de estado en
+		asignar_periodo_para_dte (permitiría insertar el nuevo DTE en mayo ya cerrado, fuera
+		de sus totales congelados).
+		"""
+		self._ingestar(5, "2025-05-10", gravada="100.00")
+		mayo = f"{self.abbr}-2025-05"
+		junio = f"{self.abbr}-2025-06"
+		periodo_servicio.cambiar_estado_periodo(mayo, "En revisión")
+		frappe.db.commit()
+
+		crudo_nuevo = ccf_con_importes(6, "2025-05-15", receptor_nit=NIT_EMPRESA_CONC, gravada="250.00")
+
+		res_cierre, res_ingesta = self._lanzar(
+			[
+				{
+					"accion": "cerrar_periodo",
+					"usuario": self.manager,
+					"periodo": mayo,
+					"desde_en_revision": True,
+					"retraso": 0.0,
+					"espera_antes_commit": 2.0,
+				},
+				{
+					"accion": "ingestar_dte",
+					"usuario": self.manager,
+					"company": self.empresa,
+					"crudo": crudo_nuevo,
+					"retraso": 0.5,
+				},
+			]
+		)
+
+		self.assertEqual(res_cierre["estado"], "ok", res_cierre)
+		snapshot_on = _snapshot_isolation_activo()
+		if snapshot_on is False:
+			self.assertEqual(res_ingesta["estado"], "ok", res_ingesta)
+		else:
+			self.assertIn(res_ingesta["estado"], ("ok", "conflicto"), res_ingesta)
+			if res_ingesta["estado"] == "conflicto":
+				self.assertIn(MENSAJE_CONFLICTO_CONCURRENTE, res_ingesta["mensaje"])
+
+		periodo_mayo = frappe.get_doc(DOCTYPE_PERIODO, mayo)
+		self.assertEqual(periodo_mayo.estado, "Cerrado")
+		self.assertEqual(periodo_mayo.cantidad_dte, 1)
+		self.assertEqual(D(str(periodo_mayo.total_gravado)), D("100"))
+		self.assertEqual(D(str(periodo_mayo.iva_credito)), D("13"))
+		# Nunca puede quedar el nuevo DTE dentro del período cerrado.
+		self.assertEqual(frappe.db.count(DOCTYPE_DTE, {"company": self.empresa, "periodo": mayo}), 1)
+
+		if res_ingesta["estado"] == "ok":
+			dte_nuevo = res_ingesta["resultado"]["name"]
+			self.assertEqual(frappe.db.get_value(DOCTYPE_DTE, dte_nuevo, "periodo"), junio)
+			self.assertEqual(frappe.db.get_value(DOCTYPE_DTE, dte_nuevo, "fuera_de_periodo"), 1)
+			self.assertEqual(frappe.db.count(DOCTYPE_DTE, {"company": self.empresa}), 2)
+		else:
+			self.assertEqual(frappe.db.count(DOCTYPE_DTE, {"company": self.empresa}), 1)

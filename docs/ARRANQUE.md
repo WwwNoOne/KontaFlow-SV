@@ -61,6 +61,7 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-08.1b | Gemini (ejecutor) | Pendiente, sin encargo (fase 1, antes de KF-09) | **CAT-008 Distrito** en los catálogos de Hacienda y campo distrito en Company, Supplier y Customer, filtrado por municipio. La recepción de DTE v4 ya funciona y lee el distrito (`test_dte_compra_parser_v4`); hace falta para guardar la dirección completa del proveedor que crea KF-09. Los demás catálogos 2.0 (CAT-023, 027, 028, 033) solo hacen falta para emitir, que queda fuera. |
 | KF-25 | Gemini (ejecutor) | **KF-25.1 hecha (`9fa8e6a`); KF-25.2 hecha, pendiente de commit** (2026-12-08; ver «KF-25.2 · Entrega y revisión»; ver «KF-25.1 · Entrega y revisión»; encargo [`KF-25.md`](encargos/KF-25.md)). Decisiones del 2026-12-08: un DTE de un mes declarado o cerrado entra al primer período posterior abierto, marcado «fuera de período»; al cerrar se bloquea ERPNext con su `Accounting Period`. KF-25.2 (libro por período) va después | **Período contable**: `KontaFlow Período` (empresa + año + mes, único) con estados Abierto → En revisión → Declarado → Cerrado, checklist calculado (compras revisadas, ventas cargadas, libros y anexos generados), totales congelados al cerrar y reapertura con motivo y bitácora. Un período cerrado no admite documentos nuevos; un DTE atrasado entra marcado «fuera de período». La bandeja, los libros y el F-07 se eligen por período en lugar de escribir `AAAA-MM`. |
 | KF-27 | Gemini (ejecutor) | **Hecha: KF-27.1 (`72b9783`); KF-27.2 pendiente de commit** (2026-12-08; ver «KF-27.2 · Entrega y revisión»; ver «KF-27.1 · Entrega y revisión»; encargo [`KF-27.md`](encargos/KF-27.md)). Decisiones del 2026-12-08: mover un DTE solo entre su mes de emisión y tres meses después (pendiente de confirmar con el auditor, art. 64 de la Ley de IVA); descartar y restaurar solo Accounts Manager; el original se descarga desde el registro, sin adjunto. KF-27.2 (interfaz) va después | **Bandeja de compras**: estados del DTE recibido (Recibido · En revisión · Aprobado · Contabilizado · Descartado) sin tocar la inmutabilidad del contenido; acciones (descartar con motivo, ver el original, descargar el JSON); el JSON original también como **archivo adjunto** (conservación de 10 años); filtros por período y advertencias; importes de los ítems en `Currency` en lugar de `Float`. La subida web (KF-11) es su acción principal y la revisión es en dos paneles (DTE ∣ partida) cuando exista KF-10.1. |
+| KF-M2 | Gemini (ejecutor) | **Hecha, pendiente de commit** (2026-12-08; encargo [`KF-M2.md`](encargos/KF-M2.md); ver «KF-M2 · Entrega y revisión») | Menores de KF-25, KF-11 y KF-27: la ingesta bloquea el período frente al cierre (deuda de KF-25.1 y KF-27.1), `_server_messages` legibles, lectura local fallida en la subida, mensajes traducibles, `set_only_once` en el período y `tipo_dte` como lista. |
 | KF-04.4 | Claude (planifica) | Pendiente, sin encargo (fase 1) | **Libro de compras definitivo**: sale de lo **contabilizado**, no de borradores; se genera por período con las columnas Q, R, S y T de KF-05-6 y se congela al cerrar el período. La vista previa actual queda como modo «borrador». Hallazgo de la auditoría: un libro sacado de borradores no se puede defender en una fiscalización. |
 | KF-14.1 | Claude (planifica) | Pendiente, sin encargo (fase 3) | **Sala de impuestos del período**: resumen del F-07 (débito, crédito, percibido, retenido, IVA a pagar) y **anexos 1, 2, 3 y 5** en CSV sin encabezados con el formato de los archivos del auditor; validación antes de descargar y estado de cada anexo (Vacío · Con errores · Válido · Descargado). La app **prepara el archivo y guarda el acuse**; no presenta la declaración. |
 | KF-14.2 | Claude (planifica) | Pendiente; espera al auditor | Anexos restantes del F-07 (7 y siguientes), F-930 y F-14. **Confirmar antes con el auditor el «anexo 7»**: según la auditoría, en el F-07 es la retención del 1 % efectuada al declarante, y las retenciones de renta van en el F-14, no en el F-07. |
@@ -242,6 +243,39 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
+
+### KF-M2 · Entrega y revisión · 2026-12-08
+
+**Ejecutor:** Gemini (`gemini-4-neon-medium`), una iteración. Encargo: [KF-M2](encargos/KF-M2.md).
+
+**Entrega.**
+- **La ingesta bloquea el período** (cierra la deuda de KF-25.1 y KF-27.1). `asignar_periodo_para_dte` resuelve el período, lo bloquea con `SELECT … FOR UPDATE` y vuelve a comprobar su estado con ese dato.
+  - Si ya no admite DTE, resuelve el siguiente: hasta 12 intentos, con error en «usted» al agotarlos.
+  - Se mantiene el orden períodos → DTE.
+  - El error 1020 se convierte en «Otro usuario modificó el período o sus DTE… Intente de nuevo.», que la subida por lotes muestra como rechazado.
+- Función compartida `kontaflow.mostrar_mensajes_servidor` (`public/js/mensajes_servidor.js`, cargada con `app_include_js`; es el único cambio en `hooks.py`). Decodifica `_server_messages` en «Descargar JSON» y en la exportación del libro.
+- Subida web: si un archivo no se puede leer en el navegador, sale rechazado con «No se pudo leer el archivo desde su equipo.» y la tanda sigue.
+- El mensaje de conflicto es traducible (`mensaje_conflicto_concurrente()`). Un fallo del `rollback` al savepoint se registra con `log_error`.
+- `tipo_dte` pasa a `Select` (03, 05, 06, 14), sin cambiar la firma. Empresa, año y mes del período ya tenían `set_only_once` desde KF-27.2.
+- Pruebas de `log_error` renombradas para decir lo que prueban.
+
+**Doble revisión.** Ambos **aprueban** sin bloqueantes. Sonnet comprobó que el `rollback` de la rama OFF dentro del bucle de reintento no vuelve incoherente el resultado: el período devuelto siempre se bloquea y se recomprueba.
+
+**Verificación del orquestador.**
+- Unitarias OK. Gemini no había corrido `test_bandeja_reglas`, cuyas 3 pruebas puras de conflicto se rompían sin sitio: ahora el mensaje usa `_()` y se llama a `log_error`. El orquestador las corrigió simulándolos en `setUp`.
+- El orquestador añadió una prueba de que la constante de clasificación coincide con el mensaje al usuario (menor de Sonnet).
+- `migrate` OK. Integración: ingesta 51, período 16, subida 6 y bandeja 20, todo OK.
+- Concurrencia (`test_bandeja_concurrente`, con el caso nuevo de ingesta contra cierre): 4/4 con aislamiento ON y OFF.
+- Mutación: sin la recomprobación del estado del período bloqueado, falla en OFF. En ON el 1020 corta antes, que es un desenlace seguro.
+- Suite completa: 152 (14 omitidas), 260 de integración y 269 unitarias, todo OK. Sin restos.
+- Navegador:
+  - el filtro «Tipo de DTE» es una lista con 03, 05, 06 y 14;
+  - una descarga denegada muestra «No tiene acceso al DTE indicado.», sin JSON crudo;
+  - una subida con un archivo ilegible lo rechaza con su motivo y crea el otro.
+
+**Pendientes (menores).**
+- `mostrar_mensajes_servidor` pinta el mensaje como HTML, igual que Frappe. Si se reutiliza con mensajes que incluyan datos del archivo (`DTEInvalido`), conviene escapar.
+- Un 1020 en el `insert` del DTE (no en el período) sigue saliendo como «Error inesperado» en el lote. Ya era así.
 
 ### KF-27.2 · Entrega y revisión · 2026-12-08
 

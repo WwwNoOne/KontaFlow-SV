@@ -9,7 +9,6 @@ from frappe.utils import now_datetime
 from kontaflow_sv.bandeja.reglas import (
 	ACCION_CAMBIO_PERIODO,
 	ESTADOS_DTE_TRASLADABLES,
-	MENSAJE_CONFLICTO_CONCURRENTE,
 	ROLES_REVISION,
 	ErrorPermisoDTE,
 	ErrorTransicionDTE,
@@ -21,6 +20,7 @@ from kontaflow_sv.bandeja.reglas import (
 )
 from kontaflow_sv.ingesta.servicio import _tiene_acceso
 from kontaflow_sv.periodo.reglas import ESTADOS_ADMITEN_DTE, ESTADOS_BLOQUEAN_DTE
+from kontaflow_sv.periodo.servicio import mensaje_conflicto_concurrente
 
 DOCTYPE_DTE_COMPRA = "KontaFlow DTE Compra"
 DOCTYPE_PERIODO = "KontaFlow Periodo"
@@ -51,9 +51,10 @@ def _bloquear_periodos(nombres: list[str | None]) -> dict[str, frappe._dict]:
 	"""Bloquea los períodos implicados en orden ascendente por ``name`` con lectura bloqueante.
 
 	Orden único de bloqueo en todo el sistema: períodos (por ``name`` ascendente) → DTE.
-	Tanto la bandeja (``cambiar_estado_dte``, ``mover_dte_de_periodo``) como el cierre
-	(``cambiar_estado_periodo``) respetan este mismo orden, evitando interbloqueos circulares
-	entre traslados simultáneos o entre la bandeja y el cierre del período.
+	Tanto la ingesta (``asignar_periodo_para_dte``), la bandeja (``cambiar_estado_dte``,
+	``mover_dte_de_periodo``) como el cierre (``cambiar_estado_periodo``) respetan este mismo
+	orden, evitando interbloqueos circulares entre traslados simultáneos o entre la ingesta,
+	la bandeja y el cierre del período.
 
 	La lectura bloqueante (``FOR UPDATE``) es necesaria en ``REPEATABLE READ`` para esperar a
 	cualquier transacción en curso y leer los datos recién confirmados en lugar de la instantánea
@@ -138,7 +139,7 @@ def cambiar_estado_dte(dte: str, nuevo_estado: str, motivo: str = "") -> dict:
 		doc.save(ignore_permissions=True)
 	except frappe.QueryDeadlockError:
 		frappe.db.rollback()
-		frappe.throw(_(MENSAJE_CONFLICTO_CONCURRENTE), title=_("Conflicto concurrente"))
+		frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))
 
 	return {
 		"name": doc.name,
@@ -218,7 +219,7 @@ def mover_dte_de_periodo(dte: str, periodo_destino: str, motivo: str) -> dict:
 		doc.save(ignore_permissions=True)
 	except frappe.QueryDeadlockError:
 		frappe.db.rollback()
-		frappe.throw(_(MENSAJE_CONFLICTO_CONCURRENTE), title=_("Conflicto concurrente"))
+		frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))
 
 	return {
 		"name": doc.name,

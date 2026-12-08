@@ -291,6 +291,16 @@ class TestBandejaReglas(unittest.TestCase):
 class TestManejoConflictosServicio(unittest.TestCase):
 	"""Pruebas unitarias con mock del manejo de QueryDeadlockError y rollback al savepoint."""
 
+	def setUp(self):
+		# Sin sitio de Frappe: el mensaje de conflicto (``_()`` en periodo.servicio) y ``log_error``
+		# necesitan caché y registro, así que se simulan.
+		for parche in (patch.object(periodo_servicio, "_", side_effect=lambda texto: texto),):
+			parche.start()
+			self.addCleanup(parche.stop)
+		parche_log = patch.object(frappe, "log_error")
+		self.log_error = parche_log.start()
+		self.addCleanup(parche_log.stop)
+
 	@staticmethod
 	def _throw_falso(msg, exc=frappe.ValidationError, **_kwargs):
 		raise exc(msg)
@@ -359,6 +369,7 @@ class TestManejoConflictosServicio(unittest.TestCase):
 
 		self.assertEqual(str(cm.exception), "fallo original del cierre")
 		mock_db.rollback.assert_called_once_with(save_point="kf_periodo_transicion")
+		self.log_error.assert_called_once()
 
 	def test_cambiar_estado_dte_deadlock_revierte_y_lanza_mensaje(self):
 		"""Mutación que detecta: omitir la captura de QueryDeadlockError o el rollback en cambiar_estado_dte."""

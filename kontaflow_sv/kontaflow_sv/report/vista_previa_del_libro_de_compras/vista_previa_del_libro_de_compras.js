@@ -48,12 +48,11 @@ frappe.query_reports["Vista previa del Libro de Compras"] = {
 				});
 				if (!respuesta.ok) {
 					const error = await respuesta.json().catch(() => ({}));
-					const mensajes = JSON.parse(error?._server_messages ?? "[]");
 					const aviso =
 						respuesta.status === 403
 							? __("No tiene permiso para exportar el libro de compras.")
 							: mensajeError;
-					frappe.msgprint(mensajes.length ? { message: mensajes } : aviso);
+					kontaflow.mostrar_mensajes_servidor(error, aviso);
 					return;
 				}
 
