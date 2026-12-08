@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import uuid
 from io import BytesIO
+from unittest import mock
 
 import frappe
 import openpyxl
 from frappe.tests import IntegrationTestCase
 
 from kontaflow_sv.api import importar_catalogo_cuentas
+from kontaflow_sv.catalogo_cuentas.nucleo import MENSAJE_ARCHIVO_ILEGIBLE
+from kontaflow_sv.configuracion.alta_empresa import CAMPO_MARCA_CATALOGO
 from kontaflow_sv.tests.fixtures import FixturesDePrueba
 
 
@@ -328,3 +331,86 @@ class TestCatalogoCuentasIntegracion(IntegrationTestCase):
 		numeros = set(frappe.get_all("Account", filters={"company": empresa.name}, pluck="account_number"))
 		self.assertEqual(len(numeros), resultado["resumen"]["total_cuentas"])
 		self.assertFalse(frappe.local.flags.get("ignore_update_nsm"))
+
+	def test_fallo_a_mitad_de_create_charts_mantiene_catalogo_y_no_fija_marca(self):
+		empresa = self.fx.empresa("ERR", None)
+		file_url = self._subir_xlsx("err_charts", _catalogo_ficticio())
+
+		cuentas_antes = set(frappe.get_all("Account", filters={"company": empresa.name}, pluck="name"))
+		self.assertGreater(len(cuentas_antes), 0)
+		self.assertFalse(frappe.db.get_value("Company", empresa.name, CAMPO_MARCA_CATALOGO))
+
+		previo_root = frappe.local.flags.get("ignore_root_company_validation")
+		previo_nsm = frappe.local.flags.get("ignore_update_nsm")
+
+		def _fallar_a_mitad(*_args, **_kwargs):
+			frappe.local.flags.ignore_update_nsm = "activada-por-create_charts"
+			frappe.local.flags.ignore_root_company_validation = "activada-por-create_charts"
+			raise RuntimeError("Fallo simulado a mitad de create_charts")
+
+		try:
+			with mock.patch(
+				"kontaflow_sv.catalogo_cuentas.servicio.create_charts",
+				side_effect=_fallar_a_mitad,
+			):
+				with self.assertRaisesRegex(RuntimeError, "Fallo simulado"):
+					importar_catalogo_cuentas(
+						company=empresa.name,
+						file_url=file_url,
+						mapa_clases={"6": "Equity"},
+						confirmar=1,
+					)
+
+			cuentas_despues = set(frappe.get_all("Account", filters={"company": empresa.name}, pluck="name"))
+			self.assertEqual(cuentas_despues, cuentas_antes)
+			self.assertFalse(frappe.db.get_value("Company", empresa.name, CAMPO_MARCA_CATALOGO))
+			self.assertEqual(frappe.local.flags.get("ignore_update_nsm"), previo_nsm)
+			self.assertEqual(frappe.local.flags.get("ignore_root_company_validation"), previo_root)
+		finally:
+			frappe.local.flags.ignore_root_company_validation = previo_root
+			frappe.local.flags.ignore_update_nsm = previo_nsm
+
+	def test_json_invalido_en_mapa_clases_y_excluir_clases_por_api(self):
+		empresa = self.fx.empresa("JSN", None)
+		file_url = self._subir_xlsx("json_bad", _catalogo_ficticio())
+
+		with self.assertRaisesRegex(frappe.ValidationError, "mapa de clases no es un JSON válido"):
+			importar_catalogo_cuentas(
+				company=empresa.name,
+				file_url=file_url,
+				mapa_clases="{json invalido",
+				confirmar=0,
+			)
+
+		with self.assertRaisesRegex(frappe.ValidationError, "clases excluidas no es un JSON válido"):
+			importar_catalogo_cuentas(
+				company=empresa.name,
+				file_url=file_url,
+				excluir_clases="[6, invalido",
+				confirmar=0,
+			)
+
+	def test_archivo_ilegible_muestra_mensaje_en_usted_y_registra_detalle_tecnico(self):
+		empresa = self.fx.empresa("ILG", None)
+		doc = frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": f"kf_coa_ilegible_{self.token}.xls",
+				"content": b"contenido que no es un libro excel",
+				"is_private": 0,
+			}
+		).insert(ignore_permissions=True)
+		self.archivos_creados.append(doc.name)
+
+		with mock.patch("kontaflow_sv.catalogo_cuentas.servicio.frappe.log_error") as mock_log:
+			previa = importar_catalogo_cuentas(
+				company=empresa.name,
+				file_url=doc.file_url,
+				confirmar=0,
+			)
+
+		self.assertFalse(previa["valido"])
+		self.assertEqual(previa["errores"], [MENSAJE_ARCHIVO_ILEGIBLE])
+		mock_log.assert_called_once()
+		kwargs = mock_log.call_args.kwargs
+		self.assertIn(".xls", kwargs.get("message", ""))

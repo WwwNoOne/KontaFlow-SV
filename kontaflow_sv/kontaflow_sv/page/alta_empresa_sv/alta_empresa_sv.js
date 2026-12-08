@@ -84,6 +84,9 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 		this.paso_activo = null;
 		this.resaltar_papel = null;
 		this.papeles_cache = null;
+		this.campos_fiscales_cache = null;
+		this._campos_fiscales_promesa = null;
+		this._abriendo_nueva_empresa = false;
 		this._actualizando_selector = false;
 		this._cargando_company = null;
 		this._catalogo_estado = {
@@ -433,197 +436,237 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 		}
 	}
 
-	abrir_dialogo_nueva_empresa() {
-		if (!this.es_system_manager()) {
-			return;
+	obtener_campos_fiscales() {
+		if (this.campos_fiscales_cache) {
+			return Promise.resolve(this.campos_fiscales_cache);
 		}
-		const dialogo = new frappe.ui.Dialog({
-			title: __("Nueva empresa SV"),
-			size: "large",
-			fields: [
-				{
-					fieldname: "company_name",
-					label: __("Nombre de la empresa"),
-					fieldtype: "Data",
-					reqd: 1,
-				},
-				{
-					fieldname: "abbr",
-					label: __("Abreviatura (opcional)"),
-					fieldtype: "Data",
-				},
-				{
-					fieldname: "tax_id",
-					label: __("NIT / DUI (Tax ID)"),
-					fieldtype: "Data",
-				},
-				{
-					fieldtype: "Section Break",
-					label: __("Datos fiscales SV"),
-				},
-				{
-					fieldname: "kf_tipo_documento",
-					label: __("Tipo de documento de identificación"),
-					fieldtype: "Link",
-					options: "KontaFlow Catalogo Hacienda",
-					get_query: () => ({
-						filters: { catalogo: "CAT-022", activo: 1 },
-					}),
-				},
-				{
-					fieldname: "kf_nrc",
-					label: __("NRC"),
-					fieldtype: "Data",
-				},
-				{
-					fieldname: "kf_actividad_economica",
-					label: __("Actividad económica"),
-					fieldtype: "Link",
-					options: "KontaFlow Catalogo Hacienda",
-					get_query: () => ({
-						filters: { catalogo: "CAT-019", activo: 1 },
-					}),
-				},
-				{
-					fieldtype: "Column Break",
-				},
-				{
-					fieldname: "kf_tipo_contribuyente",
-					label: __("Tipo de contribuyente"),
-					fieldtype: "Select",
-					options: ["", "Gran contribuyente", "Mediano contribuyente", "Otro contribuyente"],
-				},
-				{
-					fieldname: "kf_departamento",
-					label: __("Departamento"),
-					fieldtype: "Link",
-					options: "KontaFlow Catalogo Hacienda",
-					get_query: () => ({
-						filters: { catalogo: "CAT-012", activo: 1 },
-					}),
-					onchange: () => {
-						if (dialogo.get_value("kf_municipio")) {
-							dialogo.set_value("kf_municipio", "");
-						}
-					},
-				},
-				{
-					fieldname: "kf_municipio",
-					label: __("Municipio"),
-					fieldtype: "Link",
-					options: "KontaFlow Catalogo Hacienda",
-					depends_on: "eval:doc.kf_departamento",
-					get_query: () => {
-						const depto = dialogo.get_value("kf_departamento") || "";
-						const codigo_depto =
-							depto === "CAT-012-00" ? "" : depto.replace(/^CAT-012-/, "");
-						return {
-							filters: {
-								catalogo: "CAT-013",
-								activo: 1,
-								departamento: codigo_depto,
-							},
-						};
-					},
-				},
-				{
-					fieldtype: "Section Break",
-				},
-				{
-					fieldname: "lleva_inventario",
-					label: __("Lleva inventario"),
-					fieldtype: "Check",
-					default: 0,
-				},
-				{
-					fieldname: "vista_previa_html",
-					fieldtype: "HTML",
-				},
-			],
-			primary_action_label: __("Crear"),
-			primary_action: () => {
-				const datos = this.leer_datos_dialogo_empresa(dialogo);
-				if (!datos.company_name) {
-					frappe.msgprint(__("El nombre de la empresa es obligatorio."));
-					return;
-				}
-				frappe.confirm(
-					__("¿Desea crear la empresa «{0}»?", [escapar(datos.company_name)]),
-					async () => {
-						try {
-							const res = await frappe.call({
-								method: "kontaflow_sv.api.crear_empresa_sv",
-								args: { datos, confirmar: 1 },
-								freeze: true,
-								freeze_message: __("Creando empresa..."),
-							});
-							const salida = res.message;
-							if (salida && salida.company) {
-								dialogo.hide();
-								frappe.show_alert({
-									message: __("Empresa «{0}» creada.", [escapar(salida.company)]),
-									indicator: "green",
-								});
-								this.seleccionar_empresa(salida.company, {
-									actualizar_ruta: true,
-									forzar: true,
-								});
-							}
-						} catch {
-							// Error del servidor mostrado por Frappe tal cual llega.
-						}
-					}
-				);
-			},
-			secondary_action_label: __("Vista previa"),
-			secondary_action: async () => {
-				const datos = this.leer_datos_dialogo_empresa(dialogo);
-				const $preview = dialogo.fields_dict.vista_previa_html.$wrapper;
-				$preview.html(`<div class="text-muted">${escapar(__("Consultando vista previa..."))}</div>`);
+		if (!this._campos_fiscales_promesa) {
+			this._campos_fiscales_promesa = (async () => {
 				try {
 					const res = await frappe.call({
-						method: "kontaflow_sv.api.crear_empresa_sv",
-						args: { datos, confirmar: 0 },
+						method: "kontaflow_sv.api.definicion_campos_fiscales",
+						type: "GET",
 					});
-					const salida = res.message || {};
-					const datos_plan = salida.datos || {};
-					const resumen = `
-						<div class="kf-alta-preview">
-							<div><strong>${escapar(__("Vista previa de la empresa"))}</strong></div>
-							<ul class="mb-0 mt-2">
-								<li>${escapar(__("Nombre"))}: ${escapar(datos_plan.company_name || "—")}</li>
-								<li>${escapar(__("Abreviatura"))}: ${escapar(datos_plan.abbr || "—")}</li>
-								<li>${escapar(__("País"))}: ${escapar(datos_plan.country || "—")}</li>
-								<li>${escapar(__("Moneda"))}: ${escapar(datos_plan.default_currency || "—")}</li>
-								<li>${escapar(__("Lleva inventario"))}: ${escapar(datos_plan.enable_perpetual_inventory ? __("Sí") : __("No"))}</li>
-							</ul>
-							${renderizar_errores(salida.errores)}
-						</div>
-					`;
-					$preview.html(resumen);
-				} catch {
-					$preview.empty();
+					this.campos_fiscales_cache = res.message || [];
+					return this.campos_fiscales_cache;
+				} finally {
+					this._campos_fiscales_promesa = null;
 				}
-			},
-		});
-
-		dialogo.show();
+			})();
+		}
+		return this._campos_fiscales_promesa;
 	}
 
-	leer_datos_dialogo_empresa(dialogo) {
+	construir_campos_fiscales_dialogo(campos_fiscales, obtener_dialogo) {
+		const dependientes_por_origen = {};
+		for (const campo of campos_fiscales) {
+			const origen = campo.filtro_dependiente?.campo_origen;
+			if (origen) {
+				if (!dependientes_por_origen[origen]) {
+					dependientes_por_origen[origen] = [];
+				}
+				dependientes_por_origen[origen].push(campo.fieldname);
+			}
+		}
+
+		const mitad = Math.ceil(campos_fiscales.length / 2);
+		const salida = [];
+
+		campos_fiscales.forEach((campo, idx) => {
+			if (idx === mitad && campos_fiscales.length > 1) {
+				salida.push({ fieldtype: "Column Break" });
+			}
+
+			const def = {
+				fieldname: campo.fieldname,
+				label: __(campo.label),
+				fieldtype: campo.fieldtype,
+			};
+
+			if (campo.options != null) {
+				def.options = campo.options;
+			}
+			if (campo.depends_on) {
+				def.depends_on = `eval:doc.${campo.depends_on}`;
+			}
+			if (campo.filtros || campo.filtro_dependiente) {
+				def.get_query = () => {
+					const dialogo = obtener_dialogo();
+					const filters = { ...(campo.filtros || {}) };
+					const dep = campo.filtro_dependiente;
+					if (dep) {
+						const valor = dialogo?.get_value(dep.campo_origen) || "";
+						let derivado = valor;
+						if (valor === dep.valor_vacio) {
+							derivado = "";
+						} else if (dep.prefijo_a_quitar && valor.startsWith(dep.prefijo_a_quitar)) {
+							derivado = valor.slice(dep.prefijo_a_quitar.length);
+						}
+						filters[dep.campo_filtro] = derivado;
+					}
+					return { filters };
+				};
+			}
+
+			const dependientes = dependientes_por_origen[campo.fieldname];
+			if (dependientes && dependientes.length) {
+				def.onchange = () => {
+					const dialogo = obtener_dialogo();
+					for (const campo_dep of dependientes) {
+						if (dialogo?.get_value(campo_dep)) {
+							dialogo.set_value(campo_dep, "");
+						}
+					}
+				};
+			}
+
+			salida.push(def);
+		});
+
+		return salida;
+	}
+
+	async abrir_dialogo_nueva_empresa() {
+		if (!this.es_system_manager() || this._abriendo_nueva_empresa) {
+			return;
+		}
+		this._abriendo_nueva_empresa = true;
+		try {
+			let campos_fiscales = [];
+			try {
+				campos_fiscales = await this.obtener_campos_fiscales();
+			} catch {
+				frappe.msgprint(__("No se pudo cargar el formulario de la empresa. Intente de nuevo."));
+				return;
+			}
+
+			let dialogo = null;
+			const campos_fiscales_ui = this.construir_campos_fiscales_dialogo(campos_fiscales, () => dialogo);
+
+			dialogo = new frappe.ui.Dialog({
+				title: __("Nueva empresa SV"),
+				size: "large",
+				fields: [
+					{
+						fieldname: "company_name",
+						label: __("Nombre de la empresa"),
+						fieldtype: "Data",
+						reqd: 1,
+					},
+					{
+						fieldname: "abbr",
+						label: __("Abreviatura (opcional)"),
+						fieldtype: "Data",
+					},
+					{
+						fieldname: "tax_id",
+						label: __("NIT / DUI (Tax ID)"),
+						fieldtype: "Data",
+					},
+					{
+						fieldtype: "Section Break",
+						label: __("Datos fiscales SV"),
+					},
+					...campos_fiscales_ui,
+					{
+						fieldtype: "Section Break",
+					},
+					{
+						fieldname: "lleva_inventario",
+						label: __("Lleva inventario"),
+						fieldtype: "Check",
+						default: 0,
+					},
+					{
+						fieldname: "vista_previa_html",
+						fieldtype: "HTML",
+					},
+				],
+				primary_action_label: __("Crear"),
+				primary_action: () => {
+					const datos = this.leer_datos_dialogo_empresa(dialogo, campos_fiscales);
+					if (!datos.company_name) {
+						frappe.msgprint(__("El nombre de la empresa es obligatorio."));
+						return;
+					}
+					frappe.confirm(
+						__("¿Desea crear la empresa «{0}»?", [escapar(datos.company_name)]),
+						async () => {
+							try {
+								const res = await frappe.call({
+									method: "kontaflow_sv.api.crear_empresa_sv",
+									args: { datos, confirmar: 1 },
+									freeze: true,
+									freeze_message: __("Creando empresa..."),
+								});
+								const salida = res.message;
+								if (salida && salida.company) {
+									dialogo.hide();
+									frappe.show_alert({
+										message: __("Empresa «{0}» creada.", [escapar(salida.company)]),
+										indicator: "green",
+									});
+									this.seleccionar_empresa(salida.company, {
+										actualizar_ruta: true,
+										forzar: true,
+									});
+								}
+							} catch {
+								// Error del servidor mostrado por Frappe tal cual llega.
+							}
+						}
+					);
+				},
+				secondary_action_label: __("Vista previa"),
+				secondary_action: async () => {
+					const datos = this.leer_datos_dialogo_empresa(dialogo, campos_fiscales);
+					const $preview = dialogo.fields_dict.vista_previa_html.$wrapper;
+					$preview.html(`<div class="text-muted">${escapar(__("Consultando vista previa..."))}</div>`);
+					try {
+						const res = await frappe.call({
+							method: "kontaflow_sv.api.crear_empresa_sv",
+							args: { datos, confirmar: 0 },
+						});
+						const salida = res.message || {};
+						const datos_plan = salida.datos || {};
+						const resumen = `
+							<div class="kf-alta-preview">
+								<div><strong>${escapar(__("Vista previa de la empresa"))}</strong></div>
+								<ul class="mb-0 mt-2">
+									<li>${escapar(__("Nombre"))}: ${escapar(datos_plan.company_name || "—")}</li>
+									<li>${escapar(__("Abreviatura"))}: ${escapar(datos_plan.abbr || "—")}</li>
+									<li>${escapar(__("País"))}: ${escapar(datos_plan.country || "—")}</li>
+									<li>${escapar(__("Moneda"))}: ${escapar(datos_plan.default_currency || "—")}</li>
+									<li>${escapar(__("Lleva inventario"))}: ${escapar(datos_plan.enable_perpetual_inventory ? __("Sí") : __("No"))}</li>
+								</ul>
+								${renderizar_errores(salida.errores)}
+							</div>
+						`;
+						$preview.html(resumen);
+					} catch {
+						$preview.empty();
+					}
+				},
+			});
+
+			dialogo.show();
+		} finally {
+			this._abriendo_nueva_empresa = false;
+		}
+	}
+
+	leer_datos_dialogo_empresa(dialogo, campos_fiscales = []) {
 		const v = dialogo.get_values(true) || {};
-		return {
+		const datos = {
 			company_name: (v.company_name || "").trim(),
 			abbr: (v.abbr || "").trim(),
 			tax_id: (v.tax_id || "").trim(),
-			kf_tipo_documento: (v.kf_tipo_documento || "").trim(),
-			kf_nrc: (v.kf_nrc || "").trim(),
-			kf_actividad_economica: (v.kf_actividad_economica || "").trim(),
-			kf_tipo_contribuyente: (v.kf_tipo_contribuyente || "").trim(),
-			kf_departamento: (v.kf_departamento || "").trim(),
-			kf_municipio: (v.kf_municipio || "").trim(),
 			lleva_inventario: v.lleva_inventario ? 1 : 0,
 		};
+		for (const campo of campos_fiscales) {
+			datos[campo.fieldname] = (v[campo.fieldname] || "").trim();
+		}
+		return datos;
 	}
 
 	// ------------------------------------------------------------------

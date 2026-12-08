@@ -8,7 +8,8 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from kontaflow_sv import hooks
-from kontaflow_sv.api import papeles_cuentas_enlace
+from kontaflow_sv.api import definicion_campos_fiscales, papeles_cuentas_enlace
+from kontaflow_sv.configuracion.campos_fiscales import listar_definicion_campos_fiscales
 from kontaflow_sv.configuracion.cuentas_enlace import PAPELES_CUENTA
 
 
@@ -32,3 +33,8 @@ class TestPaginaAltaEmpresaSV(IntegrationTestCase):
 	def test_api_papeles_cuentas_enlace_devuelve_todos_los_papeles(self):
 		listado = papeles_cuentas_enlace()
 		self.assertEqual([p["clave"] for p in listado], [p.clave for p in PAPELES_CUENTA])
+
+	def test_api_definicion_campos_fiscales_devuelve_definicion_en_solo_lectura(self):
+		listado = definicion_campos_fiscales()
+		self.assertEqual(listado, listar_definicion_campos_fiscales())
+		self.assertIn("GET", frappe.allowed_http_methods_for_whitelisted_func[definicion_campos_fiscales])

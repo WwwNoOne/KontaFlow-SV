@@ -44,6 +44,18 @@ class TestSincronizacionCatalogosHacienda(IntegrationTestCase):
 		self.assertEqual(doc.descripcion, "NIT")
 		self.assertEqual(doc.activo, 1)
 
+	def test_restaura_departamento_seccion_y_notas_modificados_a_mano(self):
+		frappe.db.set_value(DOCTYPE_CATALOGO, "CAT-013-05-26", "departamento", "99")
+		frappe.db.set_value(DOCTYPE_CATALOGO, "CAT-015-D4", "seccion", "9")
+		frappe.db.set_value(DOCTYPE_CATALOGO, "CAT-014-22", "notas", "9,9")
+
+		resumen = sincronizar_catalogos()
+		self.assertEqual(resumen, {"creados": 0, "actualizados": 3, "desactivados": 0})
+
+		self.assertEqual(frappe.db.get_value(DOCTYPE_CATALOGO, "CAT-013-05-26", "departamento"), "05")
+		self.assertEqual(frappe.db.get_value(DOCTYPE_CATALOGO, "CAT-015-D4", "seccion"), "1,2")
+		self.assertEqual(frappe.db.get_value(DOCTYPE_CATALOGO, "CAT-014-22", "notas"), "1,4")
+
 	def test_desactiva_registro_fuera_del_json_sin_borrarlo(self):
 		codigo_ficticio = "99"
 		nombre_ficticio = f"CAT-022-{codigo_ficticio}"
@@ -109,3 +121,80 @@ class TestSincronizacionCatalogosHacienda(IntegrationTestCase):
 			frappe.set_user("Administrator")
 			if frappe.db.exists("User", correo):
 				frappe.delete_doc("User", correo, force=True, ignore_permissions=True)
+
+	def test_permisos_escritura_y_borrado_por_rol_en_operaciones_reales(self):
+		token = uuid.uuid4().hex[:6]
+		usuarios_creados: list[str] = []
+		nombre_ficticio = "CAT-022-97"
+
+		def _crear_usuario(sufijo: str, rol: str) -> str:
+			correo = f"kf.cat.{sufijo}.{token}@example.com"
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": correo,
+					"first_name": f"Prueba {sufijo}",
+					"send_welcome_email": 0,
+					"roles": [{"role": rol}],
+				}
+			).insert(ignore_permissions=True)
+			usuarios_creados.append(correo)
+			return correo
+
+		try:
+			for sufijo, rol in (
+				("am", "Accounts Manager"),
+				("au", "Accounts User"),
+				("pu", "Purchase User"),
+			):
+				correo = _crear_usuario(sufijo, rol)
+				frappe.set_user(correo)
+
+				doc = frappe.get_doc(DOCTYPE_CATALOGO, "CAT-022-36")
+				self.assertEqual(doc.descripcion, "NIT")
+				self.assertFalse(frappe.has_permission(DOCTYPE_CATALOGO, "write", doc=doc))
+				self.assertFalse(frappe.has_permission(DOCTYPE_CATALOGO, "delete", doc=doc))
+
+				doc.descripcion = f"Editado por {rol}"
+				with self.assertRaises(frappe.PermissionError):
+					doc.save()
+
+				with self.assertRaises(frappe.PermissionError):
+					frappe.delete_doc(DOCTYPE_CATALOGO, "CAT-022-36")
+
+				frappe.set_user("Administrator")
+				self.assertTrue(frappe.db.exists(DOCTYPE_CATALOGO, "CAT-022-36"))
+				self.assertEqual(frappe.db.get_value(DOCTYPE_CATALOGO, "CAT-022-36", "descripcion"), "NIT")
+
+			correo_sm = _crear_usuario("sm", "System Manager")
+			if frappe.db.exists(DOCTYPE_CATALOGO, nombre_ficticio):
+				frappe.delete_doc(DOCTYPE_CATALOGO, nombre_ficticio, force=True, ignore_permissions=True)
+
+			frappe.set_user(correo_sm)
+			creado = frappe.get_doc(
+				{
+					"doctype": DOCTYPE_CATALOGO,
+					"catalogo": "CAT-022",
+					"codigo": "97",
+					"descripcion": "Temporal System Manager",
+					"activo": 1,
+				}
+			).insert()
+			self.assertEqual(creado.name, nombre_ficticio)
+
+			creado.descripcion = "Temporal editado"
+			creado.save()
+			self.assertEqual(
+				frappe.db.get_value(DOCTYPE_CATALOGO, nombre_ficticio, "descripcion"),
+				"Temporal editado",
+			)
+
+			frappe.delete_doc(DOCTYPE_CATALOGO, nombre_ficticio)
+			self.assertFalse(frappe.db.exists(DOCTYPE_CATALOGO, nombre_ficticio))
+		finally:
+			frappe.set_user("Administrator")
+			if frappe.db.exists(DOCTYPE_CATALOGO, nombre_ficticio):
+				frappe.delete_doc(DOCTYPE_CATALOGO, nombre_ficticio, force=True, ignore_permissions=True)
+			for correo in reversed(usuarios_creados):
+				if frappe.db.exists("User", correo):
+					frappe.delete_doc("User", correo, force=True, ignore_permissions=True)

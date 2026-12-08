@@ -30,6 +30,8 @@ def sincronizar_catalogos(registros: list[dict[str, Any]] | None = None) -> dict
 
 	- Inserta los registros que faltan con ``activo = 1``.
 	- Actualiza ``descripcion``, ``departamento``, ``seccion``, ``notas`` y ``activo`` si cambiaron.
+	- Reactiva (``activo = 1``) cualquier código presente en el JSON aunque haya sido desactivado a
+	  mano, porque ``hacienda.json`` es la fuente de verdad.
 	- Marca ``activo = 0`` los registros de los siete catálogos soportados que ya no están en el JSON
 	  (sin borrarlos).
 	"""

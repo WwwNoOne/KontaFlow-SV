@@ -81,8 +81,11 @@ _CABECERA_FISCAL: dict[str, dict[str, Any]] = {
 # En KontaFlow Catalogo Hacienda, el campo ``departamento`` de CAT-013 guarda el código de dos
 # dígitos (p. ej. ``06``), o vacío para ``CAT-013-00`` (extranjeros), mientras que el enlace
 # ``kf_departamento`` guarda el nombre del registro (``CAT-012-06`` o ``CAT-012-00``).
+CODIGO_DEPARTAMENTO_EXTRANJERO = f"{CATALOGO_DEPARTAMENTO}-00"
+PREFIJO_REGISTRO_DEPARTAMENTO = f"{CATALOGO_DEPARTAMENTO}-"
 _EVAL_DEPARTAMENTO_MUNICIPIO = (
-	"eval:doc.kf_departamento === 'CAT-012-00' ? '' : (doc.kf_departamento || '').replace(/^CAT-012-/, '')"
+	f"eval:doc.kf_departamento === '{CODIGO_DEPARTAMENTO_EXTRANJERO}' "
+	f"? '' : (doc.kf_departamento || '').replace(/^{PREFIJO_REGISTRO_DEPARTAMENTO}/, '')"
 )
 
 
@@ -167,6 +170,58 @@ def _definicion_campos_para(doctype: str) -> list[dict[str, Any]]:
 CAMPOS_FISCALES: dict[str, list[dict[str, Any]]] = {
 	doctype: _definicion_campos_para(doctype) for doctype in DOCTYPES_FISCALES
 }
+
+
+def listar_definicion_campos_fiscales() -> list[dict[str, Any]]:
+	"""Devuelve la definición de los campos fiscales SV (tipo, opciones, catálogo y filtros).
+
+	Permite que la interfaz arme el diálogo «Nueva empresa» desde ``campos_fiscales.py``
+	sin repetir códigos de catálogo, opciones ni reglas de filtrado en el JS.
+	"""
+	salida: list[dict[str, Any]] = []
+	for definicion in CAMPOS_FISCALES["Company"]:
+		fieldname = definicion["fieldname"]
+		if fieldname not in _CAMPOS_KF:
+			continue
+
+		fieldtype = definicion["fieldtype"]
+		catalogo = CAMPOS_ENLACE_CATALOGO[fieldname][0] if fieldname in CAMPOS_ENLACE_CATALOGO else None
+
+		if fieldtype == "Select":
+			options: Any = list(OPCIONES_TIPO_CONTRIBUYENTE)
+		elif fieldtype == "Link":
+			options = definicion["options"]
+		else:
+			options = None
+
+		filtros: dict[str, Any] | None = None
+		filtro_dependiente: dict[str, Any] | None = None
+		if "link_filters" in definicion:
+			filtros = {}
+			for _dt, campo_filtro, _op, valor in json.loads(definicion["link_filters"]):
+				if isinstance(valor, str) and valor.startswith("eval:"):
+					filtro_dependiente = {
+						"campo_origen": definicion.get("depends_on") or "kf_departamento",
+						"campo_filtro": campo_filtro,
+						"valor_vacio": CODIGO_DEPARTAMENTO_EXTRANJERO,
+						"prefijo_a_quitar": PREFIJO_REGISTRO_DEPARTAMENTO,
+					}
+				else:
+					filtros[campo_filtro] = valor
+
+		salida.append(
+			{
+				"fieldname": fieldname,
+				"label": definicion["label"],
+				"fieldtype": fieldtype,
+				"options": options,
+				"catalogo": catalogo,
+				"depends_on": definicion.get("depends_on"),
+				"filtros": filtros,
+				"filtro_dependiente": filtro_dependiente,
+			}
+		)
+	return salida
 
 
 class ErrorValidacionFiscal(ValueError):

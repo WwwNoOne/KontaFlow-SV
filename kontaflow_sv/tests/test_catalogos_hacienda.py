@@ -213,7 +213,6 @@ class TestArchivoHaciendaJson(unittest.TestCase):
 		self.assertEqual(conteos["CAT-015"], 47)
 		self.assertEqual(conteos["CAT-019"], 774)
 		self.assertEqual(conteos["CAT-022"], 5)
-		self.assertGreaterEqual(conteos["CAT-022"], 5)
 
 	def test_registros_clave_del_libro(self):
 		esperados = {
@@ -242,3 +241,12 @@ class TestArchivoHaciendaJson(unittest.TestCase):
 		):
 			self.assertEqual(self.por_nombre[nombre]["descripcion"], desc)
 			self.assertEqual(self.por_nombre[nombre]["notas"], "")
+
+
+class TestHooksSincronizacionCatalogos(unittest.TestCase):
+	def test_hooks_de_sincronizacion_registrados_en_after_install_y_after_migrate(self):
+		from kontaflow_sv import hooks
+
+		ruta_hook = "kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos"
+		self.assertIn(ruta_hook, hooks.after_install)
+		self.assertIn(ruta_hook, hooks.after_migrate)

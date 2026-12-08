@@ -12,6 +12,9 @@ from kontaflow_sv.configuracion.alta_empresa import (
 from kontaflow_sv.configuracion.alta_empresa import (
 	estado_alta_empresa as _estado_alta_empresa,
 )
+from kontaflow_sv.configuracion.campos_fiscales import (
+	listar_definicion_campos_fiscales as _listar_definicion_campos_fiscales,
+)
 from kontaflow_sv.configuracion.crear_cuenta_iva import (
 	crear_cuenta_iva_credito as _crear_cuenta_iva_credito,
 )
@@ -78,6 +81,13 @@ def papeles_cuentas_enlace() -> list[dict]:
 	"""Devuelve la definición ordenada de todos los papeles de cuentas de enlace SV."""
 	frappe.only_for(("Accounts Manager", "System Manager"))
 	return _listar_papeles_cuentas_enlace()
+
+
+@frappe.whitelist()
+def definicion_campos_fiscales() -> list[dict]:
+	"""Devuelve la definición de los campos fiscales SV (tipo, opciones, catálogo y filtros)."""
+	frappe.only_for(("Accounts Manager", "System Manager"))
+	return _listar_definicion_campos_fiscales()
 
 
 @frappe.whitelist()

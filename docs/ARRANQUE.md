@@ -243,6 +243,45 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
 
+### KF-M1 · Entrega y revisión · 2026-12-08
+
+**Ejecutor:** Gemini (`gemini-4-neon-medium`), dos iteraciones. Encargo: [KF-M1](encargos/KF-M1.md).
+
+**Iteración 1 (2026-12-07).** Cierra los menores de KF-08 que no dependen del auditor:
+- catálogos de Hacienda: pruebas de `departamento`, `seccion` y `notas`, de hooks registrados y de permisos de escritura y borrado por rol; docstring de la reactivación; fuera la aserción redundante;
+- campos fiscales: la sección «Datos fiscales SV» contiene solo los `kf_` esperados;
+- importador: mensaje en «usted» para archivos ilegibles con el detalle en `frappe.log_error`; pruebas de fallo a mitad de `create_charts` y de JSON inválido;
+- IVA crédito: prueba del aviso de grupo existente;
+- diálogo «Nueva empresa»: deja de repetir catálogos en el JS; los toma de `api.definicion_campos_fiscales()`.
+
+Los dos revisores la aprobaron con menores. Una prueba de integración fallaba.
+
+**Iteración 2 (2026-12-08).**
+- La prueba de fallo a mitad de `create_charts` compara las banderas contra su valor previo. El `side_effect` las pone a un centinela antes de lanzar el error.
+- «Nueva empresa»: guarda de reentrada, promesa compartida de la definición (sin cachear el fallo) y aviso «No se pudo cargar el formulario de la empresa. Intente de nuevo.».
+- Permisos por rol: además, `has_permission(write/delete, doc=doc)` en falso.
+
+**Doble revisión de la iteración 2.** Ambos aprueban sin bloqueantes.
+- Sonnet, menores: la prueba no verifica `auto_commit_on_many_writes` (opcional); la guarda se libera al mostrar el diálogo y no al cerrarlo, que es aceptable.
+- Gemini low, menor: «`.get()` frente a `getattr(..., False)`». **Descartado:** en `frappe._dict`, `getattr` devuelve `None` igual que `.get()`.
+
+**Verificación del orquestador.**
+- Unitarias de los cuatro módulos puros: 79 OK.
+- Integración de `test_catalogos_sincronizacion` (6), `test_campos_fiscales_integracion` (8), `test_pagina_alta_empresa_integracion` (4) y `test_catalogo_cuentas_integracion` (9): 27/27 OK.
+- Mutación: sin la restauración de `ignore_root_company_validation` en `servicio.py`, la prueba falla (`'activada-por-create_charts' != True`). El archivo se restauró.
+- Suite completa en `kf.localhost`: 152 (14 omitidas), 208 de integración y 194 unitarias, todo OK.
+- Navegador (`kf.localhost`, `bench serve`):
+  - un doble clic sobre «Nueva empresa» hace una sola petición y abre un solo diálogo;
+  - los campos y filtros son los de antes (CAT-022, CAT-019, CAT-012, y CAT-013 con departamento);
+  - el fallo simulado de la carga muestra el aviso;
+  - se creó una empresa ficticia desde el diálogo y luego se borró: 0 empresas y 0 cuentas restantes.
+
+**Pendientes, fuera de KF-M1:**
+- opciones de «Tipo de contribuyente» y glosario: con el auditor;
+- concurrencia de KF-08.7;
+- crear otras cuentas faltantes;
+- herencia del marcador de KF-08.6.
+
 ### KF-23 y KF-21.2 · Entrega y revisión · 2026-12-07
 
 **Ejecutor:** Gemini (`gemini-4-neon-medium`), dos iteraciones cada una, en paralelo y con archivos separados.

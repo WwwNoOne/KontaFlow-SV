@@ -9,14 +9,19 @@ import json
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from kontaflow_sv.configuracion.campos_fiscales import (
+	CAMPOS_ENLACE_CATALOGO,
 	CAMPOS_FISCALES,
+	CODIGO_DEPARTAMENTO_EXTRANJERO,
 	DOCTYPE_CATALOGO,
 	DOCTYPES_FISCALES,
 	OPCIONES_TIPO_CONTRIBUYENTE,
+	PREFIJO_REGISTRO_DEPARTAMENTO,
 	ErrorValidacionFiscal,
 	_nombres_kf_obsoletos,
+	listar_definicion_campos_fiscales,
 	normalizar_nrc,
 	validar_campos_fiscales,
 )
@@ -27,6 +32,13 @@ _RUTA_DOCTYPE_CATALOGO = (
 	/ "doctype"
 	/ "kontaflow_catalogo_hacienda"
 	/ "kontaflow_catalogo_hacienda.json"
+)
+_RUTA_JS_ALTA_EMPRESA = (
+	Path(__file__).resolve().parent.parent
+	/ "kontaflow_sv"
+	/ "page"
+	/ "alta_empresa_sv"
+	/ "alta_empresa_sv.js"
 )
 
 
@@ -206,6 +218,81 @@ class TestDefinicionCamposFiscales(unittest.TestCase):
 		self.assertEqual(meta["title_field"], "descripcion")
 		self.assertEqual(meta["show_title_field_in_link"], 1)
 		self.assertEqual(meta["search_fields"], "codigo,descripcion")
+
+	def test_listar_definicion_campos_fiscales_refleja_campos_y_filtros(self):
+		definiciones = listar_definicion_campos_fiscales()
+		esperados = [
+			"kf_tipo_documento",
+			"kf_nrc",
+			"kf_actividad_economica",
+			"kf_tipo_contribuyente",
+			"kf_departamento",
+			"kf_municipio",
+		]
+		self.assertEqual([d["fieldname"] for d in definiciones], esperados)
+		por_nombre = {d["fieldname"]: d for d in definiciones}
+
+		for campo, (catalogo, etiqueta) in CAMPOS_ENLACE_CATALOGO.items():
+			item = por_nombre[campo]
+			self.assertEqual(item["label"], etiqueta)
+			self.assertEqual(item["fieldtype"], "Link")
+			self.assertEqual(item["options"], DOCTYPE_CATALOGO)
+			self.assertEqual(item["catalogo"], catalogo)
+			self.assertEqual(item["filtros"], {"catalogo": catalogo, "activo": 1})
+
+		self.assertIsNone(por_nombre["kf_tipo_documento"]["filtro_dependiente"])
+		self.assertIsNone(por_nombre["kf_departamento"]["filtro_dependiente"])
+		self.assertEqual(por_nombre["kf_municipio"]["depends_on"], "kf_departamento")
+		self.assertEqual(
+			por_nombre["kf_municipio"]["filtro_dependiente"],
+			{
+				"campo_origen": "kf_departamento",
+				"campo_filtro": "departamento",
+				"valor_vacio": CODIGO_DEPARTAMENTO_EXTRANJERO,
+				"prefijo_a_quitar": PREFIJO_REGISTRO_DEPARTAMENTO,
+			},
+		)
+
+		contrib = por_nombre["kf_tipo_contribuyente"]
+		self.assertEqual(contrib["fieldtype"], "Select")
+		self.assertEqual(contrib["options"], list(OPCIONES_TIPO_CONTRIBUYENTE))
+		self.assertIsNone(contrib["catalogo"])
+		self.assertIsNone(contrib["filtros"])
+
+		nrc = por_nombre["kf_nrc"]
+		self.assertEqual(nrc["fieldtype"], "Data")
+		self.assertIsNone(nrc["options"])
+		self.assertIsNone(nrc["catalogo"])
+		self.assertIsNone(nrc["filtros"])
+
+	def test_api_definicion_campos_fiscales_delega_y_exige_roles(self):
+		import frappe
+
+		from kontaflow_sv import api
+
+		self.assertIn("GET", frappe.allowed_http_methods_for_whitelisted_func[api.definicion_campos_fiscales])
+		with mock.patch("kontaflow_sv.api.frappe.only_for") as mock_only_for:
+			respuesta = api.definicion_campos_fiscales()
+		mock_only_for.assert_called_once_with(("Accounts Manager", "System Manager"))
+		self.assertEqual(respuesta, listar_definicion_campos_fiscales())
+
+	def test_js_dialogo_nueva_empresa_no_repite_catalogos_ni_opciones(self):
+		contenido_js = _RUTA_JS_ALTA_EMPRESA.read_text(encoding="utf-8")
+		self.assertIn("kontaflow_sv.api.definicion_campos_fiscales", contenido_js)
+		for prohibido in (
+			"CAT-022",
+			"CAT-019",
+			"CAT-012",
+			"CAT-013",
+			"Gran contribuyente",
+			"Mediano contribuyente",
+			"Otro contribuyente",
+		):
+			self.assertNotIn(
+				prohibido,
+				contenido_js,
+				f"alta_empresa_sv.js no debe repetir «{prohibido}» (debe tomarlo de definicion_campos_fiscales).",
+			)
 
 
 class TestReglasCamposFiscales(unittest.TestCase):

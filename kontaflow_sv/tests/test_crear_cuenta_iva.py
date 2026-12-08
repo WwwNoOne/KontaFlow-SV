@@ -142,6 +142,47 @@ class TestDeteccionIvaCredito(unittest.TestCase):
 			f"Se esperaba aviso sobre grupo IVA CRÉDITO FISCAL; avisos={plan['avisos']}",
 		)
 
+	def test_aviso_grupo_iva_credito_ofrece_opciones_y_omite_inactivos_o_excluidos(self):
+		cuentas_con_grupo = [
+			*_catalogo_base_4_digitos(),
+			_cuenta("1105", "IVA CREDITO FISCAL", madre="11 - ACTIVO CORRIENTE - EMP", es_grupo=1),
+		]
+		plan = opciones_cuenta_iva_credito(cuentas_con_grupo)
+		self.assertFalse(plan["ya_existe"])
+		self.assertEqual(plan["cuentas_existentes"], [])
+		self.assertTrue(any(op["forma"] == "mayor" and op["codigo"] == "1106" for op in plan["opciones"]))
+		avisos_grupo = [
+			a for a in plan["avisos"] if "1105 - IVA CREDITO FISCAL - EMP" in a and "cuenta de grupo" in a
+		]
+		self.assertEqual(len(avisos_grupo), 1)
+
+		# Grupos deshabilitados, de otro root_type o con palabras excluidas no generan ese aviso.
+		cuentas_sin_aviso = [
+			*_catalogo_base_4_digitos(),
+			_cuenta(
+				"1105",
+				"IVA CREDITO FISCAL",
+				madre="11 - ACTIVO CORRIENTE - EMP",
+				es_grupo=1,
+				disabled=1,
+			),
+			_cuenta(
+				"1108",
+				"REMANENTE DE CREDITO FISCAL",
+				madre="11 - ACTIVO CORRIENTE - EMP",
+				es_grupo=1,
+			),
+			_cuenta(
+				"2102", "IVA CREDITO FISCAL", madre="2 - PASIVO - EMP", es_grupo=1, tipo_raiz="Liability"
+			),
+		]
+		plan_sin_aviso = opciones_cuenta_iva_credito(cuentas_sin_aviso)
+		self.assertFalse(plan_sin_aviso["ya_existe"])
+		self.assertFalse(
+			any("cuenta de grupo" in aviso for aviso in plan_sin_aviso["avisos"]),
+			f"No se esperaba aviso de grupo IVA crédito fiscal; avisos={plan_sin_aviso['avisos']}",
+		)
+
 
 class TestImpuestosPorRecuperarDetalle(unittest.TestCase):
 	def test_impuestos_por_recuperar_detalle_no_se_detecta_ni_ofrece_y_avisa(self):

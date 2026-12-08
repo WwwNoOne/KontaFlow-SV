@@ -177,6 +177,12 @@ def importar_catalogo_cuentas(
 		excluir_clases=excluidas,
 	)
 
+	if resultado.detalle_tecnico:
+		frappe.log_error(
+			title="Error al leer archivo de catálogo de cuentas",
+			message=f"Empresa: {company}\nArchivo: {file_url}\n{resultado.detalle_tecnico}",
+		)
+
 	if not cint(confirmar):
 		return {
 			"importado": False,

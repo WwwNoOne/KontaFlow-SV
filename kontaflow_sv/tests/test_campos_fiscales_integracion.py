@@ -9,7 +9,9 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from kontaflow_sv.catalogos.sincronizar import DOCTYPE_CATALOGO, sincronizar_catalogos
+from kontaflow_sv.configuracion.alta_empresa import CAMPO_MARCA_CATALOGO
 from kontaflow_sv.configuracion.campos_fiscales import (
+	_CAMPOS_KF,
 	CAMPOS_FISCALES,
 	DOCTYPES_FISCALES,
 	instalar_campos_fiscales,
@@ -187,6 +189,49 @@ class TestCamposFiscalesIntegracion(IntegrationTestCase):
 			)
 		indices_seis_c = [antes_siguiente_tab.index(c) for c in seis_campos]
 		self.assertEqual(indices_seis_c, sorted(indices_seis_c))
+
+	def test_seccion_datos_fiscales_contiene_solo_campos_kf_esperados(self):
+		seis_campos = list(_CAMPOS_KF)
+
+		for doctype in ("Supplier", "Customer"):
+			meta = frappe.get_meta(doctype, cached=False)
+			campos = meta.fields
+			nombres = [f.fieldname for f in campos]
+
+			idx_pestana = nombres.index("kf_pestana_fiscal")
+			siguiente_tab = next(
+				(i for i in range(idx_pestana + 1, len(campos)) if campos[i].fieldtype == "Tab Break"),
+				len(campos),
+			)
+			en_pestana = nombres[idx_pestana + 1 : siguiente_tab]
+			self.assertEqual(
+				en_pestana,
+				seis_campos,
+				f"La pestaña «Datos fiscales SV» de {doctype} absorbió campos inesperados: {en_pestana}",
+			)
+
+		meta_company = frappe.get_meta("Company", cached=False)
+		campos_c = meta_company.fields
+		nombres_c = [f.fieldname for f in campos_c]
+
+		idx_seccion = nombres_c.index("kf_seccion_fiscal")
+		siguiente_corte = next(
+			(
+				i
+				for i in range(idx_seccion + 1, len(campos_c))
+				if campos_c[i].fieldtype in {"Section Break", "Tab Break"}
+			),
+			len(campos_c),
+		)
+		en_seccion = nombres_c[idx_seccion + 1 : siguiente_corte]
+		permitidos_company = set(seis_campos) | {CAMPO_MARCA_CATALOGO}
+
+		self.assertTrue(
+			all(campo.startswith("kf_") and campo in permitidos_company for campo in en_seccion),
+			f"La sección «Datos fiscales SV» de Company absorbió campos inesperados: {en_seccion}",
+		)
+		solo_fiscales = [campo for campo in en_seccion if campo in seis_campos]
+		self.assertEqual(solo_fiscales, seis_campos)
 
 	def test_guardar_supplier_y_customer_validos_normaliza_nrc_y_conserva_tax_id(self):
 		supplier = frappe.get_doc(

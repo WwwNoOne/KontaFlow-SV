@@ -29,12 +29,17 @@ LIMITE_MUESTRA = 20
 
 _RE_ENTERO_DECIMAL = re.compile(r"^\d+\.0+$")
 
+MENSAJE_ARCHIVO_ILEGIBLE = (
+	"No se pudo leer el archivo: verifique que sea un Excel (.xls o .xlsx) válido y que no esté protegido."
+)
+
 
 class CatalogoInvalido(ValueError):
 	"""Error de lectura o validación del catálogo de cuentas."""
 
-	def __init__(self, errores: Sequence[str]):
+	def __init__(self, errores: Sequence[str], *, detalle_tecnico: str | None = None):
 		self.errores = list(errores)
+		self.detalle_tecnico = detalle_tecnico
 		super().__init__("\n".join(self.errores))
 
 
@@ -73,6 +78,7 @@ class ResultadoCatalogo:
 	resumen: dict[str, Any]
 	errores: list[str]
 	muestra: list[dict[str, Any]]
+	detalle_tecnico: str | None = None
 
 
 def normalizar_encabezado(valor: Any) -> str:
@@ -137,24 +143,32 @@ def _leer_celdas_excel(contenido: bytes | bytearray, extension: str) -> list[tup
 	if ext == "xls":
 		try:
 			libro = xlrd.open_workbook(file_contents=datos)
+			if libro.nsheets == 0:
+				return []
+			hoja = libro.sheet_by_index(0)
+			if hoja.nrows > MAX_FILAS + 1:
+				raise _error_demasiadas_filas()
+			for idx in range(hoja.nrows):
+				celdas = [hoja.cell_value(idx, col) for col in range(hoja.ncols)]
+				if not _fila_vacia(celdas):
+					filas.append((idx + 1, celdas))
+			return filas
+		except CatalogoInvalido:
+			raise
 		except Exception as exc:
-			raise CatalogoInvalido([f"No se pudo leer el archivo .xls: {exc}"])
-		if libro.nsheets == 0:
-			return []
-		hoja = libro.sheet_by_index(0)
-		if hoja.nrows > MAX_FILAS + 1:
-			raise _error_demasiadas_filas()
-		for idx in range(hoja.nrows):
-			celdas = [hoja.cell_value(idx, col) for col in range(hoja.ncols)]
-			if not _fila_vacia(celdas):
-				filas.append((idx + 1, celdas))
-		return filas
+			raise CatalogoInvalido(
+				[MENSAJE_ARCHIVO_ILEGIBLE],
+				detalle_tecnico=f"Error al leer .xls: {type(exc).__name__}: {exc}",
+			) from exc
 
 	try:
 		with zipfile.ZipFile(BytesIO(datos)) as zf:
 			descomprimido = sum(info.file_size for info in zf.infolist())
-	except zipfile.BadZipFile:
-		raise CatalogoInvalido(["No se pudo leer el archivo .xlsx: no es un libro de Excel válido."])
+	except zipfile.BadZipFile as exc:
+		raise CatalogoInvalido(
+			[MENSAJE_ARCHIVO_ILEGIBLE],
+			detalle_tecnico=f"Error al abrir .xlsx como zip: {type(exc).__name__}: {exc}",
+		) from exc
 	if descomprimido > MAX_BYTES_DESCOMPRIMIDO_XLSX:
 		raise CatalogoInvalido(
 			["El archivo .xlsx es demasiado grande al descomprimirlo; no parece un catálogo de cuentas."]
@@ -163,7 +177,10 @@ def _leer_celdas_excel(contenido: bytes | bytearray, extension: str) -> list[tup
 	try:
 		libro = openpyxl.load_workbook(BytesIO(datos), read_only=True, data_only=True)
 	except Exception as exc:
-		raise CatalogoInvalido([f"No se pudo leer el archivo .xlsx: {exc}"])
+		raise CatalogoInvalido(
+			[MENSAJE_ARCHIVO_ILEGIBLE],
+			detalle_tecnico=f"Error al leer .xlsx: {type(exc).__name__}: {exc}",
+		) from exc
 	try:
 		if not libro.worksheets:
 			return []
@@ -175,6 +192,13 @@ def _leer_celdas_excel(contenido: bytes | bytearray, extension: str) -> list[tup
 			if not _fila_vacia(celdas):
 				filas.append((idx, celdas))
 		return filas
+	except CatalogoInvalido:
+		raise
+	except Exception as exc:
+		raise CatalogoInvalido(
+			[MENSAJE_ARCHIVO_ILEGIBLE],
+			detalle_tecnico=f"Error al recorrer .xlsx: {type(exc).__name__}: {exc}",
+		) from exc
 	finally:
 		libro.close()
 
@@ -529,6 +553,7 @@ def procesar_excel(
 			resumen=_resumen_vacio(),
 			errores=exc.errores,
 			muestra=[],
+			detalle_tecnico=exc.detalle_tecnico,
 		)
 	return procesar_filas(
 		filas,

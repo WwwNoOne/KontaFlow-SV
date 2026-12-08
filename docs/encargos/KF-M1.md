@@ -4,7 +4,7 @@ Encargo para el ejecutor (Gemini, `gemini-4-neon-medium`, vía `agy`). Lo invoca
 
 **Rol:** ejecutor. No decides arquitectura: si algo no encaja, detente y consulta.
 
-> **Estado: lista para delegar (2026-12-07; KF-21.2 ya está hecha).** Fase 0 del «Plan hacia la próxima demo» del [tablero](../ARRANQUE.md). Toca archivos de KF-21.2, así que empieza cuando esa tarea esté integrada.
+> **Estado: iteraciones 1 y 2 entregadas, con doble revisión aprobada y verificadas (2026-12-08); pendiente de commit.** Dictamen en «KF-M1 · Entrega y revisión» del tablero. Fase 0 del «Plan hacia la próxima demo» del [tablero](../ARRANQUE.md). Toca archivos de KF-21.2, así que empieza cuando esa tarea esté integrada.
 
 ## Contexto
 
@@ -60,3 +60,15 @@ Integración, suite completa y el diálogo «Nueva empresa» en el navegador, qu
 - Salida de pruebas, `ruff` y `node --check`.
 - `git status --short` final.
 - Dudas.
+
+## Iteración 2 (hecha el 2026-12-08)
+
+La iteración 1 está en el árbol de trabajo, sin commitear (14 archivos). Sonnet y Gemini low la **aprueban** con menores. Unitarias: 87 OK. Integración en `kf.localhost`: `test_catalogos_sincronizacion` (6), `test_campos_fiscales_integracion` (8) y `test_pagina_alta_empresa_integracion` (4) OK; **`test_catalogo_cuentas_integracion` falla 1 de 9**.
+
+Corregir:
+1. **Prueba que falla:** `test_fallo_a_mitad_de_create_charts_mantiene_catalogo_y_no_fija_marca` hace `assertFalse(frappe.local.flags.get("ignore_root_company_validation"))`, pero la bandera ya valía `True` antes de la llamada: `servicio.py` la restaura bien a su valor previo. La prueba debe guardar el valor de las banderas antes de llamar y comparar contra él. El `patch` de `create_charts` debe usar un `side_effect` que **active** `ignore_update_nsm` e `ignore_root_company_validation` y luego lance el error, para que la prueba falle de verdad si se quita la restauración (Sonnet, menor 4).
+2. **Doble clic en «Nueva empresa»** (los dos revisores): `abrir_dialogo_nueva_empresa` ahora es asíncrona. Guardar la promesa en curso de `obtener_campos_fiscales` o usar una guarda de reentrada, para que no se abran dos diálogos.
+3. **Si falla la carga de la definición:** el `catch` aborta en silencio. Mostrar «No se pudo cargar el formulario de la empresa. Intente de nuevo.»
+4. Opcional: en la prueba de permisos por rol de `test_catalogos_sincronizacion`, comprobar además `frappe.has_permission(..., "write")`, para que un `PermissionError` por otra causa no la haga pasar.
+
+Después: unitarias, integración de los cuatro módulos, suite completa, el diálogo «Nueva empresa» en el navegador (crear y borrar una empresa ficticia) y pedir autorización de commit.

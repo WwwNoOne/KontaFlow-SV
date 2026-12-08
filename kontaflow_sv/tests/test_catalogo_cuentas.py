@@ -9,6 +9,7 @@ from pathlib import Path
 import openpyxl
 
 from kontaflow_sv.catalogo_cuentas.nucleo import (
+	MENSAJE_ARCHIVO_ILEGIBLE,
 	CatalogoInvalido,
 	buscar_madre,
 	leer_filas_excel,
@@ -504,4 +505,33 @@ class TestLimitesDelArchivo(unittest.TestCase):
 	def test_xlsx_que_no_es_zip_se_rechaza_con_mensaje_claro(self):
 		resultado = procesar_excel(b"esto no es un excel", "xlsx")
 		self.assertFalse(resultado.valido)
-		self.assertIn("no es un libro de Excel válido", resultado.errores[0])
+		self.assertEqual(resultado.errores, [MENSAJE_ARCHIVO_ILEGIBLE])
+		self.assertIsNotNone(resultado.detalle_tecnico)
+		self.assertIn("BadZipFile", resultado.detalle_tecnico)
+
+	def test_xls_corrupto_oculta_error_de_xlrd_y_conserva_detalle_tecnico(self):
+		resultado = procesar_excel(b"esto no es un xls valido", "xls")
+		self.assertFalse(resultado.valido)
+		self.assertEqual(resultado.errores, [MENSAJE_ARCHIVO_ILEGIBLE])
+		self.assertNotIn("Unsupported format", resultado.errores[0])
+		self.assertIsNotNone(resultado.detalle_tecnico)
+		self.assertIn(".xls", resultado.detalle_tecnico)
+
+	def test_xlsx_con_error_de_openpyxl_oculta_detalle_interno(self):
+		from unittest import mock
+
+		from kontaflow_sv.catalogo_cuentas import nucleo
+
+		contenido = _crear_xlsx([["id_cuenta", "nombre_cuenta"], [1, "ACTIVO"]])
+		with mock.patch.object(
+			nucleo.openpyxl,
+			"load_workbook",
+			side_effect=RuntimeError("Workbook is encrypted"),
+		):
+			resultado = procesar_excel(contenido, "xlsx")
+
+		self.assertFalse(resultado.valido)
+		self.assertEqual(resultado.errores, [MENSAJE_ARCHIVO_ILEGIBLE])
+		self.assertNotIn("Workbook is encrypted", resultado.errores[0])
+		self.assertIsNotNone(resultado.detalle_tecnico)
+		self.assertIn("Workbook is encrypted", resultado.detalle_tecnico)
