@@ -214,7 +214,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-08 11:30:00.000000",
+ "modified": "2026-12-08 14:45:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow Periodo",
@@ -248,6 +248,7 @@
  ],
  "row_format": "Dynamic",
  "search_fields": "company,titulo,estado",
+ "show_title_field_in_link": 1,
  "sort_field": "fecha_inicio",
  "sort_order": "DESC",
  "states": [],

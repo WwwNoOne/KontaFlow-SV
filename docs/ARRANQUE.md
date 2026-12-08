@@ -60,7 +60,7 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-21.2 | Gemini (ejecutor) | **Hecha** (2026-12-07; encargo [`KF-21.2.md`](encargos/KF-21.2.md); ver «KF-23 y KF-21.2 · Entrega y revisión») | **Tono «usted» y microtexto** (decisión de la persona responsable, 2026-12-07). Todos los mensajes de la app en usted: hoy el alta mezcla «Elige una empresa» y «¿Desea crear…?». Los mensajes del servidor sin nombres técnicos: la etiqueta del papel en lugar de `proveedores` o `Company.default_payable_account`. Tipos raíz en español (Activo, Pasivo, Patrimonio, Gastos, Ingresos). Sección «Microtexto de interfaz» en el glosario y traducción de los textos de ERPNext 17 que salen en inglés o mal concordados («Ningún Empresa creado», «A legal entity with its own books…»). Selector de empresa del alta más ancho. |
 | KF-08.1b | Gemini (ejecutor) | Pendiente, sin encargo (fase 1, antes de KF-09) | **CAT-008 Distrito** en los catálogos de Hacienda y campo distrito en Company, Supplier y Customer, filtrado por municipio. La recepción de DTE v4 ya funciona y lee el distrito (`test_dte_compra_parser_v4`); hace falta para guardar la dirección completa del proveedor que crea KF-09. Los demás catálogos 2.0 (CAT-023, 027, 028, 033) solo hacen falta para emitir, que queda fuera. |
 | KF-25 | Gemini (ejecutor) | **KF-25.1 hecha (`9fa8e6a`); KF-25.2 hecha, pendiente de commit** (2026-12-08; ver «KF-25.2 · Entrega y revisión»; ver «KF-25.1 · Entrega y revisión»; encargo [`KF-25.md`](encargos/KF-25.md)). Decisiones del 2026-12-08: un DTE de un mes declarado o cerrado entra al primer período posterior abierto, marcado «fuera de período»; al cerrar se bloquea ERPNext con su `Accounting Period`. KF-25.2 (libro por período) va después | **Período contable**: `KontaFlow Período` (empresa + año + mes, único) con estados Abierto → En revisión → Declarado → Cerrado, checklist calculado (compras revisadas, ventas cargadas, libros y anexos generados), totales congelados al cerrar y reapertura con motivo y bitácora. Un período cerrado no admite documentos nuevos; un DTE atrasado entra marcado «fuera de período». La bandeja, los libros y el F-07 se eligen por período en lugar de escribir `AAAA-MM`. |
-| KF-27 | Gemini (ejecutor) | **KF-27.1 hecha, pendiente de commit** (2026-12-08; ver «KF-27.1 · Entrega y revisión»; encargo [`KF-27.md`](encargos/KF-27.md)). Decisiones del 2026-12-08: mover un DTE solo entre su mes de emisión y tres meses después (pendiente de confirmar con el auditor, art. 64 de la Ley de IVA); descartar y restaurar solo Accounts Manager; el original se descarga desde el registro, sin adjunto. KF-27.2 (interfaz) va después | **Bandeja de compras**: estados del DTE recibido (Recibido · En revisión · Aprobado · Contabilizado · Descartado) sin tocar la inmutabilidad del contenido; acciones (descartar con motivo, ver el original, descargar el JSON); el JSON original también como **archivo adjunto** (conservación de 10 años); filtros por período y advertencias; importes de los ítems en `Currency` en lugar de `Float`. La subida web (KF-11) es su acción principal y la revisión es en dos paneles (DTE ∣ partida) cuando exista KF-10.1. |
+| KF-27 | Gemini (ejecutor) | **Hecha: KF-27.1 (`72b9783`); KF-27.2 pendiente de commit** (2026-12-08; ver «KF-27.2 · Entrega y revisión»; ver «KF-27.1 · Entrega y revisión»; encargo [`KF-27.md`](encargos/KF-27.md)). Decisiones del 2026-12-08: mover un DTE solo entre su mes de emisión y tres meses después (pendiente de confirmar con el auditor, art. 64 de la Ley de IVA); descartar y restaurar solo Accounts Manager; el original se descarga desde el registro, sin adjunto. KF-27.2 (interfaz) va después | **Bandeja de compras**: estados del DTE recibido (Recibido · En revisión · Aprobado · Contabilizado · Descartado) sin tocar la inmutabilidad del contenido; acciones (descartar con motivo, ver el original, descargar el JSON); el JSON original también como **archivo adjunto** (conservación de 10 años); filtros por período y advertencias; importes de los ítems en `Currency` en lugar de `Float`. La subida web (KF-11) es su acción principal y la revisión es en dos paneles (DTE ∣ partida) cuando exista KF-10.1. |
 | KF-04.4 | Claude (planifica) | Pendiente, sin encargo (fase 1) | **Libro de compras definitivo**: sale de lo **contabilizado**, no de borradores; se genera por período con las columnas Q, R, S y T de KF-05-6 y se congela al cerrar el período. La vista previa actual queda como modo «borrador». Hallazgo de la auditoría: un libro sacado de borradores no se puede defender en una fiscalización. |
 | KF-14.1 | Claude (planifica) | Pendiente, sin encargo (fase 3) | **Sala de impuestos del período**: resumen del F-07 (débito, crédito, percibido, retenido, IVA a pagar) y **anexos 1, 2, 3 y 5** en CSV sin encabezados con el formato de los archivos del auditor; validación antes de descargar y estado de cada anexo (Vacío · Con errores · Válido · Descargado). La app **prepara el archivo y guarda el acuse**; no presenta la declaración. |
 | KF-14.2 | Claude (planifica) | Pendiente; espera al auditor | Anexos restantes del F-07 (7 y siguientes), F-930 y F-14. **Confirmar antes con el auditor el «anexo 7»**: según la auditoría, en el F-07 es la retención del 1 % efectuada al declarante, y las retenciones de renta van en el F-14, no en el F-07. |
@@ -242,6 +242,50 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
+
+### KF-27.2 · Entrega y revisión · 2026-12-08
+
+**Ejecutor:** Gemini (`gemini-4-neon-medium`), una iteración. Encargo: sección KF-27.2 de [KF-27](encargos/KF-27.md).
+
+**Entrega.**
+- Lista «Bandeja de compras»:
+  - indicadores por estado;
+  - columnas de proveedor, estado, período (título), tipo, fecha y total;
+  - marcas «Con advertencias» y «Fuera de período»;
+  - filtros estándar por período, estado y tipo;
+  - se conservan «Subir DTE» y el estado vacío de KF-11.
+- Formulario con acciones según el rol y el estado:
+  - revisión;
+  - descartar y restaurar (Accounts Manager), con motivo obligatorio;
+  - mover de período, con los destinos de `periodos_destino_dte` y motivo;
+  - «Ver original» (JSON escapado en un `<pre>`) y «Descargar JSON».
+- Aviso de solo lectura en un período Declarado o Cerrado. Bitácora visible.
+- Importes de los ítems en `Currency`, con `precision: 8`: la columna sigue en `decimal(21,8)`.
+- Traducciones «DTE de compra» y «Período contable», y `show_title_field_in_link` en el período, así que los enlaces muestran «Marzo 2025».
+
+**Doble revisión.** Sonnet aprueba; Gemini low pide dos menores.
+- Que la lista mostraba el nombre técnico del período: **no se reproduce**, el navegador muestra «Marzo 2025».
+- Que el aviso de error de «Descargar JSON» pasa `_server_messages` sin decodificar: real. Solo aparece si se deniega la descarga, y el reporte del libro tiene el mismo patrón desde KF-04. Queda como menor.
+
+**Verificación del orquestador.**
+- `migrate` OK. Unitarias OK. Integración: interfaz 2/2 y bandeja 20/20.
+- El orquestador corrigió la prueba nueva, que esperaba `decimal(21,9)` cuando la precisión 8 da `decimal(21,8)`.
+- Suite completa: 152 (14 omitidas), 259 de integración y 257 unitarias, todo OK.
+- Sin restos en el sitio.
+- Navegador (`kf.localhost`). Empresa ficticia con febrero de 2025 cerrado; un usuario Accounts User y otro Accounts Manager; todo borrado al terminar.
+  - Lista con título, estados, «Marzo 2025», «Con advertencias», y el nombre de proveedor con HTML mostrado como texto.
+  - Accounts User ve «Pasar a revisión» y «Mover de período», pero no «Descartar».
+  - «Ver original» no ejecuta el HTML del DTE.
+  - Mover a abril aplica el período, la marca «fuera de período» y la bitácora.
+  - Accounts Manager descarta y restaura con motivos. Tras descartar solo queda «Restaurar».
+  - El DTE de febrero muestra «El período Febrero 2025 está cerrado: el DTE es de solo lectura.» y solo «Ver original» y «Descargar JSON».
+  - La descarga se llama `<codigo>.json`.
+
+**Pendientes (menores).**
+- Decodificar `_server_messages` en «Descargar JSON» y en la exportación del libro.
+- Los importes de ítems en `Currency` usan la moneda por defecto del sistema al mostrarse.
+- El filtro «Tipo de DTE» es texto libre; un Select con 03, 05, 06 y 14 sería más cómodo.
+- **Anterior a esta tarea:** Frappe sanea los campos de texto al guardar. Un nombre de proveedor con HTML (`<img … onerror=…>`) se guarda como `<img src="x">`, distinto del JSON original, que sí se conserva intacto. Revisar en KF-09 si el dato fiscal debe guardarse sin sanear (escapándolo siempre al mostrarlo).
 
 ### KF-27.1 · Entrega y revisión · 2026-12-08
 

@@ -74,7 +74,7 @@
   },
   {
    "fieldname": "precio_uni",
-   "fieldtype": "Float",
+   "fieldtype": "Currency",
    "label": "Precio unitario",
    "in_list_view": 1,
    "precision": "8",
@@ -83,7 +83,7 @@
   },
   {
    "fieldname": "monto_descu",
-   "fieldtype": "Float",
+   "fieldtype": "Currency",
    "label": "Descuento",
    "precision": "8",
    "read_only": 1,
@@ -91,7 +91,7 @@
   },
   {
    "fieldname": "venta_no_suj",
-   "fieldtype": "Float",
+   "fieldtype": "Currency",
    "label": "Venta no sujeta",
    "depends_on": "eval:parent.tipo_dte!=\"14\"",
    "precision": "8",
@@ -100,7 +100,7 @@
   },
   {
    "fieldname": "venta_exenta",
-   "fieldtype": "Float",
+   "fieldtype": "Currency",
    "label": "Venta exenta",
    "depends_on": "eval:parent.tipo_dte!=\"14\"",
    "precision": "8",
@@ -109,7 +109,7 @@
   },
   {
    "fieldname": "venta_gravada",
-   "fieldtype": "Float",
+   "fieldtype": "Currency",
    "label": "Venta gravada",
    "in_list_view": 1,
    "depends_on": "eval:parent.tipo_dte!=\"14\"",
@@ -128,7 +128,7 @@
   },
   {
    "fieldname": "no_gravado",
-   "fieldtype": "Float",
+   "fieldtype": "Currency",
    "label": "No gravado",
    "depends_on": "eval:parent.tipo_dte!=\"14\"",
    "precision": "8",
@@ -180,7 +180,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-09 14:00:00.000000",
+ "modified": "2026-12-08 14:45:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow DTE Compra Item",

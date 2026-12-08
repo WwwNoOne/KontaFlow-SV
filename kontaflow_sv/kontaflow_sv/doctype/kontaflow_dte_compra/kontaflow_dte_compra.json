@@ -69,7 +69,6 @@
    "options": "Company",
    "reqd": 1,
    "set_only_once": 1,
-   "in_list_view": 1,
    "in_standard_filter": 1,
    "search_index": 1,
    "no_copy": 1
@@ -81,7 +80,6 @@
    "options": "Recibido\nEn revisión\nAprobado\nContabilizado\nDescartado",
    "default": "Recibido",
    "read_only": 1,
-   "in_list_view": 1,
    "in_standard_filter": 1,
    "no_copy": 1
   },
@@ -91,6 +89,7 @@
    "label": "Período contable",
    "options": "KontaFlow Periodo",
    "read_only": 1,
+   "in_list_view": 1,
    "in_standard_filter": 1,
    "search_index": 1,
    "no_copy": 1
@@ -114,6 +113,7 @@
    "fieldtype": "Data",
    "label": "Tipo de DTE",
    "in_list_view": 1,
+   "in_standard_filter": 1,
    "read_only": 1,
    "no_copy": 1
   },
@@ -129,7 +129,6 @@
    "fieldtype": "Data",
    "label": "Código de generación",
    "reqd": 1,
-   "in_list_view": 1,
    "search_index": 1,
    "read_only": 1,
    "no_copy": 1
@@ -426,7 +425,6 @@
    "fieldname": "total_pagar",
    "fieldtype": "Currency",
    "label": "Total a pagar",
-   "in_list_view": 1,
    "precision": "2",
    "read_only": 1,
    "no_copy": 1
@@ -455,6 +453,7 @@
    "fieldtype": "Small Text",
    "label": "Advertencias",
    "description": "Cuadres que no se cumplen pero no impiden registrar el documento.",
+   "in_list_view": 1,
    "read_only": 1,
    "no_copy": 1
   },
@@ -488,7 +487,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-08 13:45:00.000000",
+ "modified": "2026-12-08 14:45:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow DTE Compra",

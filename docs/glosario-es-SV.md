@@ -70,6 +70,8 @@ Textos breves de Frappe y ERPNext visibles en la interfaz del contador (KF-21.2)
 | No {0} created | Ningún {0} creado | No hay registros de {0} | `frappe/public/js/frappe/list/list_view.js:919` y `frappe/locale/es.po:26735` (plantilla genérica para cualquier documento) |
 | No {0} found | Ningún {0} encontrado | No se encontraron registros de {0} | `frappe/public/js/frappe/list/list_view.js:918` y `frappe/locale/es.po:26741` (plantilla genérica para cualquier documento) |
 | List View | Vista de Lista | Vista de lista | `frappe/public/js/frappe/list/base_list.js:1453` y `frappe/locale/es.po:23081` |
+| KontaFlow DTE Compra | (sin traducción) | DTE de compra | Nombre visible del DocType (KF-27.2) |
+| KontaFlow Periodo | (sin traducción) | Período contable | Nombre visible del DocType (KF-27.2) |
 
 ## Cuentas de IVA (no confundir)
 
