@@ -17,7 +17,7 @@ from openpyxl.utils.cell import column_index_from_string
 from openpyxl.worksheet.cell_range import CellRange
 
 from kontaflow_sv.ingesta.dte_compra import TIPO_FSE
-from kontaflow_sv.libro_compras.consulta import DOCTYPE, consultar_borradores
+from kontaflow_sv.libro_compras.consulta import DOCTYPE, DOCTYPE_PERIODO, consultar_borradores
 from kontaflow_sv.libro_compras.signos import aplicar_signo, importes_netos
 from kontaflow_sv.libro_compras.vista_previa import CAMPOS_IMPORTES, _documentos_relacionados
 
@@ -86,11 +86,11 @@ _COLUMNAS_TOTALES = (*"GHIJKLMNOPQ", "Y", "Z", "AA", "AB")
 _TOLERANCIA_CONTROL = "0.005"
 
 
-def generar_libro_compras(company: str, mes: str) -> tuple[str, bytes]:
-	borradores = consultar_borradores(company, mes)
+def generar_libro_compras(company: str, periodo: str) -> tuple[str, bytes]:
+	borradores = consultar_borradores(company, periodo)
 	frappe.has_permission(DOCTYPE, "export", throw=True)
 	if not borradores:
-		frappe.throw(_("No hay borradores del Libro de Compras para la empresa y el mes indicados"))
+		frappe.throw(_("No hay borradores del Libro de Compras para la empresa y el período indicados"))
 
 	importes, nrc = _leer_importes([borrador.name for borrador in borradores])
 	relacionados = _documentos_relacionados([b.name for b in borradores if b.tipo_dte in ("05", "06")])
@@ -114,15 +114,18 @@ def generar_libro_compras(company: str, mes: str) -> tuple[str, bytes]:
 			)
 		filas.append(fila)
 
+	anio, mes_num = frappe.db.get_value(DOCTYPE_PERIODO, periodo, ["anio", "mes"])
+	anio_int, mes_int = int(anio), int(mes_num)
+	mes_codigo = f"{anio_int:04d}-{mes_int:02d}"
 	nombre_empresa, nit = frappe.db.get_value("Company", company, ["company_name", "tax_id"])
 	cabecera = {
 		"C2": nombre_empresa,
-		"B3": _MESES[int(mes[5:]) - 1],
-		"E3": int(mes[:4]),
+		"B3": _MESES[mes_int - 1],
+		"E3": anio_int,
 		"B4": nit,
 		"E4": nrc,
 	}
-	return _nombre_archivo(company, mes), _crear_xlsx(cabecera, filas)
+	return _nombre_archivo(company, mes_codigo), _crear_xlsx(cabecera, filas)
 
 
 def _leer_importes(nombres: list[str]) -> tuple[dict[str, dict[str, Decimal]], str | None]:

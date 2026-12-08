@@ -1,4 +1,5 @@
-"""Filas y totales de la vista previa del Libro de Compras sobre los borradores autorizados de un mes.
+"""Filas y totales de la vista previa del Libro de Compras sobre los borradores autorizados de un
+período contable.
 
 Solo lee. Los importes guardados se muestran como ``Decimal`` con el signo del Libro de Compras.
 """
@@ -24,6 +25,7 @@ COLUMNAS_MONETARIAS = (*COLUMNAS_FISCALES, "compras_sujetos_excluidos", "retenci
 COLUMNAS = (
 	"name",
 	"fecha_emision",
+	"fuera_de_periodo",
 	"tipo_dte",
 	"codigo_generacion",
 	"numero_control",
@@ -37,14 +39,14 @@ COLUMNAS = (
 )
 
 
-def vista_previa(company: str, mes: str) -> dict:
-	"""``{"filas": [...], "totales": {...}}`` de los borradores de ``company`` en ``mes`` (``"AAAA-MM"``).
+def vista_previa(company: str, periodo: str) -> dict:
+	"""``{"filas": [...], "totales": {...}}`` de los borradores de ``company`` en ``periodo``.
 
 	Cada fila trae ``COLUMNAS`` con importes con signo y una lista de advertencias (vacía si no hay).
 	``totales`` suma con ``Decimal`` las columnas monetarias de todas las filas.
-	Los permisos, la validación del mes y el orden son los de ``consultar_borradores``.
+	Los permisos, la validación del período y el orden son los de ``consultar_borradores``.
 	"""
-	registros = consultar_borradores(company, mes)
+	registros = consultar_borradores(company, periodo)
 	importes = _importes_exactos([r.name for r in registros])
 	relacionados = _documentos_relacionados([r.name for r in registros if r.tipo_dte in ("05", "06")])
 
@@ -52,6 +54,7 @@ def vista_previa(company: str, mes: str) -> dict:
 	totales = dict.fromkeys(COLUMNAS_MONETARIAS, Decimal(0))
 	for r in registros:
 		fila = {columna: r.get(columna) for columna in COLUMNAS if columna not in COLUMNAS_MONETARIAS}
+		fila["fuera_de_periodo"] = 1 if r.get("fuera_de_periodo") else 0
 		fila["advertencias"] = (r.advertencias or "").splitlines()
 		fila["documento_relacionado"] = "; ".join(relacionados.get(r.name, ()))
 		montos = aplicar_signo(r.tipo_dte, importes_netos(importes[r.name]))

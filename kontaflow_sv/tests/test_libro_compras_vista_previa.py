@@ -8,8 +8,9 @@ from frappe.tests import IntegrationTestCase
 
 from kontaflow_sv.ingesta import servicio
 from kontaflow_sv.libro_compras import vista_previa as vp
+from kontaflow_sv.periodo import servicio as periodo_servicio
 from kontaflow_sv.tests.fixtures import FixturesDePrueba, ccf_con_importes, nc_con_importes, nd_con_importes
-from kontaflow_sv.tests.limpieza import borrar_dte
+from kontaflow_sv.tests.limpieza import borrar_accounting_periods, borrar_dte, borrar_periodos
 from kontaflow_sv.tests.utilidades import ELIMINAR, NIT_EMPRESA_A, NIT_EMPRESA_B, a_json, codigo
 
 D = Decimal
@@ -30,10 +31,22 @@ class TestVistaPrevia(IntegrationTestCase):
 
 	def setUp(self):
 		frappe.set_user("Administrator")
-		borrar_dte(self.fx.nombres_de_empresas())
+		empresas = self.fx.nombres_de_empresas()
+		borrar_dte(empresas)
+		borrar_periodos(empresas)
+		borrar_accounting_periods(empresas)
+		self.septiembre = self._periodo(2026, 9)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
+
+	def _periodo(self, anio: int, mes: int, empresa=None) -> str:
+		return periodo_servicio.periodo_de(empresa or self.empresa_a, anio, mes)["name"]
+
+	def _cerrar_periodo(self, periodo_nombre: str) -> None:
+		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "En revisión")
+		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Declarado")
+		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Cerrado")
 
 	def _ingestar(self, n, fecha="2026-09-15", empresa=None, **importes) -> str:
 		empresa = empresa or self.empresa_a
@@ -53,12 +66,13 @@ class TestVistaPrevia(IntegrationTestCase):
 	# --- filas
 	def test_fila_con_columnas_e_importes_exactos(self):
 		nombre = self._ingestar(1, gravada="1234.56", exenta="7.89", no_suj="0.01")
-		[fila] = vp.vista_previa(self.empresa_a, "2026-09")["filas"]
+		[fila] = vp.vista_previa(self.empresa_a, self.septiembre)["filas"]
 		self.assertEqual(
 			tuple(fila),
 			(
 				"name",
 				"fecha_emision",
+				"fuera_de_periodo",
 				"tipo_dte",
 				"codigo_generacion",
 				"numero_control",
@@ -77,6 +91,7 @@ class TestVistaPrevia(IntegrationTestCase):
 			),
 		)
 		self.assertEqual(fila["name"], nombre)
+		self.assertEqual(fila["fuera_de_periodo"], 0)
 		self.assertEqual((fila["tipo_dte"], fila["documento_relacionado"]), ("03", ""))
 		self.assertEqual(str(fila["fecha_emision"]), "2026-09-15")
 		self.assertEqual(fila["emisor_nombre"], "PROVEEDOR DE PRUEBA, S.A. DE C.V.")
@@ -120,7 +135,7 @@ class TestVistaPrevia(IntegrationTestCase):
 		)
 		for nota in (nc, a_json(datos_nd)):
 			servicio.ingestar_dte_compra(self.empresa_a, nota)
-		resultado = vp.vista_previa(self.empresa_a, "2026-09")
+		resultado = vp.vista_previa(self.empresa_a, self.septiembre)
 		self.assertEqual(
 			[(f["tipo_dte"], f["documento_relacionado"]) for f in resultado["filas"]],
 			[("03", ""), ("05", codigo(500)), ("06", f"{codigo(500)}; 00017")],
@@ -153,7 +168,7 @@ class TestVistaPrevia(IntegrationTestCase):
 		"""Con totalGravada 0 no se sustituye la base por el subtotal ni se calcula un 13 % (Oculus sí lo
 		hace): exentas 100, gravadas 0 e IVA 0, tal como están en el DTE."""
 		self._ingestar(1, exenta="100.00")
-		resultado = vp.vista_previa(self.empresa_a, "2026-09")
+		resultado = vp.vista_previa(self.empresa_a, self.septiembre)
 		[fila] = resultado["filas"]
 		self.assertEqual(
 			{c: fila[c] for c in vp.COLUMNAS_MONETARIAS},
@@ -181,7 +196,7 @@ class TestVistaPrevia(IntegrationTestCase):
 					},
 				)
 				nombre = servicio.ingestar_dte_compra(self.empresa_a, texto)["name"]
-				filas = {f["name"]: f for f in vp.vista_previa(self.empresa_a, "2026-09")["filas"]}
+				filas = {f["name"]: f for f in vp.vista_previa(self.empresa_a, self.septiembre)["filas"]}
 				self.assertEqual(filas[nombre]["iva"], D(iva))
 				self.assertEqual(filas[nombre]["total_gravada"], D("90.00"))
 				self.assertEqual(bool(filas[nombre]["advertencias"]), avisa)
@@ -189,20 +204,20 @@ class TestVistaPrevia(IntegrationTestCase):
 	def test_sello_ausente_queda_vacio(self):
 		texto = ccf_con_importes(1, "2026-09-15", gravada="1.00", selloRecibido=ELIMINAR)
 		servicio.ingestar_dte_compra(self.empresa_a, texto)
-		[fila] = vp.vista_previa(self.empresa_a, "2026-09")["filas"]
+		[fila] = vp.vista_previa(self.empresa_a, self.septiembre)["filas"]
 		self.assertIn(fila["sello_recibido"], (None, ""))
 		self.assertEqual(fila["codigo_generacion"], codigo(1))
 
 	def test_importes_guardados_y_no_recalculados(self):
 		"""El IVA es el del DTE aunque no sea el 13 % de la base: la vista previa no lo recalcula."""
 		self._ingestar(1, gravada="100.00", iva="12.00")
-		[fila] = vp.vista_previa(self.empresa_a, "2026-09")["filas"]
+		[fila] = vp.vista_previa(self.empresa_a, self.septiembre)["filas"]
 		self.assertEqual(fila["iva"], D("12.00"))
 
 	def test_fila_con_advertencia(self):
 		con_aviso = self._ingestar(1, gravada="100.00", iva="12.00", fecha="2026-09-01")
 		sin_aviso = self._ingestar(2, gravada="10.00", fecha="2026-09-02")
-		resultado = vp.vista_previa(self.empresa_a, "2026-09")
+		resultado = vp.vista_previa(self.empresa_a, self.septiembre)
 		filas = {f["name"]: f for f in resultado["filas"]}
 		self.assertEqual(len(filas[con_aviso]["advertencias"]), 1)
 		self.assertIn("IVA", filas[con_aviso]["advertencias"][0])
@@ -226,7 +241,7 @@ class TestVistaPrevia(IntegrationTestCase):
 			},
 		)
 		servicio.ingestar_dte_compra(self.empresa_a, texto)
-		[fila] = vp.vista_previa(self.empresa_a, "2026-09")["filas"]
+		[fila] = vp.vista_previa(self.empresa_a, self.septiembre)["filas"]
 		self.assertEqual(len(fila["advertencias"]), 2)
 		self.assertTrue(all(a.strip() for a in fila["advertencias"]))
 
@@ -235,7 +250,7 @@ class TestVistaPrevia(IntegrationTestCase):
 		# Diez veces 0.10 suma 0.9999999999999999 en float; en Decimal, exactamente 1.00
 		for n in range(1, 11):
 			self._ingestar(n, gravada="0.10", exenta="0.07", no_suj="0.03")
-		resultado = vp.vista_previa(self.empresa_a, "2026-09")
+		resultado = vp.vista_previa(self.empresa_a, self.septiembre)
 		self.assertEqual(len(resultado["filas"]), 10)
 		self.assertEqual(
 			resultado["totales"],
@@ -255,28 +270,44 @@ class TestVistaPrevia(IntegrationTestCase):
 		self._ingestar(1, gravada="7654321098.76")  # IVA 995061742.84
 		self._ingestar(2, gravada="7654321098.76")
 		self._ingestar(3, gravada="0.01")  # IVA 0.00
-		resultado = vp.vista_previa(self.empresa_a, "2026-09")
+		resultado = vp.vista_previa(self.empresa_a, self.septiembre)
 		self.assertEqual(resultado["totales"]["total_gravada"], D("15308642197.53"))
 		self.assertEqual(resultado["totales"]["iva"], D("1990123485.68"))
 		self._comprobar_cuadre(resultado)
 
 	def test_periodo_vacio(self):
 		self._ingestar(1, fecha="2026-08-31", gravada="5.00")
-		self.assertEqual(vp.vista_previa(self.empresa_a, "2026-09"), {"filas": [], "totales": CERO})
+		self.assertEqual(vp.vista_previa(self.empresa_a, self.septiembre), {"filas": [], "totales": CERO})
 
-	def test_solo_suma_el_mes_y_la_empresa(self):
+	def test_solo_suma_el_periodo_y_la_empresa(self):
 		dentro = self._ingestar(1, fecha="2026-09-30", gravada="1.00")
 		self._ingestar(2, fecha="2026-10-01", gravada="20.00")
 		self._ingestar(3, fecha="2026-09-15", gravada="300.00", empresa=self.empresa_b)
-		resultado = vp.vista_previa(self.empresa_a, "2026-09")
+		resultado = vp.vista_previa(self.empresa_a, self.septiembre)
 		self.assertEqual([f["name"] for f in resultado["filas"]], [dentro])
 		self.assertEqual(resultado["totales"]["total_gravada"], D("1.00"))
+
+	def test_dte_de_mes_cerrado_aparece_marcado_en_el_periodo_siguiente(self):
+		marzo = self._periodo(2025, 3)
+		self._cerrar_periodo(marzo)
+		nombre = self._ingestar(1, fecha="2025-03-20", gravada="100.00")
+		abril = frappe.db.get_value("KontaFlow DTE Compra", nombre, "periodo")
+		self.assertEqual(abril, self._periodo(2025, 4))
+
+		self.assertEqual(vp.vista_previa(self.empresa_a, marzo), {"filas": [], "totales": CERO})
+		resultado = vp.vista_previa(self.empresa_a, abril)
+		self.assertEqual(len(resultado["filas"]), 1)
+		fila = resultado["filas"][0]
+		self.assertEqual(fila["name"], nombre)
+		self.assertEqual(fila["fuera_de_periodo"], 1)
+		self.assertEqual(str(fila["fecha_emision"]), "2025-03-20")
+		self.assertEqual(resultado["totales"]["total_gravada"], D("100.00"))
 
 	def test_v3_y_v4_suman_juntos(self):
 		self._ingestar(1, gravada="1.10")
 		texto = ccf_con_importes(2, "2026-09-16", gravada="2.20", version_dte=4)
 		servicio.ingestar_dte_compra(self.empresa_a, texto)
-		resultado = vp.vista_previa(self.empresa_a, "2026-09")
+		resultado = vp.vista_previa(self.empresa_a, self.septiembre)
 		self.assertEqual(resultado["totales"]["total_gravada"], D("3.30"))
 		self._comprobar_cuadre(resultado)
 
@@ -284,24 +315,29 @@ class TestVistaPrevia(IntegrationTestCase):
 	def test_usuario_autorizado_obtiene_los_mismos_totales(self):
 		self._ingestar(1, gravada="1.10")
 		self._ingestar(2, gravada="2.20", empresa=self.empresa_b)
-		esperado = vp.vista_previa(self.empresa_a, "2026-09")
+		esperado = vp.vista_previa(self.empresa_a, self.septiembre)
 		frappe.set_user(self.gerente_a)
-		self.assertEqual(vp.vista_previa(self.empresa_a, "2026-09"), esperado)
+		self.assertEqual(vp.vista_previa(self.empresa_a, self.septiembre), esperado)
 
-	def test_empresa_ajena_y_mes_invalido(self):
-		self._ingestar(1, gravada="2.20", empresa=self.empresa_b)
+	def test_empresa_ajena_y_periodo_invalido(self):
+		ajeno = self._ingestar(1, gravada="2.20", empresa=self.empresa_b)
+		periodo_b = frappe.db.get_value("KontaFlow DTE Compra", ajeno, "periodo")
 		frappe.set_user(self.gerente_a)
 		with self.assertRaises(frappe.PermissionError):
-			vp.vista_previa(self.empresa_b, "2026-09")
-		with self.assertRaises(frappe.ValidationError):
-			vp.vista_previa(self.empresa_a, "2026-13")
+			vp.vista_previa(self.empresa_b, periodo_b)
+		mensajes = set()
+		for periodo in (periodo_b, f"NO-EXISTE-{self.fx.token}"):
+			with self.assertRaises(frappe.ValidationError) as cm:
+				vp.vista_previa(self.empresa_a, periodo)
+			mensajes.add(str(cm.exception))
+		self.assertEqual(mensajes, {"El período indicado no corresponde a la empresa."})
 
 	def test_la_vista_previa_no_modifica_registros(self):
 		nombre = self._ingestar(1, gravada="1.10")
 		antes = frappe.db.get_value(
 			"KontaFlow DTE Compra", nombre, ["modified", "dte_sha256", "total_gravada"]
 		)
-		vp.vista_previa(self.empresa_a, "2026-09")
+		vp.vista_previa(self.empresa_a, self.septiembre)
 		self.assertEqual(
 			frappe.db.get_value("KontaFlow DTE Compra", nombre, ["modified", "dte_sha256", "total_gravada"]),
 			antes,

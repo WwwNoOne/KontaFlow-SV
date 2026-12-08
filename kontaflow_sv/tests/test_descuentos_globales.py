@@ -18,6 +18,7 @@ from kontaflow_sv.ingesta.dte_compra import DTEInvalido, parsear_ccf_v4, parsear
 from kontaflow_sv.ingesta.servicio import DOCTYPE, ingestar_dte_compra
 from kontaflow_sv.libro_compras import consulta, exportacion
 from kontaflow_sv.libro_compras import vista_previa as vp
+from kontaflow_sv.libro_compras.consulta import DOCTYPE_PERIODO
 from kontaflow_sv.libro_compras.signos import aplicar_signo, importes_netos
 from kontaflow_sv.patches import v0_kf05_5_descuentos_globales as parche
 from kontaflow_sv.tests.fixtures import (
@@ -28,11 +29,10 @@ from kontaflow_sv.tests.fixtures import (
 	nd_con_importes,
 )
 from kontaflow_sv.tests.formulas_libro_compras import evaluar
-from kontaflow_sv.tests.limpieza import borrar_dte
+from kontaflow_sv.tests.limpieza import borrar_accounting_periods, borrar_dte, borrar_periodos
 from kontaflow_sv.tests.utilidades import ELIMINAR, NIT_EMPRESA_A, a_json, construir_ccf
 
 D = Decimal
-MES = "2026-09"
 CUADRA = "Cuadra con la exportación"
 
 
@@ -210,7 +210,14 @@ class TestNeteoDescuentos(UnitTestCase):
 				if m.name in parametros["nombres"]
 			]
 
-		db = SimpleNamespace(sql=sql, get_value=lambda *args: ("Empresa ficticia", NIT_EMPRESA_A))
+		def get_value(doctype, name, fieldname, *, as_dict=False):
+			if doctype == DOCTYPE_PERIODO:
+				if as_dict:
+					return frappe._dict(company="Empresa ficticia", anio=2026, mes=9)
+				return (2026, 9)
+			return ("Empresa ficticia", NIT_EMPRESA_A)
+
+		db = SimpleNamespace(sql=sql, get_value=get_value)
 		llamadas_signo = []
 
 		def rastrear_signo(tipo, montos):
@@ -225,8 +232,8 @@ class TestNeteoDescuentos(UnitTestCase):
 			patch.object(vp, "aplicar_signo", side_effect=rastrear_signo),
 			patch.object(exportacion, "aplicar_signo", side_effect=rastrear_signo),
 		):
-			previa = vp.vista_previa("Empresa ficticia", MES)
-			_, contenido = exportacion.generar_libro_compras("Empresa ficticia", MES)
+			previa = vp.vista_previa("Empresa ficticia", "EF-2026-09")
+			_, contenido = exportacion.generar_libro_compras("Empresa ficticia", "EF-2026-09")
 
 		# aplicar_signo debe recibir siempre importes ya neteados (sin claves descu_*)
 		self.assertEqual(len(llamadas_signo), 4)
@@ -364,7 +371,10 @@ class TestDescuentosGlobalesIntegracion(IntegrationTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
 		self.addCleanup(frappe.set_user, "Administrator")
-		borrar_dte(self.fx.nombres_de_empresas())
+		empresas = self.fx.nombres_de_empresas()
+		borrar_dte(empresas)
+		borrar_periodos(empresas)
+		borrar_accounting_periods(empresas)
 
 	def test_ccf_con_descuentos_y_nc_en_vista_previa_y_xlsx(self):
 		ccf = _ccf_con_descuentos(
@@ -392,7 +402,8 @@ class TestDescuentosGlobalesIntegracion(IntegrationTestCase):
 		self.assertEqual(D(str(doc_nc.descu_exenta)), D("0"))
 		self.assertEqual(D(str(doc_nc.descu_no_suj)), D("0"))
 
-		previa = vp.vista_previa(self.empresa_a, MES)
+		periodo = doc_ccf.periodo
+		previa = vp.vista_previa(self.empresa_a, periodo)
 		fila_ccf, fila_nc = previa["filas"]
 		self.assertEqual(fila_ccf["total_gravada"], D("100.00"))
 		self.assertEqual(fila_ccf["total_exenta"], D("20.00"))
@@ -407,7 +418,7 @@ class TestDescuentosGlobalesIntegracion(IntegrationTestCase):
 		self.assertEqual(previa["totales"]["total_no_suj"], D("9.00"))
 		self.assertEqual(previa["totales"]["iva"], D("9.10"))
 
-		_, contenido = exportacion.generar_libro_compras(self.empresa_a, MES)
+		_, contenido = exportacion.generar_libro_compras(self.empresa_a, periodo)
 		hoja = load_workbook(BytesIO(contenido)).active
 		self.assertEqual(D(str(hoja["J8"].value)), D("100.00"))
 		self.assertEqual(D(str(hoja["G8"].value)), D("30.00"))

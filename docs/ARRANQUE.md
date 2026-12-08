@@ -59,7 +59,7 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-23 | Gemini (ejecutor) | **Hecha** (2026-12-07; encargo [`KF-23.md`](encargos/KF-23.md); ver «KF-23 y KF-21.2 · Entrega y revisión»; aplicada en `demo.localhost`) | **Capa de navegación de la auditoría**: workspace «KontaFlow SV», barra lateral en español, riel, logo y bandeja de DTE sin «Agregar» (`AUDITORIA_MODULOS_E_INTERFACES.md` §14; hoy instalada en `kf.localhost`, sin commitear y sin revisión). Antes de integrarla: «Mi mes» pasa a «Inicio» hasta que exista el panel del despacho (KF-26); quitar el enlace repetido al libro de compras; fechas `modified` de los JSON sin adelantar; `default_app = kontaflow_sv` como código dentro de `configurar_sitio_sv`, con vista previa e idempotencia, en lugar de fijarlo a mano. Doble revisión, suite y aplicación en `demo.localhost`. |
 | KF-21.2 | Gemini (ejecutor) | **Hecha** (2026-12-07; encargo [`KF-21.2.md`](encargos/KF-21.2.md); ver «KF-23 y KF-21.2 · Entrega y revisión») | **Tono «usted» y microtexto** (decisión de la persona responsable, 2026-12-07). Todos los mensajes de la app en usted: hoy el alta mezcla «Elige una empresa» y «¿Desea crear…?». Los mensajes del servidor sin nombres técnicos: la etiqueta del papel en lugar de `proveedores` o `Company.default_payable_account`. Tipos raíz en español (Activo, Pasivo, Patrimonio, Gastos, Ingresos). Sección «Microtexto de interfaz» en el glosario y traducción de los textos de ERPNext 17 que salen en inglés o mal concordados («Ningún Empresa creado», «A legal entity with its own books…»). Selector de empresa del alta más ancho. |
 | KF-08.1b | Gemini (ejecutor) | Pendiente, sin encargo (fase 1, antes de KF-09) | **CAT-008 Distrito** en los catálogos de Hacienda y campo distrito en Company, Supplier y Customer, filtrado por municipio. La recepción de DTE v4 ya funciona y lee el distrito (`test_dte_compra_parser_v4`); hace falta para guardar la dirección completa del proveedor que crea KF-09. Los demás catálogos 2.0 (CAT-023, 027, 028, 033) solo hacen falta para emitir, que queda fuera. |
-| KF-25 | Gemini (ejecutor) | **KF-25.1 hecha, pendiente de commit** (2026-12-08; ver «KF-25.1 · Entrega y revisión»; encargo [`KF-25.md`](encargos/KF-25.md)). Decisiones del 2026-12-08: un DTE de un mes declarado o cerrado entra al primer período posterior abierto, marcado «fuera de período»; al cerrar se bloquea ERPNext con su `Accounting Period`. KF-25.2 (libro por período) va después | **Período contable**: `KontaFlow Período` (empresa + año + mes, único) con estados Abierto → En revisión → Declarado → Cerrado, checklist calculado (compras revisadas, ventas cargadas, libros y anexos generados), totales congelados al cerrar y reapertura con motivo y bitácora. Un período cerrado no admite documentos nuevos; un DTE atrasado entra marcado «fuera de período». La bandeja, los libros y el F-07 se eligen por período en lugar de escribir `AAAA-MM`. |
+| KF-25 | Gemini (ejecutor) | **KF-25.1 hecha (`9fa8e6a`); KF-25.2 hecha, pendiente de commit** (2026-12-08; ver «KF-25.2 · Entrega y revisión»; ver «KF-25.1 · Entrega y revisión»; encargo [`KF-25.md`](encargos/KF-25.md)). Decisiones del 2026-12-08: un DTE de un mes declarado o cerrado entra al primer período posterior abierto, marcado «fuera de período»; al cerrar se bloquea ERPNext con su `Accounting Period`. KF-25.2 (libro por período) va después | **Período contable**: `KontaFlow Período` (empresa + año + mes, único) con estados Abierto → En revisión → Declarado → Cerrado, checklist calculado (compras revisadas, ventas cargadas, libros y anexos generados), totales congelados al cerrar y reapertura con motivo y bitácora. Un período cerrado no admite documentos nuevos; un DTE atrasado entra marcado «fuera de período». La bandeja, los libros y el F-07 se eligen por período en lugar de escribir `AAAA-MM`. |
 | KF-27 | Claude (planifica) | Pendiente, sin encargo (fase 1) | **Bandeja de compras**: estados del DTE recibido (Recibido · En revisión · Aprobado · Contabilizado · Descartado) sin tocar la inmutabilidad del contenido; acciones (descartar con motivo, ver el original, descargar el JSON); el JSON original también como **archivo adjunto** (conservación de 10 años); filtros por período y advertencias; importes de los ítems en `Currency` en lugar de `Float`. La subida web (KF-11) es su acción principal y la revisión es en dos paneles (DTE ∣ partida) cuando exista KF-10.1. |
 | KF-04.4 | Claude (planifica) | Pendiente, sin encargo (fase 1) | **Libro de compras definitivo**: sale de lo **contabilizado**, no de borradores; se genera por período con las columnas Q, R, S y T de KF-05-6 y se congela al cerrar el período. La vista previa actual queda como modo «borrador». Hallazgo de la auditoría: un libro sacado de borradores no se puede defender en una fiscalización. |
 | KF-14.1 | Claude (planifica) | Pendiente, sin encargo (fase 3) | **Sala de impuestos del período**: resumen del F-07 (débito, crédito, percibido, retenido, IVA a pagar) y **anexos 1, 2, 3 y 5** en CSV sin encabezados con el formato de los archivos del auditor; validación antes de descargar y estado de cada anexo (Vacío · Con errores · Válido · Descargado). La app **prepara el archivo y guarda el acuse**; no presenta la declaración. |
@@ -242,6 +242,43 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
+
+### KF-25.2 · Entrega y revisión · 2026-12-08
+
+**Ejecutor:** Gemini (`gemini-4-neon-medium`), una iteración. Encargo: sección KF-25.2 de [KF-25](encargos/KF-25.md).
+
+**Entrega.**
+- `consultar_borradores`, `vista_previa`, el reporte y `generar_libro_compras` reciben el período (nombre de `KontaFlow Periodo`) y filtran por el campo `periodo` del DTE. `periodo_del_mes` se borró.
+- Un período inexistente o de otra empresa da el mismo error. Se comprueba después del acceso a la empresa, así que no revela qué períodos existen.
+- Columna «Fuera de período» y aviso «N DTE fuera de período» en el reporte.
+- Filtro «Período» (Link) filtrado por empresa, que se vacía al cambiar de empresa.
+- Excel con cabecera y nombre de archivo tomados del período, sin cambiar sus columnas.
+
+**Doble revisión.** Sonnet y Gemini low **aprueban** sin bloqueantes.
+- Sonnet temía que, al abrir el reporte con los filtros en la URL, el cambio de empresa vaciara el período. El navegador mostró que no pasa.
+- Menores de pruebas aceptados: una prueba del reporte comprueba varias reglas y la del JS es estructural.
+
+**Verificación del orquestador.**
+- Integración del libro, todo OK:
+  - consulta 15;
+  - vista previa 17;
+  - reporte 15;
+  - exportación 10 + 12;
+  - descuentos 9 + 2;
+  - `test_libro_compras_periodo` 7.
+- Mutación: sin el filtro por período fallan consulta (5), vista previa (3) y exportación (3).
+- Suite completa: 152 (14 omitidas), 228 de integración y 222 unitarias, todo OK.
+- Sin restos de prueba en `kf.localhost`.
+- Navegador (`kf.localhost`, datos ficticios creados y borrados). Febrero de 2025 quedó cerrado y un DTE del 25-02 entró a marzo marcado.
+  - El reporte abierto con empresa y período en la URL conserva ambos filtros.
+  - Marzo muestra el DTE atrasado (fecha 25-02-2025, marcado) y el de marzo, con el aviso «1 DTE fuera de período».
+  - El selector solo ofrece los períodos de la empresa.
+  - El Excel descargado se llama `…_Libro de compras_2025-03_borradores.xlsx`, lleva «MARZO 2025» en la cabecera e incluye las dos filas.
+  - Al cambiar de empresa se vacía el período.
+
+**Pendientes (menores).**
+- El filtro y el enlace muestran el nombre técnico del período (`ABBR-2025-03`) y no «Marzo 2025»: activar el título en los enlaces (`show_title_field_in_link`) junto con los menores de KF-25.1.
+- Con un filtro obligatorio vacío, Frappe lanza «Filter missing» en la consola. Es su comportamiento normal y no afecta al usuario.
 
 ### KF-25.1 · Entrega y revisión · 2026-12-08
 

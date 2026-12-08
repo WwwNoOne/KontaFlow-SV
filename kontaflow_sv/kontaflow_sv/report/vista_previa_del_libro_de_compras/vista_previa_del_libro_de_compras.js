@@ -6,13 +6,24 @@ frappe.query_reports["Vista previa del Libro de Compras"] = {
 			fieldtype: "Link",
 			options: "Company",
 			reqd: 1,
+			on_change() {
+				frappe.query_report.set_filter_value("periodo", "");
+			},
 		},
 		{
-			fieldname: "mes",
-			label: __("Mes"),
-			fieldtype: "Data",
-			description: __("AAAA-MM, por ejemplo 2026-09"),
+			fieldname: "periodo",
+			label: __("Período"),
+			fieldtype: "Link",
+			options: "KontaFlow Periodo",
 			reqd: 1,
+			get_query() {
+				const company = frappe.query_report.get_filter_value("company");
+				return {
+					filters: {
+						company: company || "",
+					},
+				};
+			},
 		},
 	],
 	onload(report) {
@@ -21,9 +32,9 @@ frappe.query_reports["Vista previa del Libro de Compras"] = {
 			if (exportando) {
 				return;
 			}
-			const { company, mes } = report.get_filter_values();
-			if (!company || !mes) {
-				frappe.msgprint(__("Indique la empresa y el mes para exportar el libro de compras."));
+			const { company, periodo } = report.get_filter_values();
+			if (!company || !periodo) {
+				frappe.msgprint(__("Indique la empresa y el período para exportar el libro de compras."));
 				return;
 			}
 
@@ -33,7 +44,7 @@ frappe.query_reports["Vista previa del Libro de Compras"] = {
 				const respuesta = await fetch("/api/method/kontaflow_sv.api.exportar_libro_compras", {
 					method: "POST",
 					headers: { "X-Frappe-CSRF-Token": frappe.csrf_token },
-					body: new URLSearchParams({ company, mes }),
+					body: new URLSearchParams({ company, periodo }),
 				});
 				if (!respuesta.ok) {
 					const error = await respuesta.json().catch(() => ({}));

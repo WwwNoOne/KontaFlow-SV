@@ -1,10 +1,7 @@
-"""Consulta de los borradores de DTE de compra de una empresa en un mes (base de la vista previa del
-Libro de Compras). Solo lee: no crea, modifica ni borra registros."""
+"""Consulta de los borradores de DTE de compra de una empresa en un período contable (base de la
+vista previa del Libro de Compras). Solo lee: no crea, modifica ni borra registros."""
 
 from __future__ import annotations
-
-import re
-from datetime import date
 
 import frappe
 from frappe import _
@@ -12,6 +9,7 @@ from frappe import _
 from kontaflow_sv.ingesta.servicio import _tiene_acceso
 
 DOCTYPE = "KontaFlow DTE Compra"
+DOCTYPE_PERIODO = "KontaFlow Periodo"
 
 TIPOS_DTE = ("03", "05", "06", "14")
 
@@ -23,6 +21,7 @@ CAMPOS = (
 	"codigo_generacion",
 	"numero_control",
 	"fecha_emision",
+	"fuera_de_periodo",
 	"emisor_nombre",
 	"emisor_nit",
 	"emisor_nrc",
@@ -31,37 +30,34 @@ CAMPOS = (
 	"advertencias",
 )
 
-_MES = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 
-
-def periodo_del_mes(mes) -> tuple[date, date]:
-	"""``"AAAA-MM"`` → (primer día del mes, primer día del mes siguiente). El segundo queda excluido."""
-	if not isinstance(mes, str) or not _MES.fullmatch(mes):
+def _verificar_periodo_de_empresa(company: str, periodo: str) -> dict:
+	"""Valida que ``periodo`` exista y pertenezca a ``company`` con el mismo error en ambos casos."""
+	datos = frappe.db.get_value(DOCTYPE_PERIODO, periodo, ["company", "anio", "mes"], as_dict=True)
+	if not datos or datos.company != company:
 		frappe.throw(
-			_("Indique el mes con el formato AAAA-MM, por ejemplo 2026-09."), title=_("Mes inválido")
+			_("El período indicado no corresponde a la empresa."),
+			title=_("Período inválido"),
 		)
-	anio, numero = int(mes[:4]), int(mes[5:])
-	try:
-		inicio = date(anio, numero, 1)
-		fin = date(anio + 1, 1, 1) if numero == 12 else date(anio, numero + 1, 1)
-	except ValueError:  # año 0000 o diciembre de 9999
-		frappe.throw(_("El mes {0} está fuera del rango admitido.").format(mes), title=_("Mes inválido"))
-	return inicio, fin
+	return datos
 
 
-def consultar_borradores(company: str, mes: str) -> list[dict]:
-	"""Borradores de DTE de compra de ``company`` emitidos en ``mes`` (``"AAAA-MM"``).
+def consultar_borradores(company: str, periodo: str) -> list[dict]:
+	"""Borradores de DTE de compra de ``company`` asignados al período contable ``periodo``.
 
 	Orden estable: fecha de emisión y, a igualdad, nombre del documento. Aplica los permisos del
 	usuario: sin acceso a la empresa (o si no existe) se lanza ``frappe.PermissionError`` con el mismo
-	mensaje en ambos casos; sin permiso de lectura sobre el DocType, también.
+	mensaje en ambos casos; sin permiso de lectura sobre el DocType, también. Si el período no existe
+	o pertenece a otra empresa, lanza el mismo ``frappe.ValidationError`` en ambos casos.
 	"""
 	if not company or not isinstance(company, str):
 		frappe.throw(_("Indique la empresa."), title=_("Empresa obligatoria"))
-	inicio, fin = periodo_del_mes(mes)
+	if not isinstance(periodo, str) or not periodo.strip():
+		frappe.throw(_("Indique el período contable."), title=_("Período obligatorio"))
 	if not _tiene_acceso(company):
 		frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
 	frappe.has_permission(DOCTYPE, "read", throw=True)
+	_verificar_periodo_de_empresa(company, periodo)
 
 	# get_list (no get_all) aplica de nuevo los permisos del usuario sobre cada registro.
 	return frappe.get_list(
@@ -70,8 +66,7 @@ def consultar_borradores(company: str, mes: str) -> list[dict]:
 			["company", "=", company],
 			["estado", "=", "Borrador"],
 			["tipo_dte", "in", TIPOS_DTE],
-			["fecha_emision", ">=", inicio],
-			["fecha_emision", "<", fin],
+			["periodo", "=", periodo],
 		],
 		fields=list(CAMPOS),
 		order_by="fecha_emision asc, name asc",

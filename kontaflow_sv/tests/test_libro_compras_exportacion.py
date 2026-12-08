@@ -23,8 +23,9 @@ from werkzeug.wrappers import Request
 from kontaflow_sv.ingesta.dte_compra import parsear_dte_compra
 from kontaflow_sv.ingesta.servicio import ingestar_dte_compra
 from kontaflow_sv.libro_compras import consulta, exportacion
-from kontaflow_sv.libro_compras.consulta import DOCTYPE
+from kontaflow_sv.libro_compras.consulta import DOCTYPE, DOCTYPE_PERIODO
 from kontaflow_sv.libro_compras.vista_previa import CAMPOS_IMPORTES, vista_previa
+from kontaflow_sv.periodo import servicio as periodo_servicio
 from kontaflow_sv.tests.fixtures import (
 	FixturesDePrueba,
 	ccf_con_importes,
@@ -33,7 +34,7 @@ from kontaflow_sv.tests.fixtures import (
 	nd_con_importes,
 )
 from kontaflow_sv.tests.formulas_libro_compras import diferencia, evaluar
-from kontaflow_sv.tests.limpieza import borrar_dte
+from kontaflow_sv.tests.limpieza import borrar_accounting_periods, borrar_dte, borrar_periodos
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B, a_json, codigo
 
 D = Decimal
@@ -351,7 +352,14 @@ class TestExportacionPura(_ComprobacionesXlsx, UnitTestCase):
 				if monto.name in parametros["nombres"]
 			]
 
-		db = SimpleNamespace(sql=sql, get_value=lambda *args: ("Empresa ficticia", NIT_EMPRESA_A))
+		def get_value(doctype, name, fieldname, *, as_dict=False):
+			if doctype == DOCTYPE_PERIODO:
+				if as_dict:
+					return frappe._dict(company="Empresa ficticia", anio=2026, mes=9)
+				return (2026, 9)
+			return ("Empresa ficticia", NIT_EMPRESA_A)
+
+		db = SimpleNamespace(sql=sql, get_value=get_value)
 
 		def listar(doctype, *, filters, **kwargs):
 			self.assertEqual(doctype, DOCTYPE)
@@ -364,8 +372,8 @@ class TestExportacionPura(_ComprobacionesXlsx, UnitTestCase):
 			patch.object(consulta, "_tiene_acceso", return_value=True),
 			patch.object(frappe, "get_list", side_effect=listar),
 		):
-			_, contenido = exportacion.generar_libro_compras("Empresa ficticia", MES)
-			previa = vista_previa("Empresa ficticia", MES)
+			_, contenido = exportacion.generar_libro_compras("Empresa ficticia", "EF-2026-09")
+			previa = vista_previa("Empresa ficticia", "EF-2026-09")
 		return contenido, previa
 
 	def test_mapea_y_firma_importes_de_los_cuatro_tipos(self):
@@ -514,8 +522,17 @@ class TestDescargaLibroCompras(_ComprobacionesXlsx, IntegrationTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
 		self.addCleanup(frappe.set_user, "Administrator")
-		borrar_dte(self.fx.nombres_de_empresas())
-		self.filtros = {"company": self.empresa_a, "mes": MES}
+		empresas = self.fx.nombres_de_empresas()
+		borrar_dte(empresas)
+		borrar_periodos(empresas)
+		borrar_accounting_periods(empresas)
+		self.periodo = periodo_servicio.periodo_de(self.empresa_a, 2026, 9)["name"]
+		self.filtros = {"company": self.empresa_a, "periodo": self.periodo}
+
+	def _cerrar_periodo(self, periodo_nombre: str) -> None:
+		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "En revisión")
+		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Declarado")
+		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Cerrado")
 
 	def _ingestar(self, n, fecha="2026-09-15", *, empresa=None, **importes):
 		empresa = empresa or self.empresa_a
@@ -561,7 +578,7 @@ class TestDescargaLibroCompras(_ComprobacionesXlsx, IntegrationTestCase):
 		antes_fse = frappe.db.get_value(DOCTYPE, fse, campos)
 		frappe.set_user(self.contador)
 		hoja = self._hoja()
-		previa = vista_previa(self.empresa_a, MES)
+		previa = vista_previa(self.empresa_a, self.periodo)
 		self.assertEqual(
 			tuple(D(str(valor)) for valor in antes[1:]), tuple(map(D, ("4.03", "30.22", "3.92", "41.80")))
 		)
@@ -640,14 +657,48 @@ class TestDescargaLibroCompras(_ComprobacionesXlsx, IntegrationTestCase):
 
 	def test_filtros_y_periodo_vacio(self):
 		self._ingestar(1, "2026-08-31", gravada="5")
+		periodo_b = periodo_servicio.periodo_de(self.empresa_b, 2026, 9)["name"]
 		for filtros, mensaje in (
-			({"mes": MES}, "Indique la empresa"),
-			({"company": self.empresa_a}, "Indique el mes"),
-			(self.filtros | {"mes": "2026-13"}, "Indique el mes"),
-			(self.filtros, "No hay borradores del Libro de Compras para la empresa y el mes indicados"),
+			({"periodo": self.periodo}, "Indique la empresa"),
+			({"company": self.empresa_a}, "Indique el período"),
+			(
+				self.filtros | {"periodo": f"INEXISTENTE-{self.fx.token}"},
+				"El período indicado no corresponde a la empresa.",
+			),
+			(
+				self.filtros | {"periodo": periodo_b},
+				"El período indicado no corresponde a la empresa.",
+			),
+			(self.filtros, "No hay borradores del Libro de Compras para la empresa y el período indicados"),
 		):
 			with self.subTest(filtros=filtros), self.assertRaisesRegex(frappe.ValidationError, mensaje):
 				self._descargar(filtros)
+
+	def test_dte_fuera_de_periodo_se_exporta_en_periodo_siguiente_con_cabecera_y_nombre_del_periodo(self):
+		marzo = periodo_servicio.periodo_de(self.empresa_a, 2025, 3)["name"]
+		self._cerrar_periodo(marzo)
+		creado = self._ingestar(1, fecha="2025-03-15", gravada="50.00")
+		abril = frappe.db.get_value(DOCTYPE, creado["name"], "periodo")
+		self.assertEqual(abril, periodo_servicio.periodo_de(self.empresa_a, 2025, 4)["name"])
+
+		with self.assertRaisesRegex(
+			frappe.ValidationError,
+			"No hay borradores del Libro de Compras para la empresa y el período indicados",
+		):
+			self._descargar({"company": self.empresa_a, "periodo": marzo})
+
+		respuesta = self._descargar({"company": self.empresa_a, "periodo": abril})
+		self.assertIn(
+			f"{self.empresa_a}_Libro de compras_2025-04_borradores.xlsx",
+			respuesta.headers["Content-Disposition"],
+		)
+		hoja = load_workbook(BytesIO(respuesta.data)).active
+		self.assertEqual(hoja.max_column, 31)
+		self.assertEqual(hoja["B3"].value, "ABRIL")
+		self.assertEqual(hoja["E3"].value, 2025)
+		self.assertEqual(hoja["B8"].value, datetime(2025, 3, 15))
+		self.assertEqual(hoja["C8"].value, codigo(1))
+		self.assertEqual(D(str(hoja["J8"].value)), D("50.00"))
 
 	def test_aislamiento_y_permiso_de_lectura(self):
 		self._ingestar(1, gravada="10")
