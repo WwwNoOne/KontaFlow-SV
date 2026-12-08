@@ -58,11 +58,18 @@ def ingestar_dte_compra(company: str, crudo) -> dict:
 	if existente:
 		return existente
 
+	# Se crea o asegura el período antes de insertar el DTE, en la misma transacción.
+	from kontaflow_sv.periodo.servicio import asignar_periodo_para_dte
+
+	periodo_nombre, fuera_de_periodo = asignar_periodo_para_dte(company, ident["fecha_emision"])
+
 	doc = frappe.new_doc(DOCTYPE)
 	doc.update(
 		{
 			"company": company,
 			"estado": "Borrador",
+			"periodo": periodo_nombre,
+			"fuera_de_periodo": 1 if fuera_de_periodo else 0,
 			**{k: v for k, v in ident.items()},
 			"emisor_nit": datos["emisor"]["nit"],
 			"emisor_nrc": datos["emisor"]["nrc"],

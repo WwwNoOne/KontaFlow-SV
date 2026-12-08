@@ -13,7 +13,7 @@ from decimal import Decimal
 
 import frappe
 
-from kontaflow_sv.tests.limpieza import borrar_dte
+from kontaflow_sv.tests.limpieza import borrar_accounting_periods, borrar_dte, borrar_periodos
 from kontaflow_sv.tests.utilidades import ELIMINAR, NIT_EMPRESA_A, a_json, base_ccf, codigo, construir_ccf
 
 
@@ -98,6 +98,8 @@ class FixturesDePrueba:
 				frappe.delete_doc("User", correo, force=True, ignore_permissions=True)
 		for empresa in reversed(self.empresas):
 			borrar_dte([empresa.name])
+			borrar_periodos([empresa.name])
+			borrar_accounting_periods([empresa.name])
 			if frappe.db.exists("Company", empresa.name):
 				frappe.delete_doc("Company", empresa.name, force=True, ignore_permissions=True)
 		self.usuarios.clear()

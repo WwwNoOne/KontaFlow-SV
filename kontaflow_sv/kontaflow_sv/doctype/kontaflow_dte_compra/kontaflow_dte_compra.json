@@ -6,6 +6,8 @@
  "field_order": [
   "company",
   "estado",
+  "periodo",
+  "fuera_de_periodo",
   "sb_ident",
   "tipo_dte",
   "version",
@@ -78,6 +80,25 @@
    "default": "Borrador",
    "read_only": 1,
    "in_list_view": 1,
+   "in_standard_filter": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "periodo",
+   "fieldtype": "Link",
+   "label": "Período contable",
+   "options": "KontaFlow Periodo",
+   "read_only": 1,
+   "in_standard_filter": 1,
+   "search_index": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "fuera_de_periodo",
+   "fieldtype": "Check",
+   "label": "Fuera de período",
+   "default": "0",
+   "read_only": 1,
    "in_standard_filter": 1,
    "no_copy": 1
   },
@@ -452,7 +473,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-09 14:00:00.000000",
+ "modified": "2026-12-08 11:30:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow DTE Compra",

@@ -1,0 +1,165 @@
+from decimal import Decimal
+
+import frappe
+from frappe import _
+from frappe.model.document import Document
+from frappe.utils import get_datetime
+
+from kontaflow_sv.periodo.reglas import (
+	ESTADO_ABIERTO,
+	ErrorTransicion,
+	fechas_y_titulo_del_mes,
+	nombre_periodo,
+	validar_anio_mes,
+)
+
+CAMPOS_TOTALES_CONGELADOS: tuple[str, ...] = (
+	"cantidad_dte",
+	"total_gravado",
+	"total_exento",
+	"total_no_sujeto",
+	"iva_credito",
+	"iva_percibido",
+	"iva_retenido",
+	"monto_total_operacion",
+)
+_CERO = Decimal("0")
+
+
+def _normalizar_numero(valor) -> Decimal:
+	if valor in (None, ""):
+		return _CERO
+	return Decimal(str(valor))
+
+
+def _normalizar_dt(valor):
+	if not valor:
+		return None
+	return get_datetime(valor)
+
+
+def _instantanea_bitacora(doc) -> list[tuple]:
+	return [
+		(
+			fila.name,
+			_normalizar_dt(fila.fecha),
+			fila.usuario or "",
+			fila.estado_anterior or "",
+			fila.estado_nuevo or "",
+			fila.motivo or "",
+		)
+		for fila in (doc.get("bitacora") or [])
+	]
+
+
+class KontaFlowPeriodo(Document):
+	"""Período contable mensual por empresa.
+
+	El nombre es ``<abreviatura de la empresa>-<AAAA>-<MM>``, lo que hace única la combinación
+	empresa + año + mes a nivel de clave primaria.
+	"""
+
+	def autoname(self):
+		if not self.company:
+			frappe.throw(_("Indique la empresa del período."), title=_("Período inválido"))
+		try:
+			anio_int, mes_int = validar_anio_mes(self.anio, self.mes)
+		except ErrorTransicion as exc:
+			frappe.throw(str(exc), title=_("Período inválido"))
+		abreviatura = frappe.get_cached_value("Company", self.company, "abbr")
+		if not abreviatura:
+			frappe.throw(
+				_("La empresa indicada no tiene abreviatura configurada."), title=_("Empresa inválida")
+			)
+		self.name = nombre_periodo(abreviatura, anio_int, mes_int)
+
+	def validate(self):
+		if not self.company:
+			frappe.throw(_("Indique la empresa del período."), title=_("Período inválido"))
+		try:
+			anio_int, mes_int = validar_anio_mes(self.anio, self.mes)
+		except ErrorTransicion as exc:
+			frappe.throw(str(exc), title=_("Período inválido"))
+
+		fecha_inicio, fecha_fin, titulo = fechas_y_titulo_del_mes(anio_int, mes_int)
+		self.anio = anio_int
+		self.mes = mes_int
+		self.fecha_inicio = fecha_inicio
+		self.fecha_fin = fecha_fin
+		self.titulo = titulo
+
+		if self.is_new():
+			if not self.estado:
+				self.estado = ESTADO_ABIERTO
+			if self.estado != ESTADO_ABIERTO and not self.flags.transicion_autorizada:
+				frappe.throw(
+					_("Un período nuevo solo puede crearse en estado «Abierto»."),
+					title=_("Estado no permitido"),
+				)
+		else:
+			antes = self.get_doc_before_save()
+			if antes is not None:
+				if (antes.company, int(antes.anio), int(antes.mes)) != (self.company, anio_int, mes_int):
+					frappe.throw(
+						_("No puede cambiar la empresa, el año ni el mes de un período existente."),
+						title=_("Cambio no permitido"),
+					)
+				if antes.estado != self.estado and not self.flags.transicion_autorizada:
+					frappe.throw(
+						_(
+							"El estado del período solo se puede cambiar mediante las acciones del flujo, "
+							"no editándolo manualmente."
+						),
+						title=_("Cambio de estado no permitido"),
+					)
+
+		self._validar_proteccion_congelados()
+
+	def _validar_proteccion_congelados(self):
+		if self.flags.transicion_autorizada:
+			return
+
+		if self.is_new():
+			if (
+				any(_normalizar_numero(self.get(campo)) != _CERO for campo in CAMPOS_TOTALES_CONGELADOS)
+				or _normalizar_dt(self.congelado_en) is not None
+			):
+				frappe.throw(
+					_("Un período nuevo no puede crearse con totales congelados ni fecha de congelación."),
+					title=_("Datos congelados no permitidos"),
+				)
+			if self.get("bitacora"):
+				frappe.throw(
+					_("Un período nuevo no puede crearse con entradas en la bitácora."),
+					title=_("Bitácora no permitida"),
+				)
+			return
+
+		antes = self.get_doc_before_save()
+		if antes is None:
+			return
+
+		if any(
+			_normalizar_numero(antes.get(campo)) != _normalizar_numero(self.get(campo))
+			for campo in CAMPOS_TOTALES_CONGELADOS
+		) or _normalizar_dt(antes.congelado_en) != _normalizar_dt(self.congelado_en):
+			frappe.throw(
+				_(
+					"No puede modificar manualmente los totales congelados ni la fecha de congelación "
+					"del período."
+				),
+				title=_("Cambio no permitido"),
+			)
+
+		if _instantanea_bitacora(antes) != _instantanea_bitacora(self):
+			frappe.throw(
+				_("No puede añadir, modificar ni eliminar entradas de la bitácora manualmente."),
+				title=_("Cambio no permitido"),
+			)
+
+	def on_trash(self):
+		if frappe.db.exists("KontaFlow DTE Compra", {"periodo": self.name}):
+			frappe.throw(
+				_("No puede eliminar el período {0} porque tiene DTE de compra asociados.").format(self.name),
+				title=_("Eliminación no permitida"),
+			)

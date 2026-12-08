@@ -1,0 +1,256 @@
+{
+ "actions": [],
+ "creation": "2026-12-08 11:30:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "anio",
+  "mes",
+  "cb_ident",
+  "titulo",
+  "estado",
+  "fecha_inicio",
+  "fecha_fin",
+  "sb_checklist",
+  "checklist_html",
+  "sb_totales",
+  "cantidad_dte",
+  "total_gravado",
+  "total_exento",
+  "total_no_sujeto",
+  "cb_totales",
+  "iva_credito",
+  "iva_percibido",
+  "iva_retenido",
+  "monto_total_operacion",
+  "congelado_en",
+  "sb_notas",
+  "notas",
+  "sb_bitacora",
+  "bitacora"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Empresa",
+   "no_copy": 1,
+   "options": "Company",
+   "reqd": 1,
+   "search_index": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "anio",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Año",
+   "no_copy": 1,
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "mes",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Mes",
+   "no_copy": 1,
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "cb_ident",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "titulo",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Título",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "default": "Abierto",
+   "fieldname": "estado",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Estado",
+   "no_copy": 1,
+   "options": "Abierto\nEn revisión\nDeclarado\nCerrado",
+   "read_only": 1
+  },
+  {
+   "fieldname": "fecha_inicio",
+   "fieldtype": "Date",
+   "label": "Fecha de inicio",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "fecha_fin",
+   "fieldtype": "Date",
+   "label": "Fecha de fin",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_checklist",
+   "fieldtype": "Section Break",
+   "label": "Verificación del período"
+  },
+  {
+   "fieldname": "checklist_html",
+   "fieldtype": "HTML",
+   "label": "Lista de verificación"
+  },
+  {
+   "fieldname": "sb_totales",
+   "fieldtype": "Section Break",
+   "label": "Totales congelados al cierre"
+  },
+  {
+   "fieldname": "cantidad_dte",
+   "fieldtype": "Int",
+   "label": "Cantidad de DTE",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_gravado",
+   "fieldtype": "Currency",
+   "label": "Total gravado",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_exento",
+   "fieldtype": "Currency",
+   "label": "Total exento",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_no_sujeto",
+   "fieldtype": "Currency",
+   "label": "Total no sujeto",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_totales",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "iva_credito",
+   "fieldtype": "Currency",
+   "label": "IVA crédito fiscal",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "iva_percibido",
+   "fieldtype": "Currency",
+   "label": "IVA percibido",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "iva_retenido",
+   "fieldtype": "Currency",
+   "label": "IVA retenido",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "monto_total_operacion",
+   "fieldtype": "Currency",
+   "label": "Monto total de la operación",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "congelado_en",
+   "fieldtype": "Datetime",
+   "label": "Congelado en",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_notas",
+   "fieldtype": "Section Break",
+   "label": "Notas"
+  },
+  {
+   "fieldname": "notas",
+   "fieldtype": "Small Text",
+   "label": "Notas"
+  },
+  {
+   "fieldname": "sb_bitacora",
+   "fieldtype": "Section Break",
+   "label": "Bitácora de cambios de estado"
+  },
+  {
+   "fieldname": "bitacora",
+   "fieldtype": "Table",
+   "label": "Bitácora",
+   "no_copy": 1,
+   "options": "KontaFlow Periodo Bitacora",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-08 11:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "KontaFlow SV",
+ "name": "KontaFlow Periodo",
+ "naming_rule": "By script",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts User"
+  },
+  {
+   "create": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Manager"
+  },
+  {
+   "create": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "company,titulo,estado",
+ "sort_field": "fecha_inicio",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "titulo",
+ "track_changes": 1
+}

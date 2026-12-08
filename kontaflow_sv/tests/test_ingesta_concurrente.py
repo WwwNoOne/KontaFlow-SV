@@ -20,7 +20,7 @@ from frappe.tests import IntegrationTestCase
 
 from kontaflow_sv.ingesta import servicio
 from kontaflow_sv.tests.fixtures import FixturesDePrueba
-from kontaflow_sv.tests.limpieza import borrar_dte
+from kontaflow_sv.tests.limpieza import borrar_dte, borrar_periodos
 from kontaflow_sv.tests.utilidades import codigo, construir_ccf
 
 DOCTYPE = "KontaFlow DTE Compra"
@@ -218,3 +218,37 @@ class TestIngestaConcurrente(IntegrationTestCase):
 			Counter({"creado": 1, "existente": 2, "conflicto": 3}),
 			resultados,
 		)
+
+	def test_dos_dte_distintos_del_mismo_mes_nuevo_crean_un_solo_periodo(self):
+		"""Dos ingestas simultáneas de DTE distintos de un mes sin período crean un solo período."""
+		periodo_esperado = f"{self.empresa.abbr}-2025-08"
+		nombres_dte = [f"{self.empresa.abbr}-{codigo(201)}", f"{self.empresa.abbr}-{codigo(202)}"]
+		borrar_dte([self.empresa.name], nombres_dte)
+		borrar_periodos([self.empresa.name], [periodo_esperado])
+		frappe.db.commit()
+
+		dte_1 = construir_ccf(201, receptor_nit=NIT_EMPRESA_C, **{"identificacion.fecEmi": "2025-08-10"})
+		dte_2 = construir_ccf(202, receptor_nit=NIT_EMPRESA_C, **{"identificacion.fecEmi": "2025-08-20"})
+		try:
+			resultados = self._lanzar([dte_1, dte_2])
+			self.assertEqual(
+				Counter(r["estado"] for r in resultados),
+				Counter({"creado": 2}),
+				resultados,
+			)
+			self.assertEqual(
+				frappe.db.count("KontaFlow Periodo", {"company": self.empresa.name, "anio": 2025, "mes": 8}),
+				1,
+			)
+			self.assertEqual(
+				frappe.db.count(DOCTYPE, {"company": self.empresa.name, "periodo": periodo_esperado}),
+				2,
+			)
+			for nombre in nombres_dte:
+				periodo, fuera = frappe.db.get_value(DOCTYPE, nombre, ["periodo", "fuera_de_periodo"])
+				self.assertEqual(periodo, periodo_esperado)
+				self.assertEqual(fuera, 0)
+		finally:
+			borrar_dte([self.empresa.name], nombres_dte)
+			borrar_periodos([self.empresa.name], [periodo_esperado])
+			frappe.db.commit()

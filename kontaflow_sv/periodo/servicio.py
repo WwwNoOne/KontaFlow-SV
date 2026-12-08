@@ -1,0 +1,379 @@
+"""Servicio de períodos contables: creación concurrente, transiciones, totales, ERPNext y checklist."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import date
+
+import frappe
+from frappe import _
+from frappe.utils import getdate, now_datetime, nowdate
+
+from kontaflow_sv.ingesta.servicio import _tiene_acceso
+from kontaflow_sv.periodo.reglas import (
+	CAMPOS_IMPORTES_CONGELADOS,
+	ESTADO_ABIERTO,
+	ESTADO_CERRADO,
+	ESTADO_EN_REVISION,
+	ErrorPermisoTransicion,
+	ErrorTransicion,
+	calcular_totales_dte,
+	nombre_periodo,
+	nombre_periodo_erpnext,
+	resolver_periodo_para_fecha,
+	validar_anio_mes,
+	validar_transicion,
+)
+
+DOCTYPE_PERIODO = "KontaFlow Periodo"
+DOCTYPE_DTE_COMPRA = "KontaFlow DTE Compra"
+DOCTYPE_ACCOUNTING_PERIOD = "Accounting Period"
+
+
+def _verificar_acceso_empresa(company: str) -> None:
+	if not company or not isinstance(company, str):
+		frappe.throw(_("Indique la empresa."), title=_("Empresa obligatoria"))
+	if not _tiene_acceso(company):
+		frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
+
+
+def _leer_periodo(nombre: str, conexion_propia: bool = False) -> dict | None:
+	campos = ["name", "company", "anio", "mes", "titulo", "estado", "fecha_inicio", "fecha_fin"]
+	if not conexion_propia:
+		return frappe.db.get_value(DOCTYPE_PERIODO, nombre, campos, as_dict=True)
+
+	# Conexión y transacción nuevas: ven lo ya confirmado, sin alterar la transacción del llamador.
+	from frappe.database import get_db
+
+	conf = frappe.local.conf
+	db = get_db(
+		socket=conf.db_socket,
+		host=conf.db_host,
+		port=conf.db_port,
+		user=conf.db_user or conf.db_name,
+		password=conf.db_password,
+		cur_db_name=conf.db_name,
+	)
+	db.connect()
+	try:
+		return db.get_value(DOCTYPE_PERIODO, nombre, campos, as_dict=True)
+	finally:
+		db.close()
+
+
+def _estado_periodo_existente(company: str, anio: int, mes: int) -> str | None:
+	abreviatura = frappe.get_cached_value("Company", company, "abbr")
+	nombre = nombre_periodo(abreviatura, anio, mes)
+	registro = _leer_periodo(nombre, conexion_propia=False)
+	if registro:
+		return registro["estado"]
+	return None
+
+
+def obtener_o_crear_periodo(company: str, anio: int | str, mes: int | str) -> dict:
+	"""Devuelve el período de ``(company, anio, mes)`` y lo crea ``Abierto`` si no existe.
+
+	**Importante:** debe llamarse antes de cualquier escritura de la transacción actual.
+	Si otra petición crea el mismo período simultáneamente, el choque se resuelve igual que en
+	la ingesta de DTE:
+	- Con ``innodb_snapshot_isolation = ON`` (por defecto desde MariaDB 11.6): error 1020
+	  (``QueryDeadlockError``). El motor revierte la transacción completa, por eso la siguiente
+	  lectura en la misma conexión ya ve la fila confirmada y no se pierde trabajo del DTE (aún
+	  no se ha insertado).
+	- Con ``innodb_snapshot_isolation = OFF``: error 1062 (``DuplicateEntryError``). La
+	  transacción conserva su instantánea anterior y no ve la fila recién confirmada; se relee
+	  con una conexión nueva (``conexion_propia=True``). Si no había escrituras previas en la
+	  transacción, se reinicia la instantánea local (``rollback``) para que la validación de
+	  enlaces del DTE posterior vea la fila; si ya existían escrituras previas, no se revierte
+	  y se lanza un error para evitar pérdidas silenciosas.
+	"""
+	try:
+		anio_int, mes_int = validar_anio_mes(anio, mes)
+	except ErrorTransicion as exc:
+		frappe.throw(str(exc), title=_("Período inválido"))
+
+	abreviatura = frappe.get_cached_value("Company", company, "abbr")
+	if not abreviatura:
+		frappe.throw(_("La empresa indicada no tiene abreviatura configurada."), title=_("Empresa inválida"))
+	nombre = nombre_periodo(abreviatura, anio_int, mes_int)
+
+	existente = _leer_periodo(nombre, conexion_propia=False)
+	if existente:
+		return dict(existente)
+
+	doc = frappe.new_doc(DOCTYPE_PERIODO)
+	doc.update(
+		{
+			"company": company,
+			"anio": anio_int,
+			"mes": mes_int,
+			"estado": ESTADO_ABIERTO,
+		}
+	)
+	# Capturar antes del insert: check_transaction_status incrementa transaction_writes antes de
+	# ejecutar el INSERT en MariaDB, por lo que tras un DuplicateEntryError ya habría subido en 1.
+	escrituras_previas = getattr(frappe.db, "transaction_writes", 0)
+	try:
+		doc.insert(ignore_permissions=True)
+	except frappe.DuplicateEntryError, frappe.QueryDeadlockError:
+		# Choque concurrente al crear el mismo período: ver docstring para ON y OFF.
+		existente = _leer_periodo(nombre, conexion_propia=False)
+		if existente:
+			return dict(existente)
+		existente_externo = _leer_periodo(nombre, conexion_propia=True)
+		if existente_externo:
+			if escrituras_previas > 0:
+				frappe.throw(
+					_("Otro usuario creó el mismo período al mismo tiempo. Intente de nuevo."),
+					title=_("Período en conflicto"),
+				)
+			# Con innodb_snapshot_isolation=OFF la fila ya existe confirmada en otra conexión,
+			# pero la instantánea actual no la ve; sin escrituras previas en esta transacción,
+			# reiniciar la instantánea permite que la inserción posterior pase validate_links.
+			frappe.db.rollback()
+			return dict(existente_externo)
+		raise
+
+	return {
+		"name": doc.name,
+		"company": doc.company,
+		"anio": doc.anio,
+		"mes": doc.mes,
+		"titulo": doc.titulo,
+		"estado": doc.estado,
+		"fecha_inicio": doc.fecha_inicio,
+		"fecha_fin": doc.fecha_fin,
+	}
+
+
+def asignar_periodo_para_dte(company: str, fecha_emision: date | str) -> tuple[str, bool]:
+	"""Resuelve y asegura el período que corresponde a un DTE de compra de ``company``.
+
+	Devuelve ``(nombre_periodo, fuera_de_periodo)``.
+	"""
+	try:
+		anio, mes, fuera_de_periodo = resolver_periodo_para_fecha(
+			fecha_emision,
+			lambda a, m: _estado_periodo_existente(company, a, m),
+		)
+	except ErrorTransicion as exc:
+		frappe.throw(str(exc), title=_("Período no disponible"))
+
+	periodo = obtener_o_crear_periodo(company, anio, mes)
+	return periodo["name"], fuera_de_periodo
+
+
+def periodo_de(company: str, anio: int | str, mes: int | str) -> dict:
+	"""API de consulta/alta: devuelve el período de ``(company, anio, mes)`` (creándolo si falta)."""
+	_verificar_acceso_empresa(company)
+	frappe.has_permission(DOCTYPE_PERIODO, "read", throw=True)
+	return obtener_o_crear_periodo(company, anio, mes)
+
+
+def _cargar_periodo_autorizado(periodo: str, *, for_update: bool = False):
+	if not periodo or not isinstance(periodo, str):
+		frappe.throw(_("Indique el período contable."), title=_("Período obligatorio"))
+	company = frappe.db.get_value(DOCTYPE_PERIODO, periodo, "company")
+	if not company or not _tiene_acceso(company):
+		frappe.throw(_("No tiene acceso al período indicado."), frappe.PermissionError)
+	frappe.has_permission(DOCTYPE_PERIODO, "read", throw=True)
+	return frappe.get_doc(DOCTYPE_PERIODO, periodo, for_update=for_update)
+
+
+def _calcular_totales_periodo(periodo: str) -> dict:
+	columnas = ", ".join(f"CAST(`{campo}` AS CHAR) AS `{campo}`" for campo in CAMPOS_IMPORTES_CONGELADOS)
+	filas = frappe.db.sql(
+		f"SELECT `tipo_dte`, {columnas} FROM `tab{DOCTYPE_DTE_COMPRA}` WHERE `periodo` = %(periodo)s",
+		{"periodo": periodo},
+		as_dict=True,
+	)
+	return calcular_totales_dte(filas)
+
+
+def _nombre_ap_erpnext(company: str, anio: int, mes: int) -> tuple[str, str]:
+	period_name = nombre_periodo_erpnext(anio, mes)
+	abbr = frappe.get_cached_value("Company", company, "abbr")
+	return period_name, f"{period_name} - {abbr}"
+
+
+def _buscar_accounting_period_ajeno(
+	company: str, fecha_inicio: date | str, fecha_fin: date | str, nombre_propio: str
+) -> str | None:
+	ap = frappe.qb.DocType(DOCTYPE_ACCOUNTING_PERIOD)
+	filas = (
+		frappe.qb.from_(ap)
+		.select(ap.name)
+		.where(ap.company == company)
+		.where(ap.start_date <= fecha_fin)
+		.where(ap.end_date >= fecha_inicio)
+		.where(ap.name != nombre_propio)
+		.limit(1)
+	).run(as_dict=True)
+	return filas[0]["name"] if filas else None
+
+
+def _activar_bloqueo_erpnext(doc) -> str:
+	period_name, nombre_propio = _nombre_ap_erpnext(doc.company, int(doc.anio), int(doc.mes))
+	ajeno = _buscar_accounting_period_ajeno(doc.company, doc.fecha_inicio, doc.fecha_fin, nombre_propio)
+	if ajeno:
+		frappe.throw(
+			_(
+				"No puede cerrar el período porque ya existe otro período contable en ERPNext "
+				"que se superpone: {0}."
+			).format(ajeno),
+			title=_("Período superpuesto"),
+		)
+
+	if frappe.db.exists(DOCTYPE_ACCOUNTING_PERIOD, nombre_propio):
+		ap = frappe.get_doc(DOCTYPE_ACCOUNTING_PERIOD, nombre_propio)
+		ap.start_date = doc.fecha_inicio
+		ap.end_date = doc.fecha_fin
+		ap.disabled = 0
+		if not ap.closed_documents:
+			for fila in ap.get_doctypes_for_closing():
+				ap.append(
+					"closed_documents",
+					{"document_type": fila["document_type"], "closed": fila["closed"]},
+				)
+		ap.save(ignore_permissions=True)
+		return ap.name
+
+	ap = frappe.new_doc(DOCTYPE_ACCOUNTING_PERIOD)
+	ap.company = doc.company
+	ap.period_name = period_name
+	ap.start_date = doc.fecha_inicio
+	ap.end_date = doc.fecha_fin
+	ap.disabled = 0
+	# Se pueblan los documentos por defecto de ERPNext antes de insertar para evitar un fallo
+	# en bootstrap_doctypes_for_closing() cuando get_doctypes_for_closing() devuelve dict planos.
+	for fila in ap.get_doctypes_for_closing():
+		ap.append(
+			"closed_documents",
+			{"document_type": fila["document_type"], "closed": fila["closed"]},
+		)
+	ap.insert(ignore_permissions=True)
+	return ap.name
+
+
+def _desactivar_bloqueo_erpnext(doc) -> None:
+	_, nombre_propio = _nombre_ap_erpnext(doc.company, int(doc.anio), int(doc.mes))
+	if frappe.db.exists(DOCTYPE_ACCOUNTING_PERIOD, nombre_propio):
+		ap = frappe.get_doc(DOCTYPE_ACCOUNTING_PERIOD, nombre_propio)
+		if not ap.disabled:
+			ap.disabled = 1
+			ap.save(ignore_permissions=True)
+
+
+def cambiar_estado_periodo(periodo: str, nuevo_estado: str, motivo: str = "") -> dict:
+	"""Ejecuta una transición de estado del período, registra la bitácora y sincroniza ERPNext."""
+	doc = _cargar_periodo_autorizado(periodo, for_update=True)
+	estado_anterior = doc.estado
+	usuario = frappe.session.user
+	es_admin = usuario == "Administrator"
+	roles = frappe.get_roles(usuario)
+	hoy = getdate(nowdate())
+
+	try:
+		motivo_limpio = validar_transicion(
+			estado_anterior,
+			nuevo_estado,
+			roles,
+			es_admin=es_admin,
+			anio=int(doc.anio),
+			mes=int(doc.mes),
+			hoy=hoy,
+			motivo=motivo,
+		)
+	except ErrorPermisoTransicion as exc:
+		frappe.throw(str(exc), frappe.PermissionError)
+	except ErrorTransicion as exc:
+		frappe.throw(str(exc), title=_("Transición no permitida"))
+
+	ahora = now_datetime()
+	punto_guardado = "kf_periodo_transicion"
+	frappe.db.savepoint(punto_guardado)
+	try:
+		if nuevo_estado == ESTADO_CERRADO:
+			totales = _calcular_totales_periodo(doc.name)
+			doc.update(totales)
+			doc.congelado_en = ahora
+			_activar_bloqueo_erpnext(doc)
+		elif estado_anterior == ESTADO_CERRADO and nuevo_estado == ESTADO_EN_REVISION:
+			_desactivar_bloqueo_erpnext(doc)
+
+		doc.estado = nuevo_estado
+		doc.append(
+			"bitacora",
+			{
+				"fecha": ahora,
+				"usuario": usuario,
+				"estado_anterior": estado_anterior,
+				"estado_nuevo": nuevo_estado,
+				"motivo": motivo_limpio,
+			},
+		)
+		doc.flags.transicion_autorizada = True
+		doc.save(ignore_permissions=True)
+	except Exception:
+		frappe.db.rollback(save_point=punto_guardado)
+		raise
+
+	return {
+		"name": doc.name,
+		"company": doc.company,
+		"estado_anterior": estado_anterior,
+		"estado": doc.estado,
+		"congelado_en": str(doc.congelado_en) if doc.congelado_en else None,
+	}
+
+
+# ---------------------------------------------------------------------------
+# Checklist calculado (registro extensible por etapas futuras)
+# ---------------------------------------------------------------------------
+
+
+def _verificar_dte_compra_cargados(periodo: str) -> dict:
+	cantidad = frappe.db.count(DOCTYPE_DTE_COMPRA, {"periodo": periodo})
+	return {
+		"clave": "dte_compra_cargados",
+		"etiqueta": "DTE de compra cargados",
+		"valor": cantidad,
+		"estado": "ok" if cantidad > 0 else "pendiente",
+	}
+
+
+def _verificar_dte_con_advertencias(periodo: str) -> dict:
+	cantidad = frappe.db.sql(
+		f"SELECT COUNT(*) FROM `tab{DOCTYPE_DTE_COMPRA}` "
+		"WHERE `periodo` = %(periodo)s AND IFNULL(`advertencias`, '') != ''",
+		{"periodo": periodo},
+	)[0][0]
+	return {
+		"clave": "dte_con_advertencias",
+		"etiqueta": "DTE con advertencias",
+		"valor": int(cantidad),
+		"estado": "aviso" if cantidad > 0 else "ok",
+	}
+
+
+def _verificar_dte_fuera_de_periodo(periodo: str) -> dict:
+	cantidad = frappe.db.count(DOCTYPE_DTE_COMPRA, {"periodo": periodo, "fuera_de_periodo": 1})
+	return {
+		"clave": "dte_fuera_de_periodo",
+		"etiqueta": "DTE fuera de período",
+		"valor": cantidad,
+		"estado": "aviso" if cantidad > 0 else "ok",
+	}
+
+
+VERIFICADORES_CHECKLIST: list[Callable[[str], dict]] = [
+	_verificar_dte_compra_cargados,
+	_verificar_dte_con_advertencias,
+	_verificar_dte_fuera_de_periodo,
+]
+
+
+def checklist_periodo(periodo: str) -> list[dict]:
+	"""Calcula el checklist del período ejecutando todos los verificadores registrados."""
+	doc = _cargar_periodo_autorizado(periodo)
+	return [verificador(doc.name) for verificador in VERIFICADORES_CHECKLIST]

@@ -35,6 +35,15 @@ from kontaflow_sv.configuracion.sitio_sv import (
 )
 from kontaflow_sv.ingesta.servicio import ingestar_dte_compra as _ingestar_dte_compra
 from kontaflow_sv.libro_compras.exportacion import generar_libro_compras
+from kontaflow_sv.periodo.servicio import (
+	cambiar_estado_periodo as _cambiar_estado_periodo,
+)
+from kontaflow_sv.periodo.servicio import (
+	checklist_periodo as _checklist_periodo,
+)
+from kontaflow_sv.periodo.servicio import (
+	periodo_de as _periodo_de,
+)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -156,6 +165,24 @@ def aplicar_cuentas_operativas(
 		cuenta_redondeo=cuenta_redondeo,
 		confirmar=confirmar,
 	)
+
+
+@frappe.whitelist(methods=["POST"])
+def cambiar_estado_periodo(periodo: str, nuevo_estado: str, motivo: str = "") -> dict:
+	"""Cambia el estado de un período contable aplicando las reglas de transición y permisos."""
+	return _cambiar_estado_periodo(periodo=periodo, nuevo_estado=nuevo_estado, motivo=motivo)
+
+
+@frappe.whitelist()
+def checklist_periodo(periodo: str) -> list[dict]:
+	"""Calcula la lista de verificación del período contable indicado."""
+	return _checklist_periodo(periodo=periodo)
+
+
+@frappe.whitelist(methods=["POST"])
+def periodo_de(company: str, anio: int | str, mes: int | str) -> dict:
+	"""Devuelve el período contable de la empresa y mes indicados, creándolo abierto si no existe."""
+	return _periodo_de(company=company, anio=anio, mes=mes)
 
 
 ROLES_ACCESO_APP: frozenset[str] = frozenset({"System Manager", "Accounts Manager", "Accounts User"})

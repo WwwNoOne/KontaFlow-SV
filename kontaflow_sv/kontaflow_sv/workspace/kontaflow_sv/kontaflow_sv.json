@@ -108,10 +108,20 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Contabilidad",
-   "link_count": 5,
+   "link_count": 6,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Períodos contables",
+   "link_count": 0,
+   "link_to": "KontaFlow Periodo",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
   },
   {
    "hidden": 0,
@@ -254,7 +264,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-07 17:10:00.000000",
+ "modified": "2026-12-08 11:30:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow SV",

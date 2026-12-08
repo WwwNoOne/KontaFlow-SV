@@ -292,6 +292,33 @@ class TestArchivosNavegacion(unittest.TestCase):
 				f"{nombre} usa iconos inexistentes en Frappe/ERPNext: {desconocidos}",
 			)
 
+	def test_periodos_contables_aparece_en_contabilidad_de_sidebar_y_workspace(self):
+		objetivo = ("DocType", "KontaFlow Periodo")
+
+		sidebar = _cargar_json(RUTA_SIDEBAR)
+		seccion = ""
+		encontrado_sb = False
+		for item in sidebar.get("items", []):
+			if item.get("type") == "Section Break":
+				seccion = str(item.get("label") or "")
+			elif item.get("type") == "Link" and (item.get("link_type"), item.get("link_to")) == objetivo:
+				self.assertEqual(seccion, "Contabilidad")
+				self.assertEqual(item.get("label"), "Períodos contables")
+				encontrado_sb = True
+		self.assertTrue(encontrado_sb, "Falta el enlace «Períodos contables» en la barra lateral")
+
+		workspace = _cargar_json(RUTA_WORKSPACE)
+		seccion = ""
+		encontrado_ws = False
+		for fila in workspace.get("links", []):
+			if fila.get("type") == "Card Break":
+				seccion = str(fila.get("label") or "")
+			elif fila.get("type") == "Link" and (fila.get("link_type"), fila.get("link_to")) == objetivo:
+				self.assertEqual(seccion, "Contabilidad")
+				self.assertEqual(fila.get("label"), "Períodos contables")
+				encontrado_ws = True
+		self.assertTrue(encontrado_ws, "Falta el enlace «Períodos contables» en el Workspace")
+
 
 class TestHooksNavegacion(unittest.TestCase):
 	def test_add_to_apps_screen_tiene_ruta_logo_y_has_permission_validos(self):
