@@ -304,7 +304,7 @@ class TestIngestaNotasV4(IntegrationTestCase):
 				original = a_json(datos)
 			name = ingestar_dte_compra(self.empresa_a, original)["name"]
 			doc = frappe.get_doc(DOCTYPE, name)
-			self.assertEqual((doc.tipo_dte, doc.version, doc.estado), (tipo, 4, "Borrador"))
+			self.assertEqual((doc.tipo_dte, doc.version, doc.estado), (tipo, 4, "Recibido"))
 			self.assertEqual(
 				(doc.total_gravada, doc.iva, doc.items[0].iva, doc.tributos[0].valor), (100, 12, 12, 12)
 			)

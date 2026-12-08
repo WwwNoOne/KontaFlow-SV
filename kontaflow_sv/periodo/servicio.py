@@ -9,6 +9,11 @@ import frappe
 from frappe import _
 from frappe.utils import getdate, now_datetime, nowdate
 
+from kontaflow_sv.bandeja.reglas import (
+	ESTADO_DESCARTADO,
+	ESTADOS_POR_REVISAR,
+	MENSAJE_CONFLICTO_CONCURRENTE,
+)
 from kontaflow_sv.ingesta.servicio import _tiene_acceso
 from kontaflow_sv.periodo.reglas import (
 	CAMPOS_IMPORTES_CONGELADOS,
@@ -181,10 +186,19 @@ def _cargar_periodo_autorizado(periodo: str, *, for_update: bool = False):
 
 
 def _calcular_totales_periodo(periodo: str) -> dict:
+	# Lectura bloqueante (FOR UPDATE): garantiza que en REPEATABLE READ se lean los estados y
+	# períodos recién confirmados y se espere a cualquier operación de la bandeja en curso.
+	# El orden de bloqueo queda alineado con la bandeja: período (ya bloqueado con for_update
+	# en cambiar_estado_periodo) → DTE, lo que evita interbloqueos circulares.
+	# Con innodb_snapshot_isolation = ON (MariaDB >= 11.6), un choque con un DTE recién confirmado
+	# puede lanzar el error 1020 (QueryDeadlockError); es aceptable porque el cierre falla entero.
 	columnas = ", ".join(f"CAST(`{campo}` AS CHAR) AS `{campo}`" for campo in CAMPOS_IMPORTES_CONGELADOS)
 	filas = frappe.db.sql(
-		f"SELECT `tipo_dte`, {columnas} FROM `tab{DOCTYPE_DTE_COMPRA}` WHERE `periodo` = %(periodo)s",
-		{"periodo": periodo},
+		f"SELECT `tipo_dte`, {columnas} FROM `tab{DOCTYPE_DTE_COMPRA}` "
+		"WHERE `periodo` = %(periodo)s AND `estado` != %(descartado)s "
+		"ORDER BY `name` ASC "
+		"FOR UPDATE",
+		{"periodo": periodo, "descartado": ESTADO_DESCARTADO},
 		as_dict=True,
 	)
 	return calcular_totales_dte(filas)
@@ -266,7 +280,11 @@ def _desactivar_bloqueo_erpnext(doc) -> None:
 
 def cambiar_estado_periodo(periodo: str, nuevo_estado: str, motivo: str = "") -> dict:
 	"""Ejecuta una transición de estado del período, registra la bitácora y sincroniza ERPNext."""
-	doc = _cargar_periodo_autorizado(periodo, for_update=True)
+	try:
+		doc = _cargar_periodo_autorizado(periodo, for_update=True)
+	except frappe.QueryDeadlockError:
+		frappe.db.rollback()
+		frappe.throw(_(MENSAJE_CONFLICTO_CONCURRENTE), title=_("Conflicto concurrente"))
 	estado_anterior = doc.estado
 	usuario = frappe.session.user
 	es_admin = usuario == "Administrator"
@@ -314,8 +332,16 @@ def cambiar_estado_periodo(periodo: str, nuevo_estado: str, motivo: str = "") ->
 		)
 		doc.flags.transicion_autorizada = True
 		doc.save(ignore_permissions=True)
+	except frappe.QueryDeadlockError:
+		# Con innodb_snapshot_isolation = ON (error 1020) o interbloqueo (1213), el motor ya
+		# revirtió toda la transacción (savepoint incluido); no se intenta rollback al savepoint.
+		frappe.db.rollback()
+		frappe.throw(_(MENSAJE_CONFLICTO_CONCURRENTE), title=_("Conflicto concurrente"))
 	except Exception:
-		frappe.db.rollback(save_point=punto_guardado)
+		try:
+			frappe.db.rollback(save_point=punto_guardado)
+		except Exception:
+			pass
 		raise
 
 	return {
@@ -333,7 +359,10 @@ def cambiar_estado_periodo(periodo: str, nuevo_estado: str, motivo: str = "") ->
 
 
 def _verificar_dte_compra_cargados(periodo: str) -> dict:
-	cantidad = frappe.db.count(DOCTYPE_DTE_COMPRA, {"periodo": periodo})
+	cantidad = frappe.db.count(
+		DOCTYPE_DTE_COMPRA,
+		{"periodo": periodo, "estado": ["!=", ESTADO_DESCARTADO]},
+	)
 	return {
 		"clave": "dte_compra_cargados",
 		"etiqueta": "DTE de compra cargados",
@@ -342,11 +371,24 @@ def _verificar_dte_compra_cargados(periodo: str) -> dict:
 	}
 
 
+def _verificar_dte_por_revisar(periodo: str) -> dict:
+	cantidad = frappe.db.count(
+		DOCTYPE_DTE_COMPRA,
+		{"periodo": periodo, "estado": ["in", list(ESTADOS_POR_REVISAR)]},
+	)
+	return {
+		"clave": "dte_por_revisar",
+		"etiqueta": "DTE por revisar",
+		"valor": cantidad,
+		"estado": "aviso" if cantidad > 0 else "ok",
+	}
+
+
 def _verificar_dte_con_advertencias(periodo: str) -> dict:
 	cantidad = frappe.db.sql(
 		f"SELECT COUNT(*) FROM `tab{DOCTYPE_DTE_COMPRA}` "
-		"WHERE `periodo` = %(periodo)s AND IFNULL(`advertencias`, '') != ''",
-		{"periodo": periodo},
+		"WHERE `periodo` = %(periodo)s AND `estado` != %(descartado)s AND IFNULL(`advertencias`, '') != ''",
+		{"periodo": periodo, "descartado": ESTADO_DESCARTADO},
 	)[0][0]
 	return {
 		"clave": "dte_con_advertencias",
@@ -357,7 +399,10 @@ def _verificar_dte_con_advertencias(periodo: str) -> dict:
 
 
 def _verificar_dte_fuera_de_periodo(periodo: str) -> dict:
-	cantidad = frappe.db.count(DOCTYPE_DTE_COMPRA, {"periodo": periodo, "fuera_de_periodo": 1})
+	cantidad = frappe.db.count(
+		DOCTYPE_DTE_COMPRA,
+		{"periodo": periodo, "fuera_de_periodo": 1, "estado": ["!=", ESTADO_DESCARTADO]},
+	)
 	return {
 		"clave": "dte_fuera_de_periodo",
 		"etiqueta": "DTE fuera de período",
@@ -366,10 +411,25 @@ def _verificar_dte_fuera_de_periodo(periodo: str) -> dict:
 	}
 
 
+def _verificar_dte_descartados(periodo: str) -> dict:
+	cantidad = frappe.db.count(
+		DOCTYPE_DTE_COMPRA,
+		{"periodo": periodo, "estado": ESTADO_DESCARTADO},
+	)
+	return {
+		"clave": "dte_descartados",
+		"etiqueta": "DTE descartados",
+		"valor": cantidad,
+		"estado": "ok",
+	}
+
+
 VERIFICADORES_CHECKLIST: list[Callable[[str], dict]] = [
 	_verificar_dte_compra_cargados,
+	_verificar_dte_por_revisar,
 	_verificar_dte_con_advertencias,
 	_verificar_dte_fuera_de_periodo,
+	_verificar_dte_descartados,
 ]
 
 

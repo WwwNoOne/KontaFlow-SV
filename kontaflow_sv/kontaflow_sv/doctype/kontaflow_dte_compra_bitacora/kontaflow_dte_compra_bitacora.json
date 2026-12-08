@@ -1,0 +1,103 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-08 13:45:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "fecha",
+  "usuario",
+  "accion",
+  "estado_anterior",
+  "estado_nuevo",
+  "periodo_anterior",
+  "periodo_nuevo",
+  "motivo"
+ ],
+ "fields": [
+  {
+   "fieldname": "fecha",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Fecha",
+   "no_copy": 1,
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "usuario",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Usuario",
+   "no_copy": 1,
+   "options": "User",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "accion",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Acción",
+   "no_copy": 1,
+   "options": "Cambio de estado\nDescarte\nRestauración\nCambio de período",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "estado_anterior",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Estado anterior",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "estado_nuevo",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Estado nuevo",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "periodo_anterior",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Período anterior",
+   "no_copy": 1,
+   "options": "KontaFlow Periodo",
+   "read_only": 1
+  },
+  {
+   "fieldname": "periodo_nuevo",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Período nuevo",
+   "no_copy": 1,
+   "options": "KontaFlow Periodo",
+   "read_only": 1
+  },
+  {
+   "fieldname": "motivo",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "label": "Motivo",
+   "no_copy": 1,
+   "read_only": 1
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-08 13:45:00.000000",
+ "modified_by": "Administrator",
+ "module": "KontaFlow SV",
+ "name": "KontaFlow DTE Compra Bitacora",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

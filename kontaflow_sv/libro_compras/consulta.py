@@ -6,6 +6,7 @@ from __future__ import annotations
 import frappe
 from frappe import _
 
+from kontaflow_sv.bandeja.reglas import ESTADO_DESCARTADO
 from kontaflow_sv.ingesta.servicio import _tiene_acceso
 
 DOCTYPE = "KontaFlow DTE Compra"
@@ -64,7 +65,7 @@ def consultar_borradores(company: str, periodo: str) -> list[dict]:
 		DOCTYPE,
 		filters=[
 			["company", "=", company],
-			["estado", "=", "Borrador"],
+			["estado", "!=", ESTADO_DESCARTADO],
 			["tipo_dte", "in", TIPOS_DTE],
 			["periodo", "=", periodo],
 		],

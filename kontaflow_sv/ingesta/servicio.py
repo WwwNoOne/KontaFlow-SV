@@ -5,6 +5,7 @@ from __future__ import annotations
 import frappe
 from frappe import _
 
+from kontaflow_sv.bandeja.reglas import ESTADO_RECIBIDO
 from kontaflow_sv.ingesta.dte_compra import (
 	TIPO_FSE,
 	DTEInvalido,
@@ -73,7 +74,7 @@ def ingestar_dte_compra(company: str, crudo) -> dict:
 	doc.update(
 		{
 			"company": company,
-			"estado": "Borrador",
+			"estado": ESTADO_RECIBIDO,
 			"periodo": periodo_nombre,
 			"fuera_de_periodo": 1 if fuera_de_periodo else 0,
 			**{k: v for k, v in ident.items()},

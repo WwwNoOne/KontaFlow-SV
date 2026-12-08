@@ -66,7 +66,7 @@ class TestIngestaDTECompra(IntegrationTestCase):
 		self.assertEqual(r["resultado"], "creado")
 		self.assertEqual(r["name"], f"{self.abbr_a}-{codigo(1)}")
 		doc = frappe.get_doc(DOCTYPE, r["name"])
-		self.assertEqual(doc.estado, "Borrador")
+		self.assertEqual(doc.estado, "Recibido")
 		self.assertEqual(doc.docstatus, 0)
 		self.assertEqual(doc.company, self.empresa_a)
 		self.assertEqual(len(doc.items), 2)
@@ -385,7 +385,7 @@ class TestIngestaDTECompra(IntegrationTestCase):
 					"doctype": DOCTYPE,
 					"company": self.empresa_a,
 					"codigo_generacion": codigo(7),
-					"estado": "Borrador",
+					"estado": "Recibido",
 				}
 			).insert()
 		self.assertEqual(self._contar(DOCTYPE), 0)
@@ -402,9 +402,14 @@ class TestIngestaDTECompra(IntegrationTestCase):
 			doc.save()
 		self.assertEqual(D(str(frappe.db.get_value(DOCTYPE, r["name"], "total_pagar"))), D("17.72"))
 
-	def test_el_estado_solo_puede_ser_borrador(self):
+	def test_estados_admitidos_en_metadatos(self):
 		meta = frappe.get_meta(DOCTYPE)
-		self.assertEqual(meta.get_field("estado").options, "Borrador")
+		campo_estado = meta.get_field("estado")
+		self.assertEqual(
+			campo_estado.options,
+			"Recibido\nEn revisión\nAprobado\nContabilizado\nDescartado",
+		)
+		self.assertEqual(campo_estado.default, "Recibido")
 
 	# --- permisos: importar y consultar, solo en las empresas autorizadas; sin editar ni borrar
 	def test_contador_puede_importar_y_consultar_en_su_empresa(self):
@@ -461,7 +466,7 @@ class TestIngestaDTECompra(IntegrationTestCase):
 		r = servicio.ingestar_dte_compra(self.empresa_a, texto)
 		self.assertEqual(r["resultado"], "creado")
 		doc = frappe.get_doc(DOCTYPE, r["name"])
-		self.assertEqual((doc.estado, doc.docstatus, doc.company), ("Borrador", 0, self.empresa_a))
+		self.assertEqual((doc.estado, doc.docstatus, doc.company), ("Recibido", 0, self.empresa_a))
 		self.assertEqual((doc.tipo_dte, doc.version), ("03", 4))
 		self.assertEqual(len(doc.items), 2)
 		self.assertEqual(D(str(doc.monto_total_operacion)), D("17.72"))
@@ -614,7 +619,7 @@ class TestIngestaDTECompra(IntegrationTestCase):
 		primero = servicio.ingestar_dte_compra(self.empresa_a, con_sobre)
 		self.assertEqual(primero["resultado"], "creado")
 		doc = frappe.get_doc(DOCTYPE, primero["name"])
-		self.assertEqual(doc.estado, "Borrador")
+		self.assertEqual(doc.estado, "Recibido")
 		self.assertEqual(doc.dte_original, con_sobre)
 		self.assertEqual(doc.dte_sha256, hashlib.sha256(con_sobre.encode("utf-8")).hexdigest())
 		self.assertIn(

@@ -76,7 +76,7 @@ class TestLibroComprasReporte(IntegrationTestCase):
 		self.assertEqual(
 			[c["label"] for c in columnas],
 			[
-				"Borrador",
+				"DTE",
 				"Fecha de emisión",
 				"Fuera de período",
 				"Tipo",

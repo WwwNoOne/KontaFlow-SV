@@ -365,7 +365,7 @@ class TestIngestaFseV2(IntegrationTestCase):
 		original = fse_con_importes()
 		name = ingestar_dte_compra(self.empresa_a, original)["name"]
 		doc = frappe.get_doc(servicio.DOCTYPE, name)
-		self.assertEqual((doc.tipo_dte, doc.version, doc.estado), ("14", 2, "Borrador"))
+		self.assertEqual((doc.tipo_dte, doc.version, doc.estado), ("14", 2, "Recibido"))
 		self.assertEqual((doc.emisor_nit, doc.emisor_tipo_documento), ("00000000-1", "13"))
 		self.assertEqual(doc.emisor_nombre, "PROVEEDOR EXCLUIDO DE PRUEBA")
 		self.assertFalse(doc.emisor_nrc)
@@ -393,7 +393,7 @@ class TestIngestaFseV2(IntegrationTestCase):
 		resultado = ingestar_dte_compra(self.empresa_a, a_json(datos))
 		self.assertEqual(resultado["resultado"], "creado")
 		doc = frappe.get_doc(servicio.DOCTYPE, resultado["name"])
-		self.assertEqual(doc.estado, "Borrador")
+		self.assertEqual(doc.estado, "Recibido")
 		self.assertEqual(D(str(doc.total_descuentos)), D("1.26"))
 		self.assertEqual(
 			doc.advertencias, "resumen.totalDescu (1.26) no cuadra con el importe esperado (1.24)"

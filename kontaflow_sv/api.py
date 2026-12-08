@@ -1,5 +1,17 @@
 import frappe
 
+from kontaflow_sv.bandeja.servicio import (
+	cambiar_estado_dte as _cambiar_estado_dte,
+)
+from kontaflow_sv.bandeja.servicio import (
+	mover_dte_de_periodo as _mover_dte_de_periodo,
+)
+from kontaflow_sv.bandeja.servicio import (
+	obtener_dte_original as _obtener_dte_original,
+)
+from kontaflow_sv.bandeja.servicio import (
+	periodos_destino_dte as _periodos_destino_dte,
+)
 from kontaflow_sv.catalogo_cuentas.servicio import (
 	importar_catalogo_cuentas as _importar_catalogo_cuentas,
 )
@@ -190,6 +202,36 @@ def checklist_periodo(periodo: str) -> list[dict]:
 def periodo_de(company: str, anio: int | str, mes: int | str) -> dict:
 	"""Devuelve el período contable de la empresa y mes indicados, creándolo abierto si no existe."""
 	return _periodo_de(company=company, anio=anio, mes=mes)
+
+
+@frappe.whitelist(methods=["POST"])
+def cambiar_estado_dte(dte: str, nuevo_estado: str, motivo: str = "") -> dict:
+	"""Cambia el estado de un DTE de compra aplicando las reglas de transición y permisos."""
+	return _cambiar_estado_dte(dte=dte, nuevo_estado=nuevo_estado, motivo=motivo)
+
+
+@frappe.whitelist(methods=["POST"])
+def mover_dte_de_periodo(dte: str, periodo_destino: str, motivo: str) -> dict:
+	"""Traslada un DTE de compra a otro período contable existente dentro del plazo admitido."""
+	return _mover_dte_de_periodo(dte=dte, periodo_destino=periodo_destino, motivo=motivo)
+
+
+@frappe.whitelist()
+def periodos_destino_dte(dte: str) -> list[dict]:
+	"""Devuelve los períodos contables existentes a los que puede trasladarse el DTE indicado."""
+	return _periodos_destino_dte(dte=dte)
+
+
+@frappe.whitelist()
+def descargar_dte_original(dte: str) -> None:
+	"""Descarga el archivo JSON original del DTE tal como fue recibido."""
+	nombre, contenido = _obtener_dte_original(dte=dte)
+	frappe.response.update(
+		type="download",
+		filename=nombre,
+		filecontent=contenido,
+		content_type="application/json",
+	)
 
 
 ROLES_ACCESO_APP: frozenset[str] = frozenset({"System Manager", "Accounts Manager", "Accounts User"})

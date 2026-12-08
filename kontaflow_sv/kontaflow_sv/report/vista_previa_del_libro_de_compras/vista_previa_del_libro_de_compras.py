@@ -57,7 +57,7 @@ def _importes(fila, moneda):
 
 def _columnas():
 	etiquetas = {
-		"name": (_("Borrador"), 180),
+		"name": (_("DTE"), 180),
 		"fecha_emision": (_("Fecha de emisión"), 120),
 		"fuera_de_periodo": (_("Fuera de período"), 125),
 		"tipo_dte": (_("Tipo"), 75),

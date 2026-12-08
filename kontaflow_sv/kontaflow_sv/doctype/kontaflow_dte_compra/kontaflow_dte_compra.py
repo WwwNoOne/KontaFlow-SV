@@ -3,6 +3,9 @@ import json
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import get_datetime
+
+from kontaflow_sv.bandeja.reglas import ESTADO_RECIBIDO, ESTADOS_VALIDOS
 
 _CAMPOS_META = {
 	"name",
@@ -18,10 +21,46 @@ _CAMPOS_META = {
 	"doctype",
 }
 
+_CAMPOS_FLUJO = {
+	"estado",
+	"periodo",
+	"fuera_de_periodo",
+	"bitacora",
+}
+
+_CAMPOS_IGNORADOS_FIRMA = _CAMPOS_META | _CAMPOS_FLUJO
+
+
+def _normalizar_dt(valor):
+	if not valor:
+		return None
+	return get_datetime(valor)
+
+
+def _instantanea_bitacora(doc) -> list[tuple]:
+	return [
+		(
+			fila.name,
+			_normalizar_dt(fila.fecha),
+			fila.usuario or "",
+			fila.accion or "",
+			fila.estado_anterior or "",
+			fila.estado_nuevo or "",
+			fila.periodo_anterior or "",
+			fila.periodo_nuevo or "",
+			fila.motivo or "",
+		)
+		for fila in (doc.get("bitacora") or [])
+	]
+
 
 def _firma(doc) -> str:
-	"""Contenido del documento y de sus filas, para detectar cualquier cambio posterior a la ingesta."""
-	datos = {k: v for k, v in doc.as_dict(no_nulls=False).items() if k not in _CAMPOS_META}
+	"""Contenido fiscal del documento y de sus filas, para detectar cualquier cambio posterior a la ingesta.
+
+	Deja fuera los campos de flujo (``estado``, ``periodo``, ``fuera_de_periodo`` y ``bitacora``),
+	que se protegen aparte mediante ``flags.cambio_flujo_autorizado``.
+	"""
+	datos = {k: v for k, v in doc.as_dict(no_nulls=False).items() if k not in _CAMPOS_IGNORADOS_FIRMA}
 	for clave, valor in list(datos.items()):
 		if isinstance(valor, list):
 			datos[clave] = [{k: v for k, v in fila.items() if k not in _CAMPOS_META} for fila in valor]
@@ -29,7 +68,7 @@ def _firma(doc) -> str:
 
 
 class KontaFlowDTECompra(Document):
-	"""DTE de compra recibido. Es un borrador: no genera asientos ni facturas.
+	"""DTE de compra recibido. Su contenido fiscal es inmutable tras la ingesta.
 
 	El nombre es ``<abreviatura de la empresa>-<codigoGeneracion>``. La abreviatura de Company es
 	única, así que la clave primaria de la base de datos garantiza un solo registro por
@@ -48,12 +87,48 @@ class KontaFlowDTECompra(Document):
 					_("Los DTE de compra se registran mediante la ingesta, no se crean a mano."),
 					title=_("Registro no permitido"),
 				)
-		else:
-			antes = self.get_doc_before_save()
-			if antes is not None and _firma(antes) != _firma(self):
+			if not self.estado:
+				self.estado = ESTADO_RECIBIDO
+			if self.estado != ESTADO_RECIBIDO:
 				frappe.throw(
-					_("El DTE recibido no se puede modificar: se conserva tal como llegó."),
-					title=_("Registro no permitido"),
+					_("Un DTE de compra nuevo solo puede registrarse en estado «Recibido»."),
+					title=_("Estado no permitido"),
 				)
-		if self.estado != "Borrador":
-			frappe.throw(_("En esta etapa el DTE solo puede estar en Borrador."))
+			if self.get("bitacora"):
+				frappe.throw(
+					_("Un DTE de compra nuevo no puede registrarse con entradas en la bitácora."),
+					title=_("Bitácora no permitida"),
+				)
+			return
+
+		if self.estado not in ESTADOS_VALIDOS:
+			frappe.throw(
+				_("El estado indicado no es válido para un DTE de compra."),
+				title=_("Estado no permitido"),
+			)
+
+		antes = self.get_doc_before_save()
+		if antes is None:
+			return
+
+		if _firma(antes) != _firma(self):
+			frappe.throw(
+				_("El DTE recibido no se puede modificar: se conserva tal como llegó."),
+				title=_("Registro no permitido"),
+			)
+
+		if not self.flags.cambio_flujo_autorizado:
+			cambio_flujo = (
+				antes.estado != self.estado
+				or (antes.periodo or "") != (self.periodo or "")
+				or bool(antes.fuera_de_periodo) != bool(self.fuera_de_periodo)
+				or _instantanea_bitacora(antes) != _instantanea_bitacora(self)
+			)
+			if cambio_flujo:
+				frappe.throw(
+					_(
+						"El estado, el período y la bitácora del DTE solo se pueden cambiar "
+						"mediante las acciones del flujo, no editándolos manualmente."
+					),
+					title=_("Cambio no permitido"),
+				)

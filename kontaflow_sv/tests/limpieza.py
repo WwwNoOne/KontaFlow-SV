@@ -3,7 +3,12 @@
 import frappe
 
 DOCTYPE = "KontaFlow DTE Compra"
-HIJAS = ("KontaFlow DTE Compra Item", "KontaFlow DTE Compra Tributo", "KontaFlow DTE Compra Relacionado")
+HIJAS = (
+	"KontaFlow DTE Compra Item",
+	"KontaFlow DTE Compra Tributo",
+	"KontaFlow DTE Compra Relacionado",
+	"KontaFlow DTE Compra Bitacora",
+)
 DOCTYPE_PERIODO = "KontaFlow Periodo"
 HIJA_PERIODO = "KontaFlow Periodo Bitacora"
 DOCTYPE_ACCOUNTING_PERIOD = "Accounting Period"

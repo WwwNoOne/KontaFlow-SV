@@ -57,7 +57,9 @@
   "sb_origen",
   "advertencias",
   "dte_sha256",
-  "dte_original"
+  "dte_original",
+  "sb_bitacora",
+  "bitacora"
  ],
  "fields": [
   {
@@ -76,8 +78,8 @@
    "fieldname": "estado",
    "fieldtype": "Select",
    "label": "Estado",
-   "options": "Borrador",
-   "default": "Borrador",
+   "options": "Recibido\nEn revisión\nAprobado\nContabilizado\nDescartado",
+   "default": "Recibido",
    "read_only": 1,
    "in_list_view": 1,
    "in_standard_filter": 1,
@@ -470,10 +472,23 @@
    "options": "JSON",
    "read_only": 1,
    "no_copy": 1
+  },
+  {
+   "fieldname": "sb_bitacora",
+   "fieldtype": "Section Break",
+   "label": "Bitácora de cambios"
+  },
+  {
+   "fieldname": "bitacora",
+   "fieldtype": "Table",
+   "label": "Bitácora",
+   "options": "KontaFlow DTE Compra Bitacora",
+   "read_only": 1,
+   "no_copy": 1
   }
  ],
  "links": [],
- "modified": "2026-12-08 11:30:00.000000",
+ "modified": "2026-12-08 13:45:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow DTE Compra",

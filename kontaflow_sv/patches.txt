@@ -6,6 +6,7 @@
 # Patches added in this section will be executed after doctypes are migrated
 kontaflow_sv.patches.v0_kf05_5_descuentos_globales
 kontaflow_sv.patches.v0_kf25_1_periodo_en_dte_compra
+kontaflow_sv.patches.v0_kf27_1_estado_recibido_dte_compra
 
 [post_fixture_sync]
 # Patches added in this section will be executed after fixtures and customizations
