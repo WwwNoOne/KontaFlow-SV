@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import base64
 import binascii
-import html
 import json
-import re
 
 import frappe
 from frappe import _
 
 from kontaflow_sv.ingesta.dte_compra import DTEInvalido
 from kontaflow_sv.ingesta.servicio import DOCTYPE, _tiene_acceso, ingestar_dte_compra
+from kontaflow_sv.util_lote import limpiar_message_log
+from kontaflow_sv.util_lote import texto_plano as _texto_plano
 
 DOCTYPE_PERIODO = "KontaFlow Periodo"
 MAX_ARCHIVOS_POR_TANDA = 10
@@ -20,21 +20,10 @@ MAX_ARCHIVOS_POR_TANDA = 10
 MOTIVO_EXTENSION_INVALIDA = "Solo se admiten archivos con extensión .json."
 MOTIVO_ERROR_INESPERADO = "Error inesperado al procesar el archivo; quedó registrado para revisión."
 
-_RE_ETIQUETAS_HTML = re.compile(r"<[^>]+>")
-
-
-def _texto_plano(valor: object) -> str:
-	"""Convierte un mensaje de excepción a texto plano sin etiquetas HTML."""
-	texto = html.unescape(_RE_ETIQUETAS_HTML.sub("", str(valor or "")))
-	return " ".join(texto.split())
-
 
 def _limpiar_message_log(indice_inicial: int) -> None:
 	"""Elimina los mensajes agregados a ``frappe.local.message_log`` durante un archivo fallido."""
-	local = getattr(frappe, "local", None)
-	log = getattr(local, "message_log", None)
-	if isinstance(log, list):
-		del log[indice_inicial:]
+	limpiar_message_log(indice_inicial, frappe)
 
 
 def _validar_y_decodificar_lote(archivos: list | str) -> list[tuple[str, bytes]]:

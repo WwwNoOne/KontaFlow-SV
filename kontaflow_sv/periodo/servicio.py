@@ -10,6 +10,7 @@ from frappe import _
 from frappe.utils import getdate, now_datetime, nowdate
 
 from kontaflow_sv.bandeja.reglas import (
+	ESTADO_APROBADO,
 	ESTADO_DESCARTADO,
 	ESTADOS_POR_REVISAR,
 )
@@ -449,6 +450,19 @@ def _verificar_dte_por_revisar(periodo: str) -> dict:
 	}
 
 
+def _verificar_dte_aprobados_sin_contabilizar(periodo: str) -> dict:
+	cantidad = frappe.db.count(
+		DOCTYPE_DTE_COMPRA,
+		{"periodo": periodo, "estado": ESTADO_APROBADO},
+	)
+	return {
+		"clave": "dte_aprobados_sin_contabilizar",
+		"etiqueta": "DTE aprobados sin contabilizar",
+		"valor": cantidad,
+		"estado": "aviso" if cantidad > 0 else "ok",
+	}
+
+
 def _verificar_dte_con_advertencias(periodo: str) -> dict:
 	cantidad = frappe.db.sql(
 		f"SELECT COUNT(*) FROM `tab{DOCTYPE_DTE_COMPRA}` "
@@ -492,6 +506,7 @@ def _verificar_dte_descartados(periodo: str) -> dict:
 VERIFICADORES_CHECKLIST: list[Callable[[str], dict]] = [
 	_verificar_dte_compra_cargados,
 	_verificar_dte_por_revisar,
+	_verificar_dte_aprobados_sin_contabilizar,
 	_verificar_dte_con_advertencias,
 	_verificar_dte_fuera_de_periodo,
 	_verificar_dte_descartados,

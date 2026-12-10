@@ -45,6 +45,9 @@ from kontaflow_sv.configuracion.impuestos_sv import (
 from kontaflow_sv.configuracion.sitio_sv import (
 	configurar_sitio_sv as _configurar_sitio_sv,
 )
+from kontaflow_sv.factura_compra.lote import (
+	aprobar_lote_dte_compra as _aprobar_lote_dte_compra,
+)
 from kontaflow_sv.factura_compra.servicio import (
 	crear_factura_compra as _crear_factura_compra,
 )
@@ -259,6 +262,12 @@ def vista_previa_partida_compra(dte: str) -> dict:
 def crear_factura_compra(dte: str) -> dict:
 	"""Crea la factura de compra de ERPNext en borrador a partir del DTE de compra indicado."""
 	return _crear_factura_compra(dte=dte)
+
+
+@frappe.whitelist(methods=["POST"])
+def aprobar_lote_dte_compra(dtes: list | str) -> list[dict]:
+	"""Aprueba y contabiliza en lote hasta 10 DTE de compra elegibles."""
+	return _aprobar_lote_dte_compra(dtes=dtes)
 
 
 ROLES_ACCESO_APP: frozenset[str] = frozenset({"System Manager", "Accounts Manager", "Accounts User"})

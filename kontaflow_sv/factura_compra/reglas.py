@@ -3,13 +3,27 @@
 from __future__ import annotations
 
 import html
+import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
+from kontaflow_sv.bandeja.reglas import (
+	ESTADO_APROBADO,
+	ESTADO_CONTABILIZADO,
+	ESTADO_DESCARTADO,
+	ESTADOS_POR_REVISAR,
+	ErrorTransicionDTE,
+	validar_periodo_editable,
+)
 from kontaflow_sv.libro_compras.signos import signo
-from kontaflow_sv.partida.reglas import CERO, redondear_importe
+from kontaflow_sv.partida.reglas import (
+	CERO,
+	ESTADO_CUADRADA,
+	MENSAJE_GASTO_POR_CLASIFICAR,
+	redondear_importe,
+)
 
 DOCTYPE_FACTURA_COMPRA = "Purchase Invoice"
 DOCTYPE_DTE_COMPRA = "KontaFlow DTE Compra"
@@ -51,9 +65,27 @@ MENSAJE_PIE_NO_CONTABILIZO = (
 	"No se contabilizó. Corrija la factura o elimínela y vuelva a crearla desde el DTE."
 )
 
+MAX_DTE_POR_TANDA = 10
+
+RESULTADO_CONTABILIZADO = "contabilizado"
+RESULTADO_OMITIDO = "omitido"
+RESULTADO_RECHAZADO = "rechazado"
+RESULTADO_ERROR = "error"
+
+MENSAJE_LOTE_YA_CONTABILIZADO = "Ya está contabilizado."
+MENSAJE_LOTE_DESCARTADO = "Está descartado."
+MENSAJE_LOTE_APROBADO_SIN_BORRADOR = "Está en «Aprobado» pero no tiene una factura de compra en borrador."
+MENSAJE_LOTE_CON_ADVERTENCIAS = "Tiene advertencias; revíselo y apruébelo de uno en uno."
+MENSAJE_LOTE_GASTO_POR_CLASIFICAR = "El gasto iría a «Gastos por clasificar»; asigne la cuenta de gasto al proveedor o apruébelo de uno en uno."
+MENSAJE_LOTE_ERROR_INESPERADO = "Error inesperado al procesar el DTE; quedó registrado para revisión."
+
 
 class ErrorMapeoFactura(ValueError):
 	"""La partida del DTE no se puede expresar como una factura de compra de ERPNext."""
+
+
+class ErrorLoteFactura(ValueError):
+	"""La petición del lote de aprobación de DTE no es válida."""
 
 
 def _texto_limpio(valor: Any) -> str:
@@ -527,3 +559,101 @@ def formatear_lista_problemas_html(problemas: Sequence[str], *, pie: str | None 
 def formatear_mensaje_rechazo_contabilizacion(problemas: Sequence[str]) -> str:
 	"""Arma el mensaje único de rechazo al intentar contabilizar una factura incoherente con su DTE."""
 	return formatear_lista_problemas_html(problemas, pie=MENSAJE_PIE_NO_CONTABILIZO)
+
+
+def normalizar_lista_dtes_lote(
+	dtes: list[Any] | str,
+	*,
+	max_por_tanda: int = MAX_DTE_POR_TANDA,
+) -> list[str]:
+	"""Valida la lista de nombres de DTE para el lote, impone el tope y deduplica preservando el orden."""
+	if isinstance(dtes, str):
+		try:
+			dtes = json.loads(dtes)
+		except json.JSONDecodeError as exc:
+			raise ErrorLoteFactura("La lista de DTE no es válida.") from exc
+
+	if not isinstance(dtes, list):
+		raise ErrorLoteFactura("Debe enviar una lista de DTE.")
+
+	if len(dtes) > max_por_tanda:
+		raise ErrorLoteFactura(f"Cada envío admite hasta {max_por_tanda} DTE.")
+
+	vistos: set[str] = set()
+	unicos: list[str] = []
+	for idx, elemento in enumerate(dtes, start=1):
+		if not isinstance(elemento, str) or not elemento.strip():
+			raise ErrorLoteFactura(f"El elemento {idx} del lote no indica un DTE válido.")
+		nombre = elemento.strip()
+		if nombre not in vistos:
+			vistos.add(nombre)
+			unicos.append(nombre)
+
+	return unicos
+
+
+def _tiene_advertencias(advertencias: str | Sequence[str] | None) -> bool:
+	if advertencias is None:
+		return False
+	if isinstance(advertencias, str):
+		return bool(advertencias.strip())
+	return any(_texto_limpio(item) for item in advertencias)
+
+
+def motivo_no_elegible(
+	*,
+	estado: str,
+	factura_compra: str | None = None,
+	factura_docstatus: int | None = None,
+	periodo: str | None = None,
+	estado_periodo: str | None = None,
+	titulo_periodo: str | None = None,
+	advertencias: str | Sequence[str] | None = None,
+	partida: Mapping[str, Any] | None = None,
+) -> str | None:
+	"""Evalúa si un DTE es elegible para aprobación en lote y devuelve ``None`` o el motivo en español.
+
+	Orden de comprobaciones (la primera que falle da el motivo):
+	1. Estado del DTE (y factura en borrador si está en «Aprobado»).
+	2. Período editable (mensaje de ``validar_periodo_editable``).
+	3. Advertencias del DTE.
+	4. Partida de KF-10.1 (debe estar ``cuadrada`` y sin ``avisos``).
+	"""
+	estado_limpio = _texto_limpio(estado)
+	if estado_limpio == ESTADO_CONTABILIZADO:
+		return MENSAJE_LOTE_YA_CONTABILIZADO
+	if estado_limpio == ESTADO_DESCARTADO:
+		return MENSAJE_LOTE_DESCARTADO
+	if estado_limpio == ESTADO_APROBADO:
+		if not _texto_limpio(factura_compra) or factura_docstatus != 0:
+			return MENSAJE_LOTE_APROBADO_SIN_BORRADOR
+	elif estado_limpio not in ESTADOS_POR_REVISAR:
+		return f"El estado «{estado_limpio}» no es elegible para aprobar en lote."
+
+	if periodo and estado_periodo:
+		try:
+			validar_periodo_editable(periodo, estado_periodo, titulo_periodo)
+		except ErrorTransicionDTE as exc:
+			return str(exc)
+
+	if _tiene_advertencias(advertencias):
+		return MENSAJE_LOTE_CON_ADVERTENCIAS
+
+	if partida is None:
+		return "No se pudo calcular la partida del DTE."
+
+	if partida.get("estado") != ESTADO_CUADRADA:
+		problemas = [_texto_limpio(p) for p in (partida.get("problemas") or ()) if _texto_limpio(p)]
+		if problemas:
+			return " ".join(problemas)
+		return "La partida del DTE no está cuadrada."
+
+	avisos = [_texto_limpio(a) for a in (partida.get("avisos") or ()) if _texto_limpio(a)]
+	if avisos:
+		traducidos = [
+			MENSAJE_LOTE_GASTO_POR_CLASIFICAR if aviso == MENSAJE_GASTO_POR_CLASIFICAR else aviso
+			for aviso in avisos
+		]
+		return " ".join(traducidos)
+
+	return None
