@@ -48,6 +48,9 @@ from kontaflow_sv.configuracion.sitio_sv import (
 from kontaflow_sv.ingesta.lote import ingestar_lote_dte_compra as _ingestar_lote_dte_compra
 from kontaflow_sv.ingesta.servicio import ingestar_dte_compra as _ingestar_dte_compra
 from kontaflow_sv.libro_compras.exportacion import generar_libro_compras
+from kontaflow_sv.partida.servicio import (
+	vista_previa_partida_compra as _vista_previa_partida_compra,
+)
 from kontaflow_sv.periodo.servicio import (
 	cambiar_estado_periodo as _cambiar_estado_periodo,
 )
@@ -241,6 +244,12 @@ def descargar_dte_original(dte: str) -> None:
 def cuenta_gasto_proveedor(proveedor: str, company: str) -> dict:
 	"""Devuelve la cuenta de gasto por defecto del proveedor en la empresa indicada."""
 	return _cuenta_gasto_proveedor(proveedor=proveedor, company=company)
+
+
+@frappe.whitelist()
+def vista_previa_partida_compra(dte: str) -> dict:
+	"""Devuelve la vista previa de la partida contable propuesta para el DTE de compra indicado."""
+	return _vista_previa_partida_compra(dte=dte)
 
 
 ROLES_ACCESO_APP: frozenset[str] = frozenset({"System Manager", "Accounts Manager", "Accounts User"})

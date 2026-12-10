@@ -106,9 +106,9 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-21.3 | Claude (planifica) | Pendiente, sin encargo (fase 4, junto con KF-30) | **Textos de Frappe y ERPNext en «usted»** en las pantallas del recorrido de la demo. La traducción `es` de Frappe tutea (p. ej. «Begin typing for results.» → «Empieza a escribir para ver resultados.» en todo campo de enlace; unas 73 cadenas solo con «Empieza», «Escribe», «Selecciona», «Haz clic» y «Elige»). Se fijan en la sección «Microtexto de interfaz» del glosario las que salgan en el guion, no todas. |
 | KF-29 | Claude (planifica) | Pendiente, sin encargo (fase 4) | **Usuarios y empresas del despacho** sin consola: roles Administración del despacho, Contador, Auxiliar y Solo lectura, y matriz usuarios × empresas sobre `User Permission`. Incluye lo que dejó KF-23: el rol solo oculta KontaFlow del selector de apps, pero `default_app` lleva a **todos** los usuarios al inicio de KontaFlow al iniciar sesión (Frappe no lo filtra); decidir si el workspace lleva roles o si cada usuario tiene su propia app por defecto. Incluye lo que dejó KF-09 (decisión del 2026-12-10): en ERPNext los roles de Contabilidad solo **leen** Supplier, así que el contador no puede asignar la cuenta de gasto por empresa (`kf_cuentas_gasto`); hay que darle esa vía al rol Contador. |
 | KF-30 | Claude (planifica) | Pendiente (fase 4) | **Datos y ensayo de la demo**: una o dos empresas ficticias dadas de alta con la página; al menos 15 DTE de compra (12 aprobados y contabilizados) y 5 de venta cargados por la subida web; libros de compras y de ventas y anexos 1, 2, 3 y 5 descargados; todo cuadrando al centavo y con permisos por empresa. Ensayo completo en `demo.localhost` y guion actualizado (`KF_Workspace/demo/GUION_DEMO.md`). |
-| KF-09 | Gemini (ejecutor) | **Iteración 3 verificada (2026-12-10), sin commitear**; doble revisión aprobada con menores, suite y navegador OK; ver «KF-09 · Entrega y revisión · 2026-12-10» ([`KF-09.md`](encargos/KF-09.md)). Decisiones del 2026-12-08: el proveedor se crea o empareja **al cargar el DTE**; sin cuenta de gasto en la empresa, se propone **«Gastos por clasificar»** | Proveedores desde el DTE: crear o emparejar el Supplier por NIT/NRC al ingerir, sin duplicados (proveedores compartidos). Cada proveedor tiene, **por empresa**, su cuenta por pagar y su **cuenta de gasto por defecto** (pedido del auditor: «según los proveedores registrados»). |
+| KF-09 | Gemini (ejecutor) | **Hecha y publicada (2026-12-10, `c4ee068`)**; doble revisión aprobada con menores, suite y navegador OK; ver «KF-09 · Entrega y revisión · 2026-12-10» ([`KF-09.md`](encargos/KF-09.md)). Decisiones del 2026-12-08: el proveedor se crea o empareja **al cargar el DTE**; sin cuenta de gasto en la empresa, se propone **«Gastos por clasificar»** | Proveedores desde el DTE: crear o emparejar el Supplier por NIT/NRC al ingerir, sin duplicados (proveedores compartidos). Cada proveedor tiene, **por empresa**, su cuenta por pagar y su **cuenta de gasto por defecto** (pedido del auditor: «según los proveedores registrados»). |
 | KF-10 | Claude (planifica) | Dividida el 2026-12-01 en KF-10.1 y KF-10.2 | Partida de compra desde el DTE. **Sin IA en la primera versión** (decisión del 2026-12-01): la cuenta del Debe sale de reglas y precedentes (KF-22). |
-| KF-10.1 | Claude (planifica) | Pendiente, sin encargo (fase 1) | **Vista previa de la partida** en el DTE de compra (pedido del auditor), antes de contabilizar: Debe = gasto por defecto del proveedor (o «Gastos por clasificar») + IVA crédito fiscal (+ FOVIAL/COTRANS al gasto); Haber = **Proveedores (CxP)** siempre, porque al registrar no se sabe si se pagará por banco o caja. Retención y percepción en sus cuentas. NC en sentido inverso. Funciones puras y tabla en el formulario. **Descuadre (auditor, 2026-12-07):** si la partida propuesta no cuadra o no coincide al centavo con el DTE, la vista previa la marca como descuadrada y muestra la causa y las cifras. |
+| KF-10.1 | Gemini (ejecutor) | **Hecha y verificada (2026-12-10), pendiente de commit**; ver «KF-10.1 · Entrega y revisión» ([`KF-10.1.md`](encargos/KF-10.1.md)). Vista previa calculada al vuelo, sin guardar nada; funciones puras reutilizables por KF-10.2; tributos distintos del IVA al gasto; DTE descartado sin partida | **Vista previa de la partida** en el DTE de compra (pedido del auditor), antes de contabilizar: Debe = gasto por defecto del proveedor (o «Gastos por clasificar») + IVA crédito fiscal (+ FOVIAL/COTRANS al gasto); Haber = **Proveedores (CxP)** siempre, porque al registrar no se sabe si se pagará por banco o caja. Retención y percepción en sus cuentas. NC en sentido inverso. Funciones puras y tabla en el formulario. **Descuadre (auditor, 2026-12-07):** si la partida propuesta no cuadra o no coincide al centavo con el DTE, la vista previa la marca como descuadrada y muestra la causa y las cifras. |
 | KF-10.2 | Claude (planifica) | Pendiente, sin encargo (fase 1) | **Factura de compra en borrador** desde el DTE con esa partida (y **aprobación en lote** de las que no tienen advertencias, pedido de la auditoría); el contador la revisa (ERPNext ya trae la vista previa del mayor en borradores: `show_accounting_ledger_preview`) y la aprueba. Enlace DTE ↔ factura, sin duplicados. **Descuadre (auditor, 2026-12-07):** importes tomados del resumen del DTE; antes de contabilizar se rechaza la factura si Debe ≠ Haber o si difiere del DTE, con un mensaje que explique la causa. ERPNext no debe cuadrarla sola con la cuenta de redondeo. |
 | KF-11 | Gemini (ejecutor) | **Hecha, pendiente de commit** (2026-12-08; ver «KF-11 · Entrega y revisión»; encargo [`KF-11.md`](encargos/KF-11.md)). Decisiones del 2026-12-08: solo `.json` (sin ZIP), hasta 500 por subida, enviados en tandas de 10 desde el navegador, cada DTE en su propia transacción | Subida web de JSON para contadores (varios archivos, por empresa y período, con resumen de creados, existentes, rechazados y advertencias). Es la acción principal de la bandeja (KF-27) y la entrada de los DTE emitidos de KF-13.1. Es también la entrada de lo que produzca Oculus v2. |
 | KF-12 | Claude (planifica) | Pendiente, sin encargo | DTE recibidos que faltan: 01 Factura (compra sin crédito fiscal, el IVA va al gasto) y 07 Comprobante de retención (IVA retenido por cobrar contra Clientes; alimenta el anexo 7 art. 162). |
@@ -189,6 +189,7 @@ Sale de la [auditoría de módulos e interfaces](AUDITORIA_MODULOS_E_INTERFACES.
 1. «Anexo 7»: ¿solo la retención del 1 % efectuada al declarante?, ¿las retenciones de renta van en el F-14?
 2. ¿La regla del descuadre vale también para las partidas manuales?
 3. Opciones de «Tipo de contribuyente» y términos pendientes del glosario.
+4. En la partida de compra, ¿todos los tributos que se suman al total (turismo, ad valorem, D4, D5…) van al gasto como FOVIAL y COTRANS? (KF-10.1 lo hace así, decisión del 2026-12-10).
 
 ## Plan de entregas al auditor (decidido el 2026-12-04)
 
@@ -281,9 +282,43 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
 
+### KF-10.1 · Entrega y revisión · 2026-12-10
+
+Vista previa de la partida de compra (encargo [`KF-10.1.md`](encargos/KF-10.1.md), iteraciones 1 y 2). Ejecutor: Gemini (`gemini-4-neon-medium`).
+
+**Doble revisión.**
+- Iteración 1. Sonnet: «aprobado con menores». Gemini low: «requiere cambios».
+  - Confirmados por el orquestador y corregidos en la iteración 2:
+    - `get_party_account` exigía el permiso de lectura de la cuenta CxP; ahora se usa `find_party_account`;
+    - las identidades del DTE solo se evaluaban si Debe ≠ Haber, así que un centavo de error en `monto_total_operacion` compensado en `total_pagar` salía «cuadrada»;
+    - la identidad del FSE con tributos;
+    - la firma de `cuentas`;
+    - la prueba de `_tiene_acceso`, que no detectaba su mutación;
+    - una nota de crédito con el tributo 20 en la tabla.
+- Iteración 2. Gemini low: «aprobado». Sonnet: «aprobado con menores».
+
+**Verificación del orquestador.**
+- `migrate` OK. Unitarias de partida 20/20.
+- Integración: partida 8/8, bandeja 20, interfaz de la bandeja 2 e ingesta 51.
+- Mutación: volver a `get_party_account` la detecta `test_cxp_sin_permiso_de_lectura_sobre_account_obtiene_vista_previa`.
+- Suite completa con esquemas: 152, 290 de integración y 343 unitarias, todo OK. Sin restos.
+- Navegador (`kf.localhost`). Empresa ficticia sin cuenta de percepción y un Accounts User; todo borrado al terminar. Seis DTE:
+  - proveedor con cuenta: «Cuadrada» con su cuenta de gasto;
+  - proveedor sin cuenta: «Gastos por clasificar» y el aviso;
+  - nota de crédito: invertida (Debe CxP 22.60);
+  - nota de débito con FOVIAL: línea «FOVIAL (D1)» al gasto;
+  - `total_pagar` incoherente en un centavo: «Descuadrada», con el mensaje de Debe, Haber y diferencia, y el de la identidad del total a pagar;
+  - CCF con percepción: «Faltan cuentas» y «Sin cuenta asignada».
+
+**Pendientes (menores).**
+- `find_party_account` existe en ERPNext desde el commit `52e304e9e3`. Al fijar la versión de ERPNext del VPS (KF-15), comprobar que la incluye.
+- La identidad del FSE no considera `iva_retenido`. El parser no lo emite en el 14, así que el riesgo es solo teórico.
+- La prueba de la firma no pasa `cuentas=None` de forma explícita.
+- El `patch` global de `frappe.has_permission` en la prueba de la cuenta CxP es frágil si se añaden más lecturas de `Account`.
+
 ### KF-09 · Entrega y revisión · 2026-12-10
 
-Proveedor desde el DTE y cuenta de gasto por empresa (encargo [`KF-09.md`](encargos/KF-09.md), iteraciones 1 a 3). Ejecutor: Gemini (`gemini-4-neon-medium`). Sin commitear al cerrar la verificación.
+Proveedor desde el DTE y cuenta de gasto por empresa (encargo [`KF-09.md`](encargos/KF-09.md), iteraciones 1 a 3). Ejecutor: Gemini (`gemini-4-neon-medium`). Publicada en `c4ee068`.
 
 **Doble revisión.**
 - Iteraciones 1 y 2. Sonnet: «aprobado con menores». Gemini low: «aprobado», sin hallazgos.

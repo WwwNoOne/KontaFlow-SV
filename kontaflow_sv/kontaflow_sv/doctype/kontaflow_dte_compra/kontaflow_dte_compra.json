@@ -53,6 +53,8 @@
   "monto_total_operacion",
   "total_no_gravado",
   "total_pagar",
+  "sb_partida_propuesta",
+  "partida_propuesta_html",
   "sb_tributos",
   "tributos",
   "sb_origen",
@@ -442,6 +444,16 @@
    "no_copy": 1
   },
   {
+   "fieldname": "sb_partida_propuesta",
+   "fieldtype": "Section Break",
+   "label": "Partida propuesta"
+  },
+  {
+   "fieldname": "partida_propuesta_html",
+   "fieldtype": "HTML",
+   "label": "Partida propuesta"
+  },
+  {
    "fieldname": "sb_tributos",
    "fieldtype": "Section Break",
    "label": "Tributos del resumen"
@@ -499,7 +511,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-08 17:00:00.000000",
+ "modified": "2026-12-10 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow DTE Compra",
