@@ -8,42 +8,27 @@ Lee primero el [contexto actual](CONTEXTO_ACTUAL.md). Los encargos al ejecutor e
 - Los worktrees siguen en `~/.claudette/workspaces/KontaFlow-SV/`. El bench (`~/frappe-kf/kf-bench`) carga la app desde `vivid-delphinium` (rama `claudette/kf-04-2-docs-review`, mismo código que `main`) mediante un symlink y `kontaflow_sv.pth`. Para que el bench use esta carpeta hay que actualizar ambos y verificarlo con `env/bin/python -c 'import kontaflow_sv;print(kontaflow_sv.__file__)'`. Es un cambio compartido y requiere autorización.
 - Roles vigentes (los de [AGENTS.md](../AGENTS.md), aún sin commitear en `main`): Claude orquesta y planifica, Codex implementa y un revisor de solo lectura audita. KF-01 a KF-04.2 se hicieron con el esquema anterior (Claude implementaba y Codex revisaba).
 
-## Pendiente para la próxima sesión (2026-12-08)
+## Pendiente para la próxima sesión (2026-12-11)
 
-Estado al cerrar la sesión del 2026-12-08. Publicadas y en `main`:
-- KF-M1 (`7412f1d`);
-- KF-25.1 (`9fa8e6a`) y KF-25.2 (`ec7319d`);
-- KF-11 (`73c7d2e`);
-- KF-27.1 (`72b9783`) y KF-27.2 (`5f9089e`);
-- KF-M2 (`b5b7014`);
-- KF-08.1b (`6ebe73e`).
+Estado al cerrar la sesión del 2026-12-10. Todo publicado en `main`; árbol de trabajo limpio. Publicadas el 2026-12-10:
+- KF-09, proveedor desde el DTE (`c4ee068`);
+- KF-10.1, vista previa de la partida (`1b0576a`);
+- KF-10.2, factura de compra en borrador y control antes de contabilizar (`d5b098d`);
+- KF-10.3, aprobación en lote desde la bandeja (`7e9fe79`).
 
-1. ~~**Retomar KF-09**~~ **Hecha el 2026-12-10** (ver «KF-09 · Entrega y revisión · 2026-12-10»). Texto original: (proveedor desde el DTE; encargo [`KF-09.md`](encargos/KF-09.md), con su sección «Iteración 2»). Las iteraciones 1 y 2 están **en el árbol de trabajo, sin commitear**. Ya verificado por el orquestador:
-   - `migrate` OK; unitarias OK;
-   - integración: proveedores 12/12 (tras la iteración 2), subida 6, ingesta 51, bandeja 20 y período 16;
-   - `test_ingesta_concurrente` 7/7 y `test_bandeja_concurrente` 4/4 con aislamiento ON y OFF;
-   - sin restos de Supplier ni Address.
+Antes, el 2026-12-08: KF-M1 (`7412f1d`), KF-25.1 (`9fa8e6a`), KF-25.2 (`ec7319d`), KF-11 (`73c7d2e`), KF-27.1 (`72b9783`), KF-27.2 (`5f9089e`), KF-M2 (`b5b7014`) y KF-08.1b (`6ebe73e`).
 
-   Corregido en la iteración 2:
-   - el choque en el índice único lanza `UniqueValidationError`, que no se capturaba;
-   - fuga de proveedores en las pruebas que confirman.
-
-   **Falta:**
-   - la suite completa;
-   - la doble revisión (Sonnet y Gemini low; aún no ha revisado nadie KF-09);
-   - una mutación sobre el emparejamiento;
-   - el recorrido en el navegador: subir DTE de un proveedor nuevo y de uno conocido, ver el Supplier con su dirección y la tabla de cuentas, y llamar a `cuenta_gasto_proveedor`;
-   - pedir la autorización del commit.
-2. ~~**Fuga antigua de pruebas, sin corregir:**~~ **Corregida en KF-09, iteración 3 (2026-12-10).** Texto original: Frappe crea un `Contact` por cada usuario de prueba, y `FixturesDePrueba.limpiar()` borra el usuario pero no su contacto. El 2026-12-08 había 72 contactos huérfanos `kf.*@example.com` en `kf.localhost`, todos borrados por el orquestador. Corregirlo en la limpieza de las fixtures (puede ir con KF-09 o como menor).
-3. **Siguientes en la fase 1:**
-   - KF-10.1: vista previa de la partida, con `cuenta_gasto_proveedor` y «Gastos por clasificar»;
-   - KF-10.2: factura de compra, aprobación en lote y regla del descuadre al centavo;
-   - KF-05-6: Q/R/S/T;
-   - KF-04.4: libro definitivo.
-
-   Después, las fases 2 a 4 del «Plan hacia la próxima demo».
-4. **Para el auditor:** confirmar el plazo de traslado de un DTE (art. 64 de la Ley de IVA; hoy el mes de emisión y tres siguientes, `PLAZO_MESES_TRASLADO`).
-5. **Entorno:** al empezar, MariaDB y Valkey pueden estar caídos (`~/frappe-kf/tools/arrancar-servicios.sh`, en segundo plano).
+1. **Siguiente: KF-05-6** (clasificación del anexo 3, columnas Q/R/S/T), sin encargo todavía. Redactarlo y lanzarlo con el mismo ciclo: encargo → Gemini → verificación (suite, mutación, restos) → doble revisión → navegador → commit con autorización.
+2. **Faltan 8 tareas para la demo:**
+   - fase 1: KF-05-6 y KF-04.4 (libro de compras definitivo);
+   - fase 2: KF-13.1 y KF-13.2 (ventas);
+   - fase 3: KF-14.1 (sala de impuestos, anexos 1, 2, 3 y 5);
+   - fase 4: KF-26, KF-29 y KF-30.
+3. **Menores acumulados** en las secciones «Entrega y revisión» de KF-09, KF-10.1, KF-10.2 y KF-10.3; pueden ir juntos en una KF-M3 antes de la demo. Para KF-29 quedan anotados: la cuenta de gasto por empresa (los roles de Contabilidad solo leen Supplier) y que Accounts User no puede eliminar facturas de compra.
+4. **Para el auditor:** las cuatro preguntas de «Plan hacia la próxima demo» y el plazo de traslado de un DTE (art. 64 de la Ley de IVA; hoy el mes de emisión y tres siguientes, `PLAZO_MESES_TRASLADO`).
+5. **Entorno:**
+   - al empezar, MariaDB y Valkey pueden estar caídos (`~/frappe-kf/tools/arrancar-servicios.sh`, en segundo plano);
+   - gossipcat se desconectó en esta sesión: las revisiones del 2026-12-10 no quedaron en su panel.
 
 ## Pendiente para la próxima sesión (pausa del 2026-11-20, segunda)
 
@@ -110,7 +95,7 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-10 | Claude (planifica) | Dividida el 2026-12-01 en KF-10.1 y KF-10.2 | Partida de compra desde el DTE. **Sin IA en la primera versión** (decisión del 2026-12-01): la cuenta del Debe sale de reglas y precedentes (KF-22). |
 | KF-10.1 | Gemini (ejecutor) | **Hecha y publicada (2026-12-10, `1b0576a`)**; ver «KF-10.1 · Entrega y revisión» ([`KF-10.1.md`](encargos/KF-10.1.md)). Vista previa calculada al vuelo, sin guardar nada; funciones puras reutilizables por KF-10.2; tributos distintos del IVA al gasto; DTE descartado sin partida | **Vista previa de la partida** en el DTE de compra (pedido del auditor), antes de contabilizar: Debe = gasto por defecto del proveedor (o «Gastos por clasificar») + IVA crédito fiscal (+ FOVIAL/COTRANS al gasto); Haber = **Proveedores (CxP)** siempre, porque al registrar no se sabe si se pagará por banco o caja. Retención y percepción en sus cuentas. NC en sentido inverso. Funciones puras y tabla en el formulario. **Descuadre (auditor, 2026-12-07):** si la partida propuesta no cuadra o no coincide al centavo con el DTE, la vista previa la marca como descuadrada y muestra la causa y las cifras. |
 | KF-10.2 | Gemini (ejecutor) | **Hecha y publicada (2026-12-10, `d5b098d`)**; ver «KF-10.2 · Entrega y revisión» ([`KF-10.2.md`](encargos/KF-10.2.md)). La aprobación en lote pasó a KF-10.3 | **Factura de compra en borrador** desde el DTE con esa partida; el contador la revisa (ERPNext ya trae la vista previa del mayor en borradores) y la valida. Enlace DTE ↔ factura, sin duplicados; estados del DTE «Aprobado» (borrador) y «Contabilizado» (validada), y vuelta a «En revisión» al eliminar o cancelar. **Descuadre (auditor, 2026-12-07):** antes de contabilizar se rechaza la factura si Debe ≠ Haber o si difiere del DTE, con un mensaje que explique la causa. ERPNext lleva en silencio a la cuenta de redondeo diferencias de hasta $0.50 en facturas de compra; el control va antes del mayor. |
-| KF-10.3 | Gemini (ejecutor) | **Hecha y verificada (2026-12-10), sin commitear**; ver «KF-10.3 · Entrega y revisión» ([`KF-10.3.md`](encargos/KF-10.3.md)); separada de KF-10.2 el 2026-12-10 (fase 1) | **Aprobación en lote** desde la bandeja (pedido de la auditoría): crear y validar las facturas de los DTE sin advertencias y con la partida cuadrada; los que no califican se saltan con su motivo. Anotado para esta tarea: que la lista de comprobación del período avise de DTE «Aprobado» sin contabilizar. |
+| KF-10.3 | Gemini (ejecutor) | **Hecha y publicada (2026-12-10, `7e9fe79`)**; ver «KF-10.3 · Entrega y revisión» ([`KF-10.3.md`](encargos/KF-10.3.md)); separada de KF-10.2 el 2026-12-10 (fase 1) | **Aprobación en lote** desde la bandeja (pedido de la auditoría): crear y validar las facturas de los DTE sin advertencias y con la partida cuadrada; los que no califican se saltan con su motivo. Anotado para esta tarea: que la lista de comprobación del período avise de DTE «Aprobado» sin contabilizar. |
 | KF-11 | Gemini (ejecutor) | **Hecha y publicada** (`73c7d2e`) (2026-12-08; ver «KF-11 · Entrega y revisión»; encargo [`KF-11.md`](encargos/KF-11.md)). Decisiones del 2026-12-08: solo `.json` (sin ZIP), hasta 500 por subida, enviados en tandas de 10 desde el navegador, cada DTE en su propia transacción | Subida web de JSON para contadores (varios archivos, por empresa y período, con resumen de creados, existentes, rechazados y advertencias). Es la acción principal de la bandeja (KF-27) y la entrada de los DTE emitidos de KF-13.1. Es también la entrada de lo que produzca Oculus v2. |
 | KF-12 | Claude (planifica) | Pendiente, sin encargo | DTE recibidos que faltan: 01 Factura (compra sin crédito fiscal, el IVA va al gasto) y 07 Comprobante de retención (IVA retenido por cobrar contra Clientes; alimenta el anexo 7 art. 162). |
 | KF-13 | Claude (planifica) | Pendiente, sin encargo; se dividirá en 13.1 y 13.2 (fase 2). **Sin emisión propia** (2026-12-07): las ventas entran como los DTE que emite el sistema actual del cliente, subidos por KF-11 | **13.1** Ventas desde los DTE emitidos (01, 03, 05, 06, 11) como factura de venta: Debe **Clientes (CxC)**, Haber Ventas + IVA débito; si hay inventario, la partida aparte de **Costo de venta contra Inventario**. **13.2** Libro de Ventas a Contribuyentes y a Consumidor Final con el formato de los libros del despacho. |
