@@ -25,6 +25,7 @@ _CAMPOS_FLUJO = {
 	"estado",
 	"periodo",
 	"fuera_de_periodo",
+	"proveedor",
 	"bitacora",
 }
 
@@ -57,7 +58,7 @@ def _instantanea_bitacora(doc) -> list[tuple]:
 def _firma(doc) -> str:
 	"""Contenido fiscal del documento y de sus filas, para detectar cualquier cambio posterior a la ingesta.
 
-	Deja fuera los campos de flujo (``estado``, ``periodo``, ``fuera_de_periodo`` y ``bitacora``),
+	Deja fuera los campos de flujo (``estado``, ``periodo``, ``fuera_de_periodo``, ``proveedor`` y ``bitacora``),
 	que se protegen aparte mediante ``flags.cambio_flujo_autorizado``.
 	"""
 	datos = {k: v for k, v in doc.as_dict(no_nulls=False).items() if k not in _CAMPOS_IGNORADOS_FIRMA}
@@ -122,12 +123,13 @@ class KontaFlowDTECompra(Document):
 				antes.estado != self.estado
 				or (antes.periodo or "") != (self.periodo or "")
 				or bool(antes.fuera_de_periodo) != bool(self.fuera_de_periodo)
+				or (antes.proveedor or "") != (self.proveedor or "")
 				or _instantanea_bitacora(antes) != _instantanea_bitacora(self)
 			)
 			if cambio_flujo:
 				frappe.throw(
 					_(
-						"El estado, el período y la bitácora del DTE solo se pueden cambiar "
+						"El estado, el período, el proveedor y la bitácora del DTE solo se pueden cambiar "
 						"mediante las acciones del flujo, no editándolos manualmente."
 					),
 					title=_("Cambio no permitido"),

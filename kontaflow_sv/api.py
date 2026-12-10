@@ -57,6 +57,9 @@ from kontaflow_sv.periodo.servicio import (
 from kontaflow_sv.periodo.servicio import (
 	periodo_de as _periodo_de,
 )
+from kontaflow_sv.proveedores.servicio import (
+	cuenta_gasto_proveedor as _cuenta_gasto_proveedor,
+)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -232,6 +235,12 @@ def descargar_dte_original(dte: str) -> None:
 		filecontent=contenido,
 		content_type="application/json",
 	)
+
+
+@frappe.whitelist()
+def cuenta_gasto_proveedor(proveedor: str, company: str) -> dict:
+	"""Devuelve la cuenta de gasto por defecto del proveedor en la empresa indicada."""
+	return _cuenta_gasto_proveedor(proveedor=proveedor, company=company)
 
 
 ROLES_ACCESO_APP: frozenset[str] = frozenset({"System Manager", "Accounts Manager", "Accounts User"})

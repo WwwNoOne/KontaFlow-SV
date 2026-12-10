@@ -13,7 +13,14 @@ from decimal import Decimal
 
 import frappe
 
-from kontaflow_sv.tests.limpieza import borrar_accounting_periods, borrar_dte, borrar_periodos
+from kontaflow_sv.tests.limpieza import (
+	borrar_accounting_periods,
+	borrar_contactos_de_usuarios,
+	borrar_dte,
+	borrar_periodos,
+	borrar_proveedores,
+	borrar_proveedores_creados,
+)
 from kontaflow_sv.tests.utilidades import ELIMINAR, NIT_EMPRESA_A, a_json, base_ccf, codigo, construir_ccf
 
 
@@ -35,6 +42,36 @@ class FixturesDePrueba:
 		self.token = (token or uuid.uuid4().hex[:6]).upper()
 		self.empresas: list[Empresa] = []
 		self.usuarios: list[str] = []
+		self.proveedores: list[str] = []
+		self.documentos_proveedores: set[str] = set()
+		self._proveedores_previos: set[str] | None = None
+
+	@property
+	def proveedores_previos(self) -> frozenset[str]:
+		return frozenset(self._proveedores_previos or ())
+
+	def registrar_documentos_proveedor(self, *documentos: str) -> None:
+		"""Registra documentos normalizados (NIT/DUI) usados por la prueba para su limpieza acotada."""
+		for doc in documentos:
+			if isinstance(doc, str) and doc:
+				self.documentos_proveedores.add(doc)
+
+	def registrar_proveedores_de_empresas(self) -> None:
+		"""Anota los proveedores nuevos enlazados a los DTE actuales de las empresas del fixture."""
+		if self._proveedores_previos is None:
+			return
+		previos = self._proveedores_previos
+		for empresa in self.empresas:
+			enlazados = frappe.get_all(
+				"KontaFlow DTE Compra",
+				filters={"company": empresa.name, "proveedor": ["is", "set"]},
+				pluck="proveedor",
+				distinct=True,
+				limit_page_length=0,
+			)
+			for proveedor in enlazados:
+				if proveedor and proveedor not in previos and proveedor not in self.proveedores:
+					self.proveedores.append(proveedor)
 
 	def nombres_de_empresas(self) -> list[str]:
 		return [e.name for e in self.empresas]
@@ -48,6 +85,8 @@ class FixturesDePrueba:
 		dejan en el sitio, y solo cuando faltaba."""
 		if not frappe.db.exists("Warehouse Type", "Transit"):
 			frappe.get_doc({"doctype": "Warehouse Type", "name": "Transit"}).insert(ignore_permissions=True)
+		if self._proveedores_previos is None:
+			self._proveedores_previos = set(frappe.get_all("Supplier", pluck="name", limit_page_length=0))
 
 	def empresa(self, etiqueta: str, nit: str | None) -> Empresa:
 		nombre = f"KF Prueba {etiqueta} {self.token}"
@@ -92,16 +131,31 @@ class FixturesDePrueba:
 
 	def limpiar(self):
 		"""Elimina lo que este objeto creó, en orden inverso, y nada más. No confirma la transacción."""
+		self.registrar_proveedores_de_empresas()
+		proveedores_a_borrar = (
+			[p for p in self.proveedores if p not in self._proveedores_previos]
+			if self._proveedores_previos is not None
+			else []
+		)
+
 		for correo in reversed(self.usuarios):
 			frappe.db.delete("User Permission", {"user": correo})
 			if frappe.db.exists("User", correo):
 				frappe.delete_doc("User", correo, force=True, ignore_permissions=True)
+		if self.usuarios:
+			borrar_contactos_de_usuarios(self.usuarios)
 		for empresa in reversed(self.empresas):
 			borrar_dte([empresa.name])
 			borrar_periodos([empresa.name])
 			borrar_accounting_periods([empresa.name])
 			if frappe.db.exists("Company", empresa.name):
 				frappe.delete_doc("Company", empresa.name, force=True, ignore_permissions=True)
+		if proveedores_a_borrar:
+			borrar_proveedores(proveedores_a_borrar)
+		if self.documentos_proveedores and self._proveedores_previos is not None:
+			borrar_proveedores_creados(self.documentos_proveedores, self._proveedores_previos)
+		self.proveedores.clear()
+		self.documentos_proveedores.clear()
 		self.usuarios.clear()
 		self.empresas.clear()
 

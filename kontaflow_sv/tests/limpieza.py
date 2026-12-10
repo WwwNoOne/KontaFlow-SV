@@ -1,5 +1,7 @@
 """Limpieza acotada para las pruebas que dejan datos en la base de datos."""
 
+from collections.abc import Iterable
+
 import frappe
 
 DOCTYPE = "KontaFlow DTE Compra"
@@ -67,3 +69,129 @@ def borrar_accounting_periods(empresas: list[str], nombres: list[str] | None = N
 	)
 	frappe.db.delete(DOCTYPE_ACCOUNTING_PERIOD, {"name": ["in", registros]})
 	return len(registros)
+
+
+DOCTYPE_SUPPLIER = "Supplier"
+HIJAS_SUPPLIER = (
+	"KontaFlow Proveedor Cuenta",
+	"Party Account",
+	"Allowed To Transact With",
+	"Company Restriction",
+	"Portal User",
+	"Customer Number At Supplier",
+)
+
+
+def borrar_proveedores(nombres: list[str]) -> int:
+	"""Borra los ``Supplier`` indicados y los ``Address`` y ``Contact`` enlazados solo a ellos.
+
+	Exige lista explícita de nombres: nunca borra sin alcance. No confirma la transacción.
+	"""
+	if not nombres or not all(isinstance(n, str) and n for n in nombres):
+		raise ValueError("borrar_proveedores exige indicar los nombres de proveedores a borrar")
+	existentes = frappe.get_all(
+		DOCTYPE_SUPPLIER,
+		filters={"name": ["in", list(nombres)]},
+		pluck="name",
+		limit_page_length=0,
+	)
+	if not existentes:
+		return 0
+
+	enlaces = frappe.get_all(
+		"Dynamic Link",
+		filters={"link_doctype": DOCTYPE_SUPPLIER, "link_name": ["in", existentes]},
+		fields=["name", "parent", "parenttype"],
+		limit_page_length=0,
+	)
+	padres_afectados: dict[str, set[str]] = {"Address": set(), "Contact": set()}
+	for enlace in enlaces:
+		if enlace.parenttype in padres_afectados:
+			padres_afectados[enlace.parenttype].add(enlace.parent)
+
+	if enlaces:
+		frappe.db.delete("Dynamic Link", {"name": ["in", [e.name for e in enlaces]]})
+
+	for dt_padre, candidatos in padres_afectados.items():
+		if not candidatos:
+			continue
+		con_otros_enlaces = set(
+			frappe.get_all(
+				"Dynamic Link",
+				filters={"parenttype": dt_padre, "parent": ["in", list(candidatos)]},
+				pluck="parent",
+				limit_page_length=0,
+			)
+		)
+		huerfanos = sorted(candidatos - con_otros_enlaces)
+		if huerfanos:
+			if dt_padre == "Contact":
+				frappe.db.delete("Contact Email", {"parent": ["in", huerfanos], "parenttype": "Contact"})
+				frappe.db.delete("Contact Phone", {"parent": ["in", huerfanos], "parenttype": "Contact"})
+			frappe.db.delete(dt_padre, {"name": ["in", huerfanos]})
+
+	for hija in HIJAS_SUPPLIER:
+		frappe.db.delete(hija, {"parent": ["in", existentes], "parenttype": DOCTYPE_SUPPLIER})
+
+	frappe.db.delete(DOCTYPE_SUPPLIER, {"name": ["in", existentes]})
+	return len(existentes)
+
+
+def borrar_proveedores_creados(
+	documentos: Iterable[str],
+	previos: Iterable[str] | None,
+) -> int:
+	"""Borra solo los ``Supplier`` nuevos cuyo ``kf_documento_normalizado`` está en ``documentos``.
+
+	Exige alcance explícito: ``documentos`` no puede estar vacío y ``previos`` (nombres que ya existían
+	antes de la prueba, aunque sea vacío) es obligatorio para garantizar que nunca se borre un proveedor
+	preexistente. Borra también los ``Address`` y ``Contact`` huérfanos mediante ``borrar_proveedores``.
+	No confirma la transacción.
+	"""
+	lista_docs = list(documentos)
+	if not lista_docs or not all(isinstance(d, str) and d for d in lista_docs):
+		raise ValueError("borrar_proveedores_creados exige documentos normalizados no vacíos")
+	if previos is None:
+		raise ValueError("borrar_proveedores_creados exige la colección de proveedores previos")
+	excluidos = set(previos)
+	candidatos = frappe.get_all(
+		DOCTYPE_SUPPLIER,
+		filters={"kf_documento_normalizado": ["in", sorted(set(lista_docs))]},
+		pluck="name",
+		limit_page_length=0,
+	)
+	a_borrar = [nombre for nombre in candidatos if nombre not in excluidos]
+	if not a_borrar:
+		return 0
+	return borrar_proveedores(a_borrar)
+
+
+def borrar_contactos_de_usuarios(correos: Iterable[str]) -> int:
+	"""Borra los ``Contact`` (y sus tablas hijas) de los usuarios de prueba indicados.
+
+	Solo borra contactos cuyo ``email_id`` o ``user`` pertenezca a ``correos``.
+	Exige alcance explícito: nunca borra sin lista de correos. No confirma la transacción.
+	"""
+	lista = sorted({c for c in correos if isinstance(c, str) and c})
+	if not lista:
+		raise ValueError("borrar_contactos_de_usuarios exige indicar los correos de prueba")
+	por_email = frappe.get_all(
+		"Contact",
+		filters={"email_id": ["in", lista]},
+		pluck="name",
+		limit_page_length=0,
+	)
+	por_user = frappe.get_all(
+		"Contact",
+		filters={"user": ["in", lista]},
+		pluck="name",
+		limit_page_length=0,
+	)
+	contactos = sorted(set(por_email) | set(por_user))
+	if not contactos:
+		return 0
+	frappe.db.delete("Contact Email", {"parent": ["in", contactos], "parenttype": "Contact"})
+	frappe.db.delete("Contact Phone", {"parent": ["in", contactos], "parenttype": "Contact"})
+	frappe.db.delete("Dynamic Link", {"parent": ["in", contactos], "parenttype": "Contact"})
+	frappe.db.delete("Contact", {"name": ["in", contactos]})
+	return len(contactos)

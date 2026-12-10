@@ -21,6 +21,7 @@
   "moneda",
   "sello_recibido",
   "sb_emisor",
+  "proveedor",
   "emisor_nit",
   "emisor_nrc",
   "emisor_tipo_documento",
@@ -199,6 +200,17 @@
    "description": "El proveedor y la empresa se muestran igual en todos los tipos. En la factura de sujeto excluido (14) la empresa es quien emite el DTE y el proveedor es su receptor."
   },
   {
+   "fieldname": "proveedor",
+   "fieldtype": "Link",
+   "label": "Proveedor",
+   "options": "Supplier",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
    "fieldname": "emisor_nit",
    "fieldtype": "Data",
    "label": "NIT o DUI del proveedor",
@@ -225,7 +237,6 @@
    "fieldname": "emisor_nombre",
    "fieldtype": "Data",
    "label": "Nombre del proveedor",
-   "in_list_view": 1,
    "read_only": 1,
    "no_copy": 1,
    "length": 250
@@ -488,7 +499,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-08 15:01:00.000000",
+ "modified": "2026-12-08 17:00:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow DTE Compra",

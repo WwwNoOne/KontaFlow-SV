@@ -16,8 +16,19 @@ from frappe.tests import IntegrationTestCase
 from kontaflow_sv import api
 from kontaflow_sv.ingesta import lote as modulo_lote
 from kontaflow_sv.tests.fixtures import FixturesDePrueba
-from kontaflow_sv.tests.limpieza import borrar_accounting_periods, borrar_dte, borrar_periodos
-from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B, codigo, construir_ccf
+from kontaflow_sv.tests.limpieza import (
+	borrar_accounting_periods,
+	borrar_dte,
+	borrar_periodos,
+	borrar_proveedores_creados,
+)
+from kontaflow_sv.tests.utilidades import (
+	NIT_EMPRESA_A,
+	NIT_EMPRESA_B,
+	NIT_PROVEEDOR,
+	codigo,
+	construir_ccf,
+)
 
 DOCTYPE = "KontaFlow DTE Compra"
 MENSAJE_VENTA = (
@@ -40,6 +51,7 @@ class TestSubidaDTEIntegracion(IntegrationTestCase):
 		cls.fx = FixturesDePrueba()
 		cls.addClassCleanup(cls._retirar_fixtures)
 		cls.fx.preparar()
+		cls.fx.registrar_documentos_proveedor(NIT_PROVEEDOR)
 		cls.empresa_a = cls.fx.empresa("A", NIT_EMPRESA_A)
 		cls.empresa_b = cls.fx.empresa("B", NIT_EMPRESA_B)
 		cls.usuario_a = cls.fx.usuario("u_a", cls.empresa_a.name, "Accounts User")
@@ -56,9 +68,11 @@ class TestSubidaDTEIntegracion(IntegrationTestCase):
 
 	def _limpiar_datos(self):
 		empresas = self.fx.nombres_de_empresas()
+		self.fx.registrar_proveedores_de_empresas()
 		borrar_dte(empresas)
 		borrar_periodos(empresas)
 		borrar_accounting_periods(empresas)
+		borrar_proveedores_creados(self.fx.documentos_proveedores, self.fx.proveedores_previos)
 
 	def setUp(self):
 		frappe.set_user("Administrator")
@@ -67,6 +81,8 @@ class TestSubidaDTEIntegracion(IntegrationTestCase):
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
+		self._limpiar_datos()
+		frappe.db.commit()
 
 	def test_lote_mixto_clasifica_cada_archivo_y_persiste_validos_tras_fallos(self):
 		dte_valido = construir_ccf(

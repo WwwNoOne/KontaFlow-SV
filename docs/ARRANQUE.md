@@ -8,6 +8,43 @@ Lee primero el [contexto actual](CONTEXTO_ACTUAL.md). Los encargos al ejecutor e
 - Los worktrees siguen en `~/.claudette/workspaces/KontaFlow-SV/`. El bench (`~/frappe-kf/kf-bench`) carga la app desde `vivid-delphinium` (rama `claudette/kf-04-2-docs-review`, mismo código que `main`) mediante un symlink y `kontaflow_sv.pth`. Para que el bench use esta carpeta hay que actualizar ambos y verificarlo con `env/bin/python -c 'import kontaflow_sv;print(kontaflow_sv.__file__)'`. Es un cambio compartido y requiere autorización.
 - Roles vigentes (los de [AGENTS.md](../AGENTS.md), aún sin commitear en `main`): Claude orquesta y planifica, Codex implementa y un revisor de solo lectura audita. KF-01 a KF-04.2 se hicieron con el esquema anterior (Claude implementaba y Codex revisaba).
 
+## Pendiente para la próxima sesión (2026-12-08)
+
+Estado al cerrar la sesión del 2026-12-08. Publicadas y en `main`:
+- KF-M1 (`7412f1d`);
+- KF-25.1 (`9fa8e6a`) y KF-25.2 (`ec7319d`);
+- KF-11 (`73c7d2e`);
+- KF-27.1 (`72b9783`) y KF-27.2 (`5f9089e`);
+- KF-M2 (`b5b7014`);
+- KF-08.1b (`6ebe73e`).
+
+1. ~~**Retomar KF-09**~~ **Hecha el 2026-12-10** (ver «KF-09 · Entrega y revisión · 2026-12-10»). Texto original: (proveedor desde el DTE; encargo [`KF-09.md`](encargos/KF-09.md), con su sección «Iteración 2»). Las iteraciones 1 y 2 están **en el árbol de trabajo, sin commitear**. Ya verificado por el orquestador:
+   - `migrate` OK; unitarias OK;
+   - integración: proveedores 12/12 (tras la iteración 2), subida 6, ingesta 51, bandeja 20 y período 16;
+   - `test_ingesta_concurrente` 7/7 y `test_bandeja_concurrente` 4/4 con aislamiento ON y OFF;
+   - sin restos de Supplier ni Address.
+
+   Corregido en la iteración 2:
+   - el choque en el índice único lanza `UniqueValidationError`, que no se capturaba;
+   - fuga de proveedores en las pruebas que confirman.
+
+   **Falta:**
+   - la suite completa;
+   - la doble revisión (Sonnet y Gemini low; aún no ha revisado nadie KF-09);
+   - una mutación sobre el emparejamiento;
+   - el recorrido en el navegador: subir DTE de un proveedor nuevo y de uno conocido, ver el Supplier con su dirección y la tabla de cuentas, y llamar a `cuenta_gasto_proveedor`;
+   - pedir la autorización del commit.
+2. ~~**Fuga antigua de pruebas, sin corregir:**~~ **Corregida en KF-09, iteración 3 (2026-12-10).** Texto original: Frappe crea un `Contact` por cada usuario de prueba, y `FixturesDePrueba.limpiar()` borra el usuario pero no su contacto. El 2026-12-08 había 72 contactos huérfanos `kf.*@example.com` en `kf.localhost`, todos borrados por el orquestador. Corregirlo en la limpieza de las fixtures (puede ir con KF-09 o como menor).
+3. **Siguientes en la fase 1:**
+   - KF-10.1: vista previa de la partida, con `cuenta_gasto_proveedor` y «Gastos por clasificar»;
+   - KF-10.2: factura de compra, aprobación en lote y regla del descuadre al centavo;
+   - KF-05-6: Q/R/S/T;
+   - KF-04.4: libro definitivo.
+
+   Después, las fases 2 a 4 del «Plan hacia la próxima demo».
+4. **Para el auditor:** confirmar el plazo de traslado de un DTE (art. 64 de la Ley de IVA; hoy el mes de emisión y tres siguientes, `PLAZO_MESES_TRASLADO`).
+5. **Entorno:** al empezar, MariaDB y Valkey pueden estar caídos (`~/frappe-kf/tools/arrancar-servicios.sh`, en segundo plano).
+
 ## Pendiente para la próxima sesión (pausa del 2026-11-20, segunda)
 
 Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cerradas y commiteadas en `main`**. La lista de abajo es el historial de la pausa anterior; lo vigente son «Deudas abiertas» y el encargo `KF-07.md`. Texto de la pausa del 2026-11-20: **KF-06.2 entregada y con doble revisión aprobada, sin commit**, y las observaciones menores de KF-06.1 hechas en una rama aparte, también con doble revisión aprobada y sin commit. Falta cerrar ambas y recorrer Desk. Detalle en «KF-06.2 · Entrega y revisión» y «Menores de KF-06.1 · Entrega y revisión».
@@ -67,9 +104,9 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-14.2 | Claude (planifica) | Pendiente; espera al auditor | Anexos restantes del F-07 (7 y siguientes), F-930 y F-14. **Confirmar antes con el auditor el «anexo 7»**: según la auditoría, en el F-07 es la retención del 1 % efectuada al declarante, y las retenciones de renta van en el F-14, no en el F-07. |
 | KF-26 | Claude (planifica) | Pendiente, sin encargo (fase 4) | **Panel del despacho** (inicio del workspace): una fila por empresa con el estado de su período y contadores (DTE por revisar, con advertencias, facturas sin contabilizar, IVA del mes, anexos listos), cada uno con enlace a su pantalla. Sustituye el «Inicio» provisional de KF-23. |
 | KF-21.3 | Claude (planifica) | Pendiente, sin encargo (fase 4, junto con KF-30) | **Textos de Frappe y ERPNext en «usted»** en las pantallas del recorrido de la demo. La traducción `es` de Frappe tutea (p. ej. «Begin typing for results.» → «Empieza a escribir para ver resultados.» en todo campo de enlace; unas 73 cadenas solo con «Empieza», «Escribe», «Selecciona», «Haz clic» y «Elige»). Se fijan en la sección «Microtexto de interfaz» del glosario las que salgan en el guion, no todas. |
-| KF-29 | Claude (planifica) | Pendiente, sin encargo (fase 4) | **Usuarios y empresas del despacho** sin consola: roles Administración del despacho, Contador, Auxiliar y Solo lectura, y matriz usuarios × empresas sobre `User Permission`. Incluye lo que dejó KF-23: el rol solo oculta KontaFlow del selector de apps, pero `default_app` lleva a **todos** los usuarios al inicio de KontaFlow al iniciar sesión (Frappe no lo filtra); decidir si el workspace lleva roles o si cada usuario tiene su propia app por defecto. |
+| KF-29 | Claude (planifica) | Pendiente, sin encargo (fase 4) | **Usuarios y empresas del despacho** sin consola: roles Administración del despacho, Contador, Auxiliar y Solo lectura, y matriz usuarios × empresas sobre `User Permission`. Incluye lo que dejó KF-23: el rol solo oculta KontaFlow del selector de apps, pero `default_app` lleva a **todos** los usuarios al inicio de KontaFlow al iniciar sesión (Frappe no lo filtra); decidir si el workspace lleva roles o si cada usuario tiene su propia app por defecto. Incluye lo que dejó KF-09 (decisión del 2026-12-10): en ERPNext los roles de Contabilidad solo **leen** Supplier, así que el contador no puede asignar la cuenta de gasto por empresa (`kf_cuentas_gasto`); hay que darle esa vía al rol Contador. |
 | KF-30 | Claude (planifica) | Pendiente (fase 4) | **Datos y ensayo de la demo**: una o dos empresas ficticias dadas de alta con la página; al menos 15 DTE de compra (12 aprobados y contabilizados) y 5 de venta cargados por la subida web; libros de compras y de ventas y anexos 1, 2, 3 y 5 descargados; todo cuadrando al centavo y con permisos por empresa. Ensayo completo en `demo.localhost` y guion actualizado (`KF_Workspace/demo/GUION_DEMO.md`). |
-| KF-09 | Gemini (ejecutor) | **Encargo listo** (2026-12-08; [`KF-09.md`](encargos/KF-09.md)). Decisiones del 2026-12-08: el proveedor se crea o empareja **al cargar el DTE**; sin cuenta de gasto en la empresa, se propone **«Gastos por clasificar»** | Proveedores desde el DTE: crear o emparejar el Supplier por NIT/NRC al ingerir, sin duplicados (proveedores compartidos). Cada proveedor tiene, **por empresa**, su cuenta por pagar y su **cuenta de gasto por defecto** (pedido del auditor: «según los proveedores registrados»). |
+| KF-09 | Gemini (ejecutor) | **Iteración 3 verificada (2026-12-10), sin commitear**; doble revisión aprobada con menores, suite y navegador OK; ver «KF-09 · Entrega y revisión · 2026-12-10» ([`KF-09.md`](encargos/KF-09.md)). Decisiones del 2026-12-08: el proveedor se crea o empareja **al cargar el DTE**; sin cuenta de gasto en la empresa, se propone **«Gastos por clasificar»** | Proveedores desde el DTE: crear o emparejar el Supplier por NIT/NRC al ingerir, sin duplicados (proveedores compartidos). Cada proveedor tiene, **por empresa**, su cuenta por pagar y su **cuenta de gasto por defecto** (pedido del auditor: «según los proveedores registrados»). |
 | KF-10 | Claude (planifica) | Dividida el 2026-12-01 en KF-10.1 y KF-10.2 | Partida de compra desde el DTE. **Sin IA en la primera versión** (decisión del 2026-12-01): la cuenta del Debe sale de reglas y precedentes (KF-22). |
 | KF-10.1 | Claude (planifica) | Pendiente, sin encargo (fase 1) | **Vista previa de la partida** en el DTE de compra (pedido del auditor), antes de contabilizar: Debe = gasto por defecto del proveedor (o «Gastos por clasificar») + IVA crédito fiscal (+ FOVIAL/COTRANS al gasto); Haber = **Proveedores (CxP)** siempre, porque al registrar no se sabe si se pagará por banco o caja. Retención y percepción en sus cuentas. NC en sentido inverso. Funciones puras y tabla en el formulario. **Descuadre (auditor, 2026-12-07):** si la partida propuesta no cuadra o no coincide al centavo con el DTE, la vista previa la marca como descuadrada y muestra la causa y las cifras. |
 | KF-10.2 | Claude (planifica) | Pendiente, sin encargo (fase 1) | **Factura de compra en borrador** desde el DTE con esa partida (y **aprobación en lote** de las que no tienen advertencias, pedido de la auditoría); el contador la revisa (ERPNext ya trae la vista previa del mayor en borradores: `show_accounting_ledger_preview`) y la aprueba. Enlace DTE ↔ factura, sin duplicados. **Descuadre (auditor, 2026-12-07):** importes tomados del resumen del DTE; antes de contabilizar se rechaza la factura si Debe ≠ Haber o si difiere del DTE, con un mensaje que explique la causa. ERPNext no debe cuadrarla sola con la cuenta de redondeo. |
@@ -243,6 +280,57 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
+
+### KF-09 · Entrega y revisión · 2026-12-10
+
+Proveedor desde el DTE y cuenta de gasto por empresa (encargo [`KF-09.md`](encargos/KF-09.md), iteraciones 1 a 3). Ejecutor: Gemini (`gemini-4-neon-medium`). Sin commitear al cerrar la verificación.
+
+**Doble revisión.**
+- Iteraciones 1 y 2. Sonnet: «aprobado con menores». Gemini low: «aprobado», sin hallazgos.
+  - Hallazgos de Sonnet confirmados por el orquestador y corregidos en la iteración 3:
+    - un Supplier creado a mano no se emparejaba;
+    - los duplicados sin depurar de KF-09.1 generaban otro Supplier;
+    - el aviso falso de «nombre distinto» con sufijo, recorte o saneamiento;
+    - el parche KF-09.2 sin paginar y sin aislar fallos;
+    - `has_permission` sin el documento.
+  - Descartado: el choque de nombre informado como conflicto concurrente, que es lo que pide el encargo.
+  - Las líneas que citó del parche KF-09.2 eran incorrectas, pero el fondo del hallazgo es real.
+- Iteración 3. Sonnet y Gemini low: «aprobado con menores», sin bloqueantes.
+
+**Verificación del orquestador.**
+- La primera suite completa (iteraciones 1 y 2) dio 2 regresiones:
+  - `test_hooks_registra_doctype_js_de_company`: `doctype_js` de Supplier ahora es una lista;
+  - `test_seccion_datos_fiscales_contiene_solo_campos_kf_esperados`.
+  - Se corrigieron en la iteración 3 (punto 7).
+- El orquestador cambió el `insert_after` de `kf_documento_normalizado` a `kf_distrito`. Compartía ancla con `kf_nrc` y Frappe lo dejaba al final de la pestaña.
+- `migrate` OK. Unitarias OK.
+- Integración:
+  - proveedores 16/16, fixtures 9/9, subida 6 e ingesta 51;
+  - campos fiscales 9/9 y página de alta 4/4.
+- `test_ingesta_concurrente` 7/7 y `test_bandeja_concurrente` 4/4 con `innodb_snapshot_isolation` OFF y ON (restaurado a ON).
+- Mutación: buscar por `kf_documento_normalizado` con otro valor. La detectan 5 pruebas, entre ellas `test_segundo_dte_mismo_nit_empareja_sin_crear_otro`.
+- Suite completa, con los esquemas de Hacienda: 152, 282 de integración y 323 unitarias, todo OK y sin omitidas.
+- Sin restos de empresas, usuarios, Supplier, Address ni DTE. La primera suite (anterior al punto 6) dejó 3 Contact huérfanos `kf.*`, que borró el orquestador. La segunda no dejó ninguno.
+- Navegador (`kf.localhost`). Empresa ficticia, un Accounts User y un Accounts Manager; todo borrado al terminar.
+  - Al subir un DTE de un proveedor nuevo se crea el Supplier:
+    - documento normalizado, NRC, departamento y grupo;
+    - Address principal con el complemento.
+  - El municipio v3 «14» no valida en CAT-013 y queda vacío; la ciudad cae al departamento.
+  - Un segundo DTE del mismo NIT se empareja sin crear otro proveedor y sin advertencias.
+  - La bandeja muestra la columna y el filtro «Proveedor». El formulario del DTE muestra el proveedor enlazado.
+  - `cuenta_gasto_proveedor` devuelve «por_clasificar» y, tras asignar la cuenta, «proveedor».
+  - El selector de cuenta filtra por empresa, Expense, no grupo y habilitada. Una cuenta de grupo se rechaza.
+  - **Hallazgo de producto:** Accounts User y Accounts Manager solo **leen** Supplier en ERPNext. Escriben Purchase Manager y Purchase Master Manager. El contador no puede asignar la cuenta de gasto desde el formulario. Se verificó dándole al usuario de prueba el rol Purchase Master Manager. **Decisión de la persona responsable (2026-12-10): se resuelve en KF-29** (roles del despacho); hasta entonces, las cuentas las asignan los roles de Compras.
+
+**Pendientes (menores).**
+- Editar un Supplier con duplicado sin depurar queda bloqueado por el mensaje de duplicado, también para deshabilitarlo. **Decisión de la persona responsable (2026-12-10): se deja así**; el contador corrige antes el NIT.
+- El mensaje de duplicado no explica cómo depurar.
+- Faltan pruebas de editar un Supplier existente que choca y de la exclusión del propio documento.
+- Los DTE que quedaron sin proveedor por duplicados sin depurar no se reenlazan solos: solo el parche, en la siguiente migración.
+- `cuenta_gasto_proveedor` distingue «no existe» de «sin permiso».
+- `_proveedores_sin_normalizar_con_documento` lee todos los pendientes en cada alta.
+- El parche KF-09.2 no libera los savepoints de los DTE correctos (los libera el `commit` del lote). Un error 1020 dentro del parche haría fallar el rollback al savepoint con el error 1305.
+- La cabecera de la columna del título en la bandeja se corta («bre del prove»).
 
 ### KF-08.1b · Entrega y revisión · 2026-12-08
 

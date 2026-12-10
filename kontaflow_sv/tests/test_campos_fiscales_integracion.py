@@ -16,6 +16,7 @@ from kontaflow_sv.configuracion.campos_fiscales import (
 	DOCTYPES_FISCALES,
 	instalar_campos_fiscales,
 )
+from kontaflow_sv.proveedores.reglas import CAMPOS_PROVEEDOR
 from kontaflow_sv.tests.fixtures import FixturesDePrueba
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A
 
@@ -205,6 +206,17 @@ class TestCamposFiscalesIntegracion(IntegrationTestCase):
 		siete_campos = list(_CAMPOS_KF)
 		self.assertIn("kf_distrito", siete_campos)
 
+		esperados_supplier = list(siete_campos)
+		for definicion in CAMPOS_PROVEEDOR["Supplier"]:
+			ancla = definicion.get("insert_after")
+			if ancla in esperados_supplier:
+				esperados_supplier.insert(esperados_supplier.index(ancla) + 1, definicion["fieldname"])
+
+		esperados_por_doctype = {
+			"Supplier": esperados_supplier,
+			"Customer": siete_campos,
+		}
+
 		for doctype in ("Supplier", "Customer"):
 			meta = frappe.get_meta(doctype, cached=False)
 			campos = meta.fields
@@ -218,7 +230,7 @@ class TestCamposFiscalesIntegracion(IntegrationTestCase):
 			en_pestana = nombres[idx_pestana + 1 : siguiente_tab]
 			self.assertEqual(
 				en_pestana,
-				siete_campos,
+				esperados_por_doctype[doctype],
 				f"La pestaña «Datos fiscales SV» de {doctype} absorbió campos inesperados: {en_pestana}",
 			)
 

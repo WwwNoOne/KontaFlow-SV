@@ -14,11 +14,18 @@ from kontaflow_sv.configuracion.alta_empresa import CAMPOS_ALTA_EMPRESA
 from kontaflow_sv.configuracion.campos_fiscales import CAMPOS_FISCALES
 from kontaflow_sv.configuracion.cuentas_enlace import CAMPOS_CUENTAS_ENLACE
 from kontaflow_sv.configuracion.impuestos_sv import CAMPOS_PLANTILLAS_IMPUESTO
+from kontaflow_sv.proveedores.reglas import CAMPOS_PROVEEDOR
 
 
 def _construir_registro_vigentes() -> dict[str, frozenset[str]]:
 	acumulado: dict[str, set[str]] = {}
-	for origen in (CAMPOS_FISCALES, CAMPOS_CUENTAS_ENLACE, CAMPOS_PLANTILLAS_IMPUESTO, CAMPOS_ALTA_EMPRESA):
+	for origen in (
+		CAMPOS_FISCALES,
+		CAMPOS_CUENTAS_ENLACE,
+		CAMPOS_PLANTILLAS_IMPUESTO,
+		CAMPOS_ALTA_EMPRESA,
+		CAMPOS_PROVEEDOR,
+	):
 		for doctype, definiciones in origen.items():
 			acumulado.setdefault(doctype, set()).update(d["fieldname"] for d in definiciones)
 	return {doctype: frozenset(nombres) for doctype, nombres in acumulado.items()}

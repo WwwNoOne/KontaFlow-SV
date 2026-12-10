@@ -58,7 +58,7 @@ app_include_js = "/assets/kontaflow_sv/js/mensajes_servidor.js"
 # include js in doctype views
 doctype_js = {
 	"Company": "public/js/company.js",
-	"Supplier": "public/js/campos_fiscales.js",
+	"Supplier": ["public/js/campos_fiscales.js", "public/js/supplier.js"],
 	"Customer": "public/js/campos_fiscales.js",
 }
 doctype_list_js = {"KontaFlow DTE Compra": "public/js/kontaflow_dte_compra_list.js"}
@@ -115,6 +115,7 @@ doctype_list_js = {"KontaFlow DTE Compra": "public/js/kontaflow_dte_compra_list.
 after_install = [
 	"kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos",
 	"kontaflow_sv.configuracion.campos_fiscales.instalar_campos_fiscales",
+	"kontaflow_sv.proveedores.servicio.instalar_campos_proveedor",
 	"kontaflow_sv.configuracion.cuentas_enlace.instalar_cuentas_enlace_campos",
 	"kontaflow_sv.configuracion.impuestos_sv.instalar_campos_plantillas_impuesto",
 	"kontaflow_sv.configuracion.alta_empresa.instalar_campos_alta_empresa",
@@ -123,6 +124,7 @@ after_install = [
 after_migrate = [
 	"kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos",
 	"kontaflow_sv.configuracion.campos_fiscales.instalar_campos_fiscales",
+	"kontaflow_sv.proveedores.servicio.instalar_campos_proveedor",
 	"kontaflow_sv.configuracion.cuentas_enlace.instalar_cuentas_enlace_campos",
 	"kontaflow_sv.configuracion.impuestos_sv.instalar_campos_plantillas_impuesto",
 	"kontaflow_sv.configuracion.alta_empresa.instalar_campos_alta_empresa",
@@ -210,7 +212,10 @@ doc_events = {
 		"on_update": "kontaflow_sv.configuracion.cuentas_enlace.asignar_tipos_cuenta_doc",
 	},
 	"Supplier": {
-		"validate": "kontaflow_sv.configuracion.campos_fiscales.validar_campos_fiscales_doc",
+		"validate": [
+			"kontaflow_sv.configuracion.campos_fiscales.validar_campos_fiscales_doc",
+			"kontaflow_sv.proveedores.servicio.validar_proveedor_doc",
+		],
 	},
 	"Customer": {
 		"validate": "kontaflow_sv.configuracion.campos_fiscales.validar_campos_fiscales_doc",

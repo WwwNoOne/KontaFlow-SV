@@ -22,7 +22,13 @@ from kontaflow_sv.bandeja.reglas import MENSAJE_CONFLICTO_CONCURRENTE
 from kontaflow_sv.ingesta import servicio as ingesta_servicio
 from kontaflow_sv.periodo import servicio as periodo_servicio
 from kontaflow_sv.tests.fixtures import FixturesDePrueba, ccf_con_importes
-from kontaflow_sv.tests.limpieza import borrar_accounting_periods, borrar_dte, borrar_periodos
+from kontaflow_sv.tests.limpieza import (
+	borrar_accounting_periods,
+	borrar_dte,
+	borrar_periodos,
+	borrar_proveedores_creados,
+)
+from kontaflow_sv.tests.utilidades import NIT_PROVEEDOR
 
 DOCTYPE_DTE = "KontaFlow DTE Compra"
 DOCTYPE_PERIODO = "KontaFlow Periodo"
@@ -48,6 +54,7 @@ class TestBandejaConcurrente(IntegrationTestCase):
 		cls.fx = FixturesDePrueba()
 		cls.addClassCleanup(cls._retirar_fixtures)
 		cls.fx.preparar()
+		cls.fx.registrar_documentos_proveedor(NIT_PROVEEDOR)
 		emp = cls.fx.empresa("BC", NIT_EMPRESA_CONC)
 		cls.empresa = emp.name
 		cls.abbr = emp.abbr
@@ -64,9 +71,11 @@ class TestBandejaConcurrente(IntegrationTestCase):
 
 	def _limpiar_datos(self):
 		empresas = self.fx.nombres_de_empresas()
+		self.fx.registrar_proveedores_de_empresas()
 		borrar_dte(empresas)
 		borrar_periodos(empresas)
 		borrar_accounting_periods(empresas)
+		borrar_proveedores_creados(self.fx.documentos_proveedores, self.fx.proveedores_previos)
 		frappe.db.commit()
 
 	def setUp(self):

@@ -29,8 +29,13 @@ class TestPaginaAltaEmpresaSV(IntegrationTestCase):
 		self.assertEqual(hooks.doctype_js.get("Company"), "public/js/company.js")
 		for doctype in ("Company", "Supplier", "Customer"):
 			self.assertIn(doctype, hooks.doctype_js)
-			ruta_js = Path(frappe.get_app_path("kontaflow_sv")) / hooks.doctype_js[doctype]
-			self.assertTrue(ruta_js.is_file(), f"No existe el archivo {ruta_js}")
+			valor = hooks.doctype_js[doctype]
+			rutas = [valor] if isinstance(valor, str) else list(valor)
+			self.assertTrue(rutas, f"hooks.doctype_js[{doctype!r}] no tiene archivos registrados")
+			for ruta_relativa in rutas:
+				self.assertIsInstance(ruta_relativa, str)
+				ruta_js = Path(frappe.get_app_path("kontaflow_sv")) / ruta_relativa
+				self.assertTrue(ruta_js.is_file(), f"No existe el archivo {ruta_js}")
 
 	def test_api_papeles_cuentas_enlace_devuelve_todos_los_papeles(self):
 		listado = papeles_cuentas_enlace()

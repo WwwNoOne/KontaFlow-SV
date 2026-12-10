@@ -67,8 +67,12 @@ def ingestar_dte_compra(company: str, crudo) -> dict:
 
 	# Se crea o asegura el período antes de insertar el DTE, en la misma transacción.
 	from kontaflow_sv.periodo.servicio import asignar_periodo_para_dte
+	from kontaflow_sv.proveedores.servicio import resolver_o_crear_proveedor_desde_dte
 
 	periodo_nombre, fuera_de_periodo = asignar_periodo_para_dte(company, ident["fecha_emision"])
+	# El proveedor se resuelve después de asegurar y bloquear el período y antes de insertar el DTE.
+	proveedor_nombre, advertencias_proveedor = resolver_o_crear_proveedor_desde_dte(datos, texto)
+	advertencias = [*datos["advertencias"], *advertencias_proveedor]
 
 	doc = frappe.new_doc(DOCTYPE)
 	doc.update(
@@ -77,6 +81,7 @@ def ingestar_dte_compra(company: str, crudo) -> dict:
 			"estado": ESTADO_RECIBIDO,
 			"periodo": periodo_nombre,
 			"fuera_de_periodo": 1 if fuera_de_periodo else 0,
+			"proveedor": proveedor_nombre,
 			**{k: v for k, v in ident.items()},
 			"emisor_nit": datos["emisor"]["nit"],
 			"emisor_nrc": datos["emisor"]["nrc"],
@@ -86,7 +91,7 @@ def ingestar_dte_compra(company: str, crudo) -> dict:
 			"receptor_nrc": datos["receptor"]["nrc"],
 			"receptor_nombre": datos["receptor"]["nombre"],
 			**datos["resumen"],
-			"advertencias": "\n".join(datos["advertencias"]) or None,
+			"advertencias": "\n".join(advertencias) or None,
 			"dte_sha256": huella,
 			"dte_original": texto,
 		}

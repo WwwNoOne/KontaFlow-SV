@@ -26,6 +26,7 @@ frappe.listview_settings["KontaFlow DTE Compra"] = {
 		"advertencias",
 		"tipo_dte",
 		"fecha_emision",
+		"proveedor",
 		"emisor_nombre",
 		"monto_total_operacion",
 	],
@@ -57,6 +58,16 @@ frappe.listview_settings["KontaFlow DTE Compra"] = {
 				? `<span class="indicator-pill orange" style="margin-left: 6px;">${frappe.utils.escape_html(__("Fuera de período"))}</span>`
 				: "";
 			return `<span class="ellipsis" title="${texto}">${enlace}${marca_fuera}</span>`;
+		},
+
+		proveedor(value, df, doc) {
+			const valor = String(value || "").trim();
+			if (!valor) {
+				return frappe.utils.escape_html(String(doc.emisor_nombre || "").trim());
+			}
+			const texto = frappe.utils.escape_html(valor);
+			const url = frappe.utils.get_form_link("Supplier", valor);
+			return `<a class="ellipsis" href="${url}" title="${texto}">${texto}</a>`;
 		},
 
 		advertencias(value) {

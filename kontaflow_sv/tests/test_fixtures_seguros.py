@@ -135,3 +135,76 @@ class TestFixturesSeguros(IntegrationTestCase):
 		self.assertNotEqual(ea.abbr, eb.abbr)
 		a.limpiar()
 		b.limpiar()
+
+	def test_limpiar_sin_preparar_no_borra_proveedor_preexistente_enlazado(self):
+		"""Mutación que detecta: usar ``_proveedores_previos or set()`` en ``registrar_proveedores_de_empresas`` o ``limpiar``."""
+		nit_previo = "99000000009001"
+		prov_previo = frappe.get_doc(
+			{
+				"doctype": "Supplier",
+				"supplier_name": f"PROVEEDOR PREEXISTENTE {TOKEN}",
+				"tax_id": nit_previo,
+			}
+		).insert(ignore_permissions=True)
+
+		fx = FixturesDePrueba(token="SINPRP")
+		# Intencionalmente NO se llama a fx.preparar(): _proveedores_previos queda en None.
+		empresa = fx.empresa("A", NIT_EMPRESA_A)
+		dte = servicio.ingestar_dte_compra(
+			empresa.name,
+			construir_ccf(
+				81,
+				receptor_nit=NIT_EMPRESA_A,
+				**{"emisor.nit": nit_previo, "emisor.nombre": prov_previo.supplier_name},
+			),
+		)
+		self.assertEqual(
+			frappe.db.get_value(DOCTYPE, dte["name"], "proveedor"),
+			prov_previo.name,
+		)
+
+		fx.limpiar()
+
+		self.assertTrue(
+			frappe.db.exists("Supplier", prov_previo.name),
+			"limpiar() sin preparar() borró un proveedor preexistente",
+		)
+
+	def test_limpiar_borra_contacto_de_usuario_creado_y_conserva_contacto_ajeno(self):
+		"""Mutación que detecta: omitir ``borrar_contactos_de_usuarios`` en ``FixturesDePrueba.limpiar``."""
+		contacto_ajeno = frappe.get_doc(
+			{
+				"doctype": "Contact",
+				"first_name": "Contacto Ajeno",
+				"email_ids": [{"email_id": f"ajeno.{TOKEN.lower()}@example.com", "is_primary": 1}],
+				"phone_nos": [{"phone": "22223333", "is_primary_phone": 1}],
+			}
+		).insert(ignore_permissions=True)
+
+		fx = FixturesDePrueba(token="CNTCT1")
+		fx.preparar()
+		empresa = fx.empresa("A", NIT_EMPRESA_A)
+		correo = fx.usuario("ucontact", empresa.name, "Accounts User")
+
+		contactos_antes = set(frappe.get_all("Contact", filters={"email_id": correo}, pluck="name")) | set(
+			frappe.get_all("Contact", filters={"user": correo}, pluck="name")
+		)
+		self.assertTrue(contactos_antes, "Frappe debía crear un Contact para el usuario de prueba")
+
+		fx.limpiar()
+
+		self.assertFalse(frappe.db.exists("User", correo))
+		self.assertEqual(frappe.db.count("Contact", {"email_id": correo}), 0)
+		self.assertEqual(frappe.db.count("Contact", {"user": correo}), 0)
+		self.assertEqual(
+			frappe.db.count("Contact Email", {"parent": ["in", list(contactos_antes)]}),
+			0,
+		)
+		self.assertEqual(
+			frappe.db.count("Contact Phone", {"parent": ["in", list(contactos_antes)]}),
+			0,
+		)
+		self.assertTrue(
+			frappe.db.exists("Contact", contacto_ajeno.name),
+			"limpiar() borró un contacto ajeno",
+		)
