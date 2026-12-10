@@ -84,21 +84,8 @@ def _resolver_cuenta_cxp(proveedor: str | None, company: str, cuenta_empresa: st
 	return cuenta_empresa or None
 
 
-def vista_previa_partida_compra(dte: str) -> dict[str, Any]:
-	"""Calcula al vuelo la vista previa de la partida contable para un DTE de compra (solo lectura)."""
-	if not dte or not isinstance(dte, str):
-		frappe.throw(_("Indique el DTE de compra."), title=_("DTE obligatorio"))
-	if not frappe.db.exists(DOCTYPE_DTE_COMPRA, dte):
-		frappe.throw(_("El DTE de compra indicado no existe."), frappe.DoesNotExistError)
-
-	doc = frappe.get_doc(DOCTYPE_DTE_COMPRA, dte)
-	frappe.has_permission(DOCTYPE_DTE_COMPRA, "read", doc=doc, throw=True)
-	if not _tiene_acceso(doc.company):
-		frappe.throw(_("No tiene acceso a la empresa del DTE indicado."), frappe.PermissionError)
-
-	if doc.estado == ESTADO_DESCARTADO:
-		frappe.throw(_("El DTE está descartado: no tiene partida."), frappe.ValidationError)
-
+def calcular_partida_dte(doc: Any) -> tuple[dict[str, Any], str]:
+	"""Calcula la partida contable propuesta (con ``Decimal``) y la moneda para un DTE ya cargado."""
 	cuentas_empresa = _cuentas_enlace_empresa(doc.company)
 	proveedor = (doc.proveedor or "").strip() or None
 	res_gasto = resolver_cuenta_gasto_dte(
@@ -141,6 +128,25 @@ def vista_previa_partida_compra(dte: str) -> dict[str, Any]:
 		tiene_proveedor=bool(proveedor),
 		formatear_importe=_formatear,
 	)
+	return resultado, moneda
+
+
+def vista_previa_partida_compra(dte: str) -> dict[str, Any]:
+	"""Calcula al vuelo la vista previa de la partida contable para un DTE de compra (solo lectura)."""
+	if not dte or not isinstance(dte, str):
+		frappe.throw(_("Indique el DTE de compra."), title=_("DTE obligatorio"))
+	if not frappe.db.exists(DOCTYPE_DTE_COMPRA, dte):
+		frappe.throw(_("El DTE de compra indicado no existe."), frappe.DoesNotExistError)
+
+	doc = frappe.get_doc(DOCTYPE_DTE_COMPRA, dte)
+	frappe.has_permission(DOCTYPE_DTE_COMPRA, "read", doc=doc, throw=True)
+	if not _tiene_acceso(doc.company):
+		frappe.throw(_("No tiene acceso a la empresa del DTE indicado."), frappe.PermissionError)
+
+	if doc.estado == ESTADO_DESCARTADO:
+		frappe.throw(_("El DTE está descartado: no tiene partida."), frappe.ValidationError)
+
+	resultado, moneda = calcular_partida_dte(doc)
 
 	return {
 		"dte": doc.name,

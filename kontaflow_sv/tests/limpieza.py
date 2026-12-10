@@ -14,6 +14,16 @@ HIJAS = (
 DOCTYPE_PERIODO = "KontaFlow Periodo"
 HIJA_PERIODO = "KontaFlow Periodo Bitacora"
 DOCTYPE_ACCOUNTING_PERIOD = "Accounting Period"
+DOCTYPE_PURCHASE_INVOICE = "Purchase Invoice"
+HIJAS_PURCHASE_INVOICE = (
+	"Purchase Invoice Item",
+	"Purchase Taxes and Charges",
+	"Payment Schedule",
+	"Item Wise Tax Detail",
+	"Purchase Invoice Advance",
+	"Pricing Rule Detail",
+	"Tax Withholding Entry",
+)
 
 
 def borrar_dte(empresas: list[str], nombres: list[str] | None = None) -> int:
@@ -195,3 +205,39 @@ def borrar_contactos_de_usuarios(correos: Iterable[str]) -> int:
 	frappe.db.delete("Dynamic Link", {"parent": ["in", contactos], "parenttype": "Contact"})
 	frappe.db.delete("Contact", {"name": ["in", contactos]})
 	return len(contactos)
+
+
+def borrar_facturas_compra(
+	empresas: list[str],
+	nombres_eliminados: Iterable[str] | None = None,
+) -> int:
+	"""Borra ``Purchase Invoice`` (y sus tablas hijas), ``GL Entry`` y ``Payment Ledger Entry`` de ``empresas``.
+
+	Exige alcance explícito por empresa. Limpia también entradas de ``Deleted Document`` de las facturas
+	borradas o indicadas en ``nombres_eliminados``. No confirma la transacción.
+	"""
+	if not empresas or not all(isinstance(e, str) and e for e in empresas):
+		raise ValueError("borrar_facturas_compra exige indicar las empresas de prueba; no borra sin alcance")
+
+	lista_empresas = list(empresas)
+	frappe.db.delete("GL Entry", {"company": ["in", lista_empresas]})
+	frappe.db.delete("Payment Ledger Entry", {"company": ["in", lista_empresas]})
+
+	registros = frappe.get_all(
+		DOCTYPE_PURCHASE_INVOICE,
+		filters={"company": ["in", lista_empresas]},
+		pluck="name",
+		limit_page_length=0,
+	)
+	if registros:
+		for hija in HIJAS_PURCHASE_INVOICE:
+			frappe.db.delete(hija, {"parent": ["in", registros], "parenttype": DOCTYPE_PURCHASE_INVOICE})
+		frappe.db.delete(DOCTYPE_PURCHASE_INVOICE, {"name": ["in", registros]})
+
+	nombres_papelera = sorted(set(registros) | {n for n in (nombres_eliminados or ()) if n})
+	if nombres_papelera:
+		frappe.db.delete(
+			"Deleted Document",
+			{"deleted_doctype": DOCTYPE_PURCHASE_INVOICE, "deleted_name": ["in", nombres_papelera]},
+		)
+	return len(registros)

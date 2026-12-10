@@ -54,6 +54,7 @@
   "total_no_gravado",
   "total_pagar",
   "sb_partida_propuesta",
+  "factura_compra",
   "partida_propuesta_html",
   "sb_tributos",
   "tributos",
@@ -449,6 +450,14 @@
    "label": "Partida propuesta"
   },
   {
+   "fieldname": "factura_compra",
+   "fieldtype": "Link",
+   "label": "Factura de compra",
+   "options": "Purchase Invoice",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
    "fieldname": "partida_propuesta_html",
    "fieldtype": "HTML",
    "label": "Partida propuesta"
@@ -511,7 +520,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-10 10:00:00.000000",
+ "modified": "2026-12-10 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow DTE Compra",

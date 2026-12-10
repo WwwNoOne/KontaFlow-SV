@@ -351,7 +351,35 @@ async function descargar_original_dte(frm) {
 	}
 }
 
+function crear_factura_compra_dte(frm) {
+	frappe.call({
+		method: "kontaflow_sv.api.crear_factura_compra",
+		args: { dte: frm.doc.name },
+		freeze: true,
+		freeze_message: __("Creando la factura de compra..."),
+		callback(r) {
+			const datos = r?.message;
+			if (!datos?.factura) {
+				frm.reload_doc();
+				return;
+			}
+			frappe.show_alert({
+				message: __("Se creó la factura de compra {0}.", [
+					frappe.utils.escape_html(datos.factura),
+				]),
+				indicator: "green",
+			});
+			frappe.set_route("Form", "Purchase Invoice", datos.factura);
+		},
+	});
+}
+
 function agregar_acciones_lectura(frm) {
+	if (frm.doc.factura_compra) {
+		frm.add_custom_button(__("Ver factura de compra"), () => {
+			frappe.set_route("Form", "Purchase Invoice", frm.doc.factura_compra);
+		});
+	}
 	frm.add_custom_button(__("Ver original"), () => {
 		abrir_dialogo_original(frm);
 	});
@@ -364,6 +392,12 @@ function agregar_acciones_flujo(frm, seq, dte_actual) {
 	const estado = frm.doc.estado;
 	const gestor = usuario_es_gestor_dte();
 	const revisor = usuario_puede_revisar_dte();
+
+	if (revisor && !frm.doc.factura_compra && ESTADOS_DTE_TRASLADABLES.includes(estado)) {
+		frm.add_custom_button(__("Crear factura de compra"), () => {
+			crear_factura_compra_dte(frm);
+		});
+	}
 
 	if (estado === "Recibido") {
 		if (revisor) {

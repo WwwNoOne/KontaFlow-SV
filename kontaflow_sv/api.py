@@ -45,6 +45,9 @@ from kontaflow_sv.configuracion.impuestos_sv import (
 from kontaflow_sv.configuracion.sitio_sv import (
 	configurar_sitio_sv as _configurar_sitio_sv,
 )
+from kontaflow_sv.factura_compra.servicio import (
+	crear_factura_compra as _crear_factura_compra,
+)
 from kontaflow_sv.ingesta.lote import ingestar_lote_dte_compra as _ingestar_lote_dte_compra
 from kontaflow_sv.ingesta.servicio import ingestar_dte_compra as _ingestar_dte_compra
 from kontaflow_sv.libro_compras.exportacion import generar_libro_compras
@@ -250,6 +253,12 @@ def cuenta_gasto_proveedor(proveedor: str, company: str) -> dict:
 def vista_previa_partida_compra(dte: str) -> dict:
 	"""Devuelve la vista previa de la partida contable propuesta para el DTE de compra indicado."""
 	return _vista_previa_partida_compra(dte=dte)
+
+
+@frappe.whitelist(methods=["POST"])
+def crear_factura_compra(dte: str) -> dict:
+	"""Crea la factura de compra de ERPNext en borrador a partir del DTE de compra indicado."""
+	return _crear_factura_compra(dte=dte)
 
 
 ROLES_ACCESO_APP: frozenset[str] = frozenset({"System Manager", "Accounts Manager", "Accounts User"})

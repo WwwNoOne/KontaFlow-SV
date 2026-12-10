@@ -26,6 +26,7 @@ _CAMPOS_FLUJO = {
 	"periodo",
 	"fuera_de_periodo",
 	"proveedor",
+	"factura_compra",
 	"bitacora",
 }
 
@@ -58,8 +59,8 @@ def _instantanea_bitacora(doc) -> list[tuple]:
 def _firma(doc) -> str:
 	"""Contenido fiscal del documento y de sus filas, para detectar cualquier cambio posterior a la ingesta.
 
-	Deja fuera los campos de flujo (``estado``, ``periodo``, ``fuera_de_periodo``, ``proveedor`` y ``bitacora``),
-	que se protegen aparte mediante ``flags.cambio_flujo_autorizado``.
+	Deja fuera los campos de flujo (``estado``, ``periodo``, ``fuera_de_periodo``, ``proveedor``,
+	``factura_compra`` y ``bitacora``), que se protegen aparte mediante ``flags.cambio_flujo_autorizado``.
 	"""
 	datos = {k: v for k, v in doc.as_dict(no_nulls=False).items() if k not in _CAMPOS_IGNORADOS_FIRMA}
 	for clave, valor in list(datos.items()):
@@ -100,6 +101,11 @@ class KontaFlowDTECompra(Document):
 					_("Un DTE de compra nuevo no puede registrarse con entradas en la bitácora."),
 					title=_("Bitácora no permitida"),
 				)
+			if self.get("factura_compra"):
+				frappe.throw(
+					_("Un DTE de compra nuevo no puede registrarse con una factura de compra enlazada."),
+					title=_("Factura no permitida"),
+				)
 			return
 
 		if self.estado not in ESTADOS_VALIDOS:
@@ -124,13 +130,14 @@ class KontaFlowDTECompra(Document):
 				or (antes.periodo or "") != (self.periodo or "")
 				or bool(antes.fuera_de_periodo) != bool(self.fuera_de_periodo)
 				or (antes.proveedor or "") != (self.proveedor or "")
+				or (antes.factura_compra or "") != (self.factura_compra or "")
 				or _instantanea_bitacora(antes) != _instantanea_bitacora(self)
 			)
 			if cambio_flujo:
 				frappe.throw(
 					_(
-						"El estado, el período, el proveedor y la bitácora del DTE solo se pueden cambiar "
-						"mediante las acciones del flujo, no editándolos manualmente."
+						"El estado, el período, el proveedor, la factura de compra y la bitácora del DTE "
+						"solo se pueden cambiar mediante las acciones del flujo, no editándolos manualmente."
 					),
 					title=_("Cambio no permitido"),
 				)

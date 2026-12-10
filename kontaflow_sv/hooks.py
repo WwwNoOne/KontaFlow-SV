@@ -116,6 +116,7 @@ after_install = [
 	"kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos",
 	"kontaflow_sv.configuracion.campos_fiscales.instalar_campos_fiscales",
 	"kontaflow_sv.proveedores.servicio.instalar_campos_proveedor",
+	"kontaflow_sv.factura_compra.servicio.instalar_campos_factura_compra",
 	"kontaflow_sv.configuracion.cuentas_enlace.instalar_cuentas_enlace_campos",
 	"kontaflow_sv.configuracion.impuestos_sv.instalar_campos_plantillas_impuesto",
 	"kontaflow_sv.configuracion.alta_empresa.instalar_campos_alta_empresa",
@@ -125,6 +126,7 @@ after_migrate = [
 	"kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos",
 	"kontaflow_sv.configuracion.campos_fiscales.instalar_campos_fiscales",
 	"kontaflow_sv.proveedores.servicio.instalar_campos_proveedor",
+	"kontaflow_sv.factura_compra.servicio.instalar_campos_factura_compra",
 	"kontaflow_sv.configuracion.cuentas_enlace.instalar_cuentas_enlace_campos",
 	"kontaflow_sv.configuracion.impuestos_sv.instalar_campos_plantillas_impuesto",
 	"kontaflow_sv.configuracion.alta_empresa.instalar_campos_alta_empresa",
@@ -219,6 +221,13 @@ doc_events = {
 	},
 	"Customer": {
 		"validate": "kontaflow_sv.configuracion.campos_fiscales.validar_campos_fiscales_doc",
+	},
+	"Purchase Invoice": {
+		"validate": "kontaflow_sv.factura_compra.servicio.validar_enlace_dte_en_factura",
+		"before_submit": "kontaflow_sv.factura_compra.servicio.controlar_factura_antes_de_contabilizar",
+		"on_submit": "kontaflow_sv.factura_compra.servicio.sincronizar_dte_al_contabilizar",
+		"on_cancel": "kontaflow_sv.factura_compra.servicio.sincronizar_dte_al_cancelar",
+		"on_trash": "kontaflow_sv.factura_compra.servicio.sincronizar_dte_al_eliminar",
 	},
 }
 

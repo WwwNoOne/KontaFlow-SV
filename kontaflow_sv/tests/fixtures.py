@@ -17,6 +17,7 @@ from kontaflow_sv.tests.limpieza import (
 	borrar_accounting_periods,
 	borrar_contactos_de_usuarios,
 	borrar_dte,
+	borrar_facturas_compra,
 	borrar_periodos,
 	borrar_proveedores,
 	borrar_proveedores_creados,
@@ -45,6 +46,8 @@ class FixturesDePrueba:
 		self.proveedores: list[str] = []
 		self.documentos_proveedores: set[str] = set()
 		self._proveedores_previos: set[str] | None = None
+		self.facturas_eliminadas: list[str] = []
+		self.anios_fiscales_creados: list[str] = []
 
 	@property
 	def proveedores_previos(self) -> frozenset[str]:
@@ -109,6 +112,55 @@ class FixturesDePrueba:
 		self.empresas.append(empresa)
 		return empresa
 
+	def registrar_factura_eliminada(self, nombre: str) -> None:
+		"""Anota el nombre de una ``Purchase Invoice`` borrada para limpiar su ``Deleted Document``."""
+		if isinstance(nombre, str) and nombre and nombre not in self.facturas_eliminadas:
+			self.facturas_eliminadas.append(nombre)
+
+	def asegurar_anio_fiscal(self, anio: int, empresa: str) -> str:
+		"""Asegura que exista un ``Fiscal Year`` activo que cubra ``anio`` para ``empresa``.
+
+		Si el sitio ya tiene uno que cubre el año sin restricción de empresa (o con ``empresa``),
+		lo reutiliza sin tocarlo. Solo crea uno nuevo si falta y lo registra para borrarlo al limpiar.
+		"""
+		inicio = f"{anio}-01-01"
+		fin = f"{anio}-12-31"
+		existentes = frappe.get_all(
+			"Fiscal Year",
+			filters={
+				"disabled": 0,
+				"year_start_date": ["<=", inicio],
+				"year_end_date": [">=", fin],
+			},
+			pluck="name",
+		)
+		for nombre_fy in existentes:
+			empresas_fy = frappe.get_all(
+				"Fiscal Year Company",
+				filters={"parent": nombre_fy, "parenttype": "Fiscal Year"},
+				pluck="company",
+			)
+			if not empresas_fy or empresa in empresas_fy:
+				return nombre_fy
+
+		nombre_nuevo = f"KF-{anio}-{self.token}"
+		if frappe.db.exists("Fiscal Year", nombre_nuevo):
+			raise FixtureYaExiste(
+				f"El año fiscal «{nombre_nuevo}» ya existe; no se reutiliza ni se modifica."
+			)
+		fy = frappe.get_doc(
+			{
+				"doctype": "Fiscal Year",
+				"year": nombre_nuevo,
+				"year_start_date": inicio,
+				"year_end_date": fin,
+				"companies": [{"company": empresa}],
+			}
+		)
+		fy.insert(ignore_permissions=True)
+		self.anios_fiscales_creados.append(fy.name)
+		return fy.name
+
 	def usuario(self, etiqueta: str, empresa: str, rol: str) -> str:
 		"""Usuario con un único rol y permiso solo sobre ``empresa``. Devuelve su correo."""
 		correo = f"kf.{etiqueta}.{self.token.lower()}@example.com"
@@ -145,15 +197,22 @@ class FixturesDePrueba:
 		if self.usuarios:
 			borrar_contactos_de_usuarios(self.usuarios)
 		for empresa in reversed(self.empresas):
+			borrar_facturas_compra([empresa.name], nombres_eliminados=self.facturas_eliminadas)
 			borrar_dte([empresa.name])
 			borrar_periodos([empresa.name])
 			borrar_accounting_periods([empresa.name])
+			frappe.db.delete("Fiscal Year Company", {"company": empresa.name})
 			if frappe.db.exists("Company", empresa.name):
 				frappe.delete_doc("Company", empresa.name, force=True, ignore_permissions=True)
+		for nombre_fy in reversed(self.anios_fiscales_creados):
+			frappe.db.delete("Fiscal Year Company", {"parent": nombre_fy, "parenttype": "Fiscal Year"})
+			frappe.db.delete("Fiscal Year", {"name": nombre_fy})
 		if proveedores_a_borrar:
 			borrar_proveedores(proveedores_a_borrar)
 		if self.documentos_proveedores and self._proveedores_previos is not None:
 			borrar_proveedores_creados(self.documentos_proveedores, self._proveedores_previos)
+		self.facturas_eliminadas.clear()
+		self.anios_fiscales_creados.clear()
 		self.proveedores.clear()
 		self.documentos_proveedores.clear()
 		self.usuarios.clear()

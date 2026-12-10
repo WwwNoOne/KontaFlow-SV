@@ -29,6 +29,10 @@ ACCION_CAMBIO_ESTADO = "Cambio de estado"
 ACCION_DESCARTE = "Descarte"
 ACCION_RESTAURACION = "Restauración"
 ACCION_CAMBIO_PERIODO = "Cambio de período"
+ACCION_FACTURA_CREADA = "Factura creada"
+ACCION_CONTABILIZACION = "Contabilización"
+ACCION_FACTURA_CANCELADA = "Factura cancelada"
+ACCION_FACTURA_ELIMINADA = "Factura eliminada"
 
 ROLES_REVISION: frozenset[str] = frozenset({"Accounts User", "Accounts Manager", "System Manager"})
 ROLES_GESTION: frozenset[str] = frozenset({"Accounts Manager", "System Manager"})
