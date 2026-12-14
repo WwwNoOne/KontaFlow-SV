@@ -24,7 +24,7 @@ Antes, el 2026-12-08: KF-M1 (`7412f1d`), KF-25.1 (`9fa8e6a`), KF-25.2 (`ec7319d`
    - fase 2: KF-13.1 y KF-13.2 (ventas);
    - fase 3: KF-14.1 (sala de impuestos, anexos 1, 2, 3 y 5);
    - fase 4: KF-26, KF-29 y KF-30.
-3. **Menores acumulados**: **KF-M3 hecha** (2026-12-14, pendiente de commit; encargo [`KF-M3.md`](encargos/KF-M3.md); ver «KF-M3 · Entrega y revisión») con los de KF-09, KF-10.1, KF-10.2, KF-10.3, KF-05-6 y KF-04.4.1; va antes de KF-04.4.2 por decisión de la persona responsable. Para KF-29 quedan anotados: la cuenta de gasto por empresa (los roles de Contabilidad solo leen Supplier) y que Accounts User no puede eliminar facturas de compra.
+3. **Menores acumulados**: **KF-M3 hecha y publicada** (`473b590`, 2026-12-14; encargo [`KF-M3.md`](encargos/KF-M3.md); ver «KF-M3 · Entrega y revisión») con los de KF-09, KF-10.1, KF-10.2, KF-10.3, KF-05-6 y KF-04.4.1; va antes de KF-04.4.2 por decisión de la persona responsable. Para KF-29 quedan anotados: la cuenta de gasto por empresa (los roles de Contabilidad solo leen Supplier) y que Accounts User no puede eliminar facturas de compra.
 4. **Para el auditor:** las cuatro preguntas de «Plan hacia la próxima demo» y el plazo de traslado de un DTE (art. 64 de la Ley de IVA; hoy el mes de emisión y tres siguientes, `PLAZO_MESES_TRASLADO`).
 5. **Entorno:**
    - al empezar, MariaDB y Valkey pueden estar caídos (`~/frappe-kf/tools/arrancar-servicios.sh`, en segundo plano);
