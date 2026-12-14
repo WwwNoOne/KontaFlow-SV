@@ -19,68 +19,6 @@ const ETIQUETAS_ESTADO_PARTIDA = {
 	incompleta: { etiqueta: "Faltan cuentas", color: "orange" },
 };
 
-const OPCION_NO_DEDUCIBLE = "9 - No deducible o institución pública";
-
-const OPCIONES_CLASIF_Q = [
-	"",
-	"1 - Gravada",
-	"2 - No gravada o exenta",
-	"3 - Excluido o no constituye renta",
-	"4 - Mixta",
-	OPCION_NO_DEDUCIBLE,
-];
-
-const OPCIONES_CLASIF_R = ["", "1 - Costo", "2 - Gasto", OPCION_NO_DEDUCIBLE];
-
-const OPCIONES_CLASIF_S = [
-	"",
-	"1 - Industria",
-	"2 - Comercio",
-	"3 - Agropecuaria",
-	"4 - Servicios, profesiones, artes y oficios",
-	OPCION_NO_DEDUCIBLE,
-];
-
-const OPCIONES_CLASIF_T = [
-	"",
-	"1 - Gastos de venta sin donación",
-	"2 - Gastos de administración sin donación",
-	"3 - Gastos financieros sin donación",
-	"4 - Costo artículos producidos/comprados importaciones/internaciones",
-	"5 - Costo artículos producidos/comprados interno",
-	"6 - Costos indirectos de fabricación",
-	"7 - Mano de obra",
-	OPCION_NO_DEDUCIBLE,
-];
-
-function codigo_opcion_clasif(valor) {
-	const texto = String(valor || "").trim();
-	if (!texto) {
-		return "";
-	}
-	return texto.split(" - ", 1)[0].trim();
-}
-
-function opciones_t_para_r_y_s(clasificacion, sector) {
-	const cr = codigo_opcion_clasif(clasificacion);
-	const cs = codigo_opcion_clasif(sector);
-	if (!cr) {
-		return OPCIONES_CLASIF_T;
-	}
-	if (cr === "9") {
-		return ["", OPCION_NO_DEDUCIBLE];
-	}
-	let permitidos = [];
-	if (cr === "1") {
-		permitidos = cs === "1" ? ["4", "5", "6", "7"] : ["4", "5"];
-	} else if (cr === "2") {
-		permitidos = ["1", "2", "3"];
-	}
-	return OPCIONES_CLASIF_T.filter(
-		(opcion) => opcion === "" || permitidos.includes(codigo_opcion_clasif(opcion))
-	);
-}
-
 function renderizar_indicador_clasificacion(frm) {
 	const $wrapper = frm.fields_dict.clasif_indicador_html?.$wrapper;
 	if (!$wrapper) {
@@ -101,78 +39,21 @@ function renderizar_indicador_clasificacion(frm) {
 
 function abrir_dialogo_clasificar(frm) {
 	const tiene_proveedor = Boolean((frm.doc.proveedor || "").trim());
-
-	const actualizar_opciones_t = (dialogo) => {
-		const r = dialogo.get_value("clasificacion");
-		const s = dialogo.get_value("sector");
-		const permitidas = opciones_t_para_r_y_s(r, s);
-		const campo_t = dialogo.get_field("tipo_costo_gasto");
-		if (!campo_t) {
-			return;
-		}
-		campo_t.df.options = permitidas.join("\n");
-		campo_t.refresh();
-		const actual_t = dialogo.get_value("tipo_costo_gasto") || "";
-		if (actual_t && !permitidas.includes(actual_t)) {
-			dialogo.set_value("tipo_costo_gasto", "");
-		}
-	};
+	const clasif_ui = kontaflow_sv.clasificacion_anexos;
 
 	const dialogo = new frappe.ui.Dialog({
 		title: __("Clasificar compra para los anexos"),
-		fields: [
-			{
-				fieldname: "tipo_operacion",
-				fieldtype: "Select",
-				label: __("Tipo de operación (Q)"),
-				options: OPCIONES_CLASIF_Q.join("\n"),
-				default: frm.doc.clasif_tipo_operacion || "",
-				reqd: 1,
+		fields: clasif_ui.campos_dialogo({
+			con_casilla_proveedor: tiene_proveedor,
+			valores: {
+				tipo_operacion: frm.doc.clasif_tipo_operacion || "",
+				clasificacion: frm.doc.clasif_clasificacion || "",
+				sector: frm.doc.clasif_sector || "",
+				tipo_costo_gasto: frm.doc.clasif_tipo_costo_gasto || "",
 			},
-			{
-				fieldname: "clasificacion",
-				fieldtype: "Select",
-				label: __("Clasificación (R)"),
-				options: OPCIONES_CLASIF_R.join("\n"),
-				default: frm.doc.clasif_clasificacion || "",
-				reqd: 1,
-				onchange() {
-					actualizar_opciones_t(dialogo);
-				},
-			},
-			{
-				fieldname: "sector",
-				fieldtype: "Select",
-				label: __("Sector (S)"),
-				options: OPCIONES_CLASIF_S.join("\n"),
-				default: frm.doc.clasif_sector || "",
-				reqd: 1,
-				onchange() {
-					actualizar_opciones_t(dialogo);
-				},
-			},
-			{
-				fieldname: "tipo_costo_gasto",
-				fieldtype: "Select",
-				label: __("Tipo de costo o gasto (T)"),
-				options: opciones_t_para_r_y_s(
-					frm.doc.clasif_clasificacion || "",
-					frm.doc.clasif_sector || ""
-				).join("\n"),
-				default: frm.doc.clasif_tipo_costo_gasto || "",
-				reqd: 1,
-			},
-			{
-				fieldname: "guardar_en_proveedor",
-				fieldtype: "Check",
-				label: __("Usar para este proveedor en esta empresa"),
-				default: 0,
-				hidden: tiene_proveedor ? 0 : 1,
-			},
-		],
+		}),
 		primary_action_label: __("Guardar clasificación"),
 		primary_action(valores) {
-			dialogo.hide();
 			frappe.call({
 				method: "kontaflow_sv.api.clasificar_dte_compra",
 				args: {
@@ -186,13 +67,14 @@ function abrir_dialogo_clasificar(frm) {
 				freeze: true,
 				freeze_message: __("Guardando la clasificación..."),
 				callback() {
+					dialogo.hide();
 					frm.reload_doc();
 				},
 			});
 		},
 	});
 	dialogo.show();
-	actualizar_opciones_t(dialogo);
+	clasif_ui.actualizar_opciones_t(dialogo);
 }
 
 function formatear_importe_partida(valor, moneda, ocultar_cero) {

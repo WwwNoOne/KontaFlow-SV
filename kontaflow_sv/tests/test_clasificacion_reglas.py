@@ -8,12 +8,14 @@ from pathlib import Path
 
 from kontaflow_sv.bandeja.reglas import (
 	ACCION_CLASIFICACION,
+	ESTADO_CONTABILIZADO,
 	ESTADO_DESCARTADO,
 	ESTADO_RECIBIDO,
 )
 from kontaflow_sv.clasificacion.reglas import (
 	CAMPOS_EMPRESA_CLASIFICACION,
 	MENSAJE_CLASIFICACION_PARCIAL,
+	MENSAJE_CLASIFICAR_DESCARTADO,
 	MENSAJE_CODIGO_9_CONJUNTO,
 	MENSAJE_LOTE_SIN_CLASIFICAR,
 	OPCION_NO_DEDUCIBLE,
@@ -23,7 +25,9 @@ from kontaflow_sv.clasificacion.reglas import (
 	codigo_clasificacion,
 	esta_clasificada,
 	formatear_motivo_clasificacion,
+	motivo_no_clasificable,
 	resolver_clasificacion,
+	resumen_codigos_clasificacion,
 	validar_clasificacion,
 )
 from kontaflow_sv.configuracion.registro_campos import CAMPOS_KF_VIGENTES, nombres_kf_obsoletos
@@ -336,8 +340,63 @@ class TestProveedoresYMotivoBitacora(unittest.TestCase):
 			formatear_motivo_clasificacion(nuevos, anteriores, ORIGEN_EMPRESA),
 			"Q-R-S-T: 1-2-2-1 (antes: 1-1-2-5, origen Empresa)",
 		)
+		self.assertEqual(
+			formatear_motivo_clasificacion(
+				nuevos,
+				("", "", "", ""),
+				ORIGEN_SIN_CLASIFICAR,
+				origen_nuevo=ORIGEN_EMPRESA,
+			),
+			"Q-R-S-T: 1-2-2-1 por defecto de la empresa (antes: sin clasificar)",
+		)
+		self.assertEqual(
+			formatear_motivo_clasificacion(
+				nuevos,
+				anteriores,
+				ORIGEN_EMPRESA,
+				origen_nuevo=ORIGEN_PROVEEDOR,
+			),
+			"Q-R-S-T: 1-2-2-1 por defecto del proveedor (antes: 1-1-2-5, origen Empresa)",
+		)
+		self.assertEqual(resumen_codigos_clasificacion(*nuevos), "1-2-2-1")
+		self.assertEqual(resumen_codigos_clasificacion("", "", "", ""), "")
 		self.assertFalse(esta_clasificada(ORIGEN_SIN_CLASIFICAR, *nuevos))
 		self.assertTrue(esta_clasificada(ORIGEN_EMPRESA, *nuevos))
+
+
+class TestMotivoNoClasificable(unittest.TestCase):
+	def test_estados_editables_devuelven_none(self):
+		"""Mutación que detecta: bloquear estados válidos como Recibido o Contabilizado en período editable."""
+		for estado in (ESTADO_RECIBIDO, ESTADO_CONTABILIZADO):
+			with self.subTest(estado=estado):
+				self.assertIsNone(motivo_no_clasificable(estado, "EMP-2026-10", "Abierto", "Octubre 2026"))
+
+	def test_descartado_devuelve_mensaje_de_6_1(self):
+		"""Mutación que detecta: permitir clasificar un DTE descartado o cambiar su mensaje."""
+		motivo = motivo_no_clasificable(ESTADO_DESCARTADO, "EMP-2026-10", "Abierto", "Octubre 2026")
+		self.assertEqual(motivo, MENSAJE_CLASIFICAR_DESCARTADO)
+
+	def test_periodo_declarado_o_cerrado_devuelve_mensaje_de_periodo_editable(self):
+		"""Mutación que detecta: omitir validar_periodo_editable o evaluar Descartado antes del período."""
+		motivo_decl = motivo_no_clasificable(
+			ESTADO_DESCARTADO,
+			"EMP-2026-09",
+			"Declarado",
+			"Septiembre 2026",
+		)
+		self.assertIsNotNone(motivo_decl)
+		self.assertIn("Septiembre 2026 (EMP-2026-09)", motivo_decl)
+		self.assertIn("«Declarado»", motivo_decl)
+
+		motivo_cerr = motivo_no_clasificable(
+			ESTADO_RECIBIDO,
+			"EMP-2026-08",
+			"Cerrado",
+			"Agosto 2026",
+		)
+		self.assertIsNotNone(motivo_cerr)
+		self.assertIn("Agosto 2026 (EMP-2026-08)", motivo_cerr)
+		self.assertIn("«Cerrado»", motivo_cerr)
 
 
 class TestMetadatosYChecklistClasificacion(unittest.TestCase):
@@ -370,6 +429,7 @@ class TestMetadatosYChecklistClasificacion(unittest.TestCase):
 		meta_dte = json.loads(RUTA_DT_DTE.read_text(encoding="utf-8"))
 		campo_origen = next(f for f in meta_dte["fields"] if f["fieldname"] == "clasif_origen")
 		self.assertEqual(campo_origen["default"], ORIGEN_SIN_CLASIFICAR)
+		self.assertEqual(campo_origen["in_list_view"], 1)
 		self.assertEqual(campo_origen["in_standard_filter"], 1)
 		self.assertEqual(campo_origen["read_only"], 1)
 

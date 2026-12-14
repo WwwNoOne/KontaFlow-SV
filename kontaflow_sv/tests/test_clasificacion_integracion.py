@@ -32,7 +32,7 @@ from kontaflow_sv.factura_compra.reglas import RESULTADO_OMITIDO
 from kontaflow_sv.ingesta import servicio as ingesta_servicio
 from kontaflow_sv.partida.reglas import MENSAJE_GASTO_POR_CLASIFICAR
 from kontaflow_sv.periodo.reglas import ESTADO_DECLARADO, ESTADO_EN_REVISION
-from kontaflow_sv.periodo.servicio import cambiar_estado_periodo
+from kontaflow_sv.periodo.servicio import cambiar_estado_periodo, mensaje_conflicto_concurrente
 from kontaflow_sv.proveedores.servicio import instalar_campos_proveedor
 from kontaflow_sv.tests.fixtures import FixturesDePrueba, ccf_con_importes, fse_con_importes
 
@@ -443,18 +443,43 @@ class TestClasificacionIntegracion(IntegrationTestCase):
 		dte = frappe.get_doc("KontaFlow DTE Compra", dte_name)
 		self.assertEqual(dte.clasif_origen, ORIGEN_SIN_CLASIFICAR)
 
+	def test_clasificar_conflicto_concurrente_hace_rollback_completo_y_devuelve_mensaje(self):
+		"""Mutación que detecta: revertir solo a savepoint ante QueryDeadlockError o cambiar el mensaje de conflicto."""
+		dte_name = self._ingestar_ccf(522, empresa=self.emp1.name)
+
+		with (
+			patch(
+				"kontaflow_sv.kontaflow_sv.doctype.kontaflow_dte_compra.kontaflow_dte_compra.KontaFlowDTECompra.save",
+				side_effect=frappe.QueryDeadlockError(),
+			),
+			patch.object(frappe.db, "rollback") as mock_rollback,
+			self.assertRaises(frappe.ValidationError) as ctx,
+		):
+			api.clasificar_dte_compra(dte_name, *CLASIF_GASTO_VENTA)
+
+		self.assertIn(mensaje_conflicto_concurrente(), str(ctx.exception))
+		mock_rollback.assert_called_once_with()
+
 	# --- Inmutabilidad ---
 
 	def test_editar_clasif_directo_sin_bandera_flujo_se_rechaza(self):
-		"""Mutación que detecta: quitar los campos clasif_* de la comprobación de cambio_flujo_autorizado."""
+		"""Mutación que detecta: quitar cualquiera de los cinco campos clasif_* de cambio_flujo_autorizado."""
 		dte_name = self._ingestar_ccf(515, empresa=self.emp1.name)
-		dte = frappe.get_doc("KontaFlow DTE Compra", dte_name)
-		dte.clasif_tipo_operacion = "1 - Gravada"
-
-		with self.assertRaises(frappe.ValidationError) as ctx:
-			dte.save()
-		self.assertIn("clasificación", str(ctx.exception))
-		self.assertIn("acciones del flujo", str(ctx.exception))
+		cambios = (
+			("clasif_tipo_operacion", "1 - Gravada"),
+			("clasif_clasificacion", "2 - Gasto"),
+			("clasif_sector", "2 - Comercio"),
+			("clasif_tipo_costo_gasto", "2 - Gastos de administración sin donación"),
+			("clasif_origen", ORIGEN_MANUAL),
+		)
+		for campo, valor in cambios:
+			with self.subTest(campo=campo):
+				dte = frappe.get_doc("KontaFlow DTE Compra", dte_name)
+				setattr(dte, campo, valor)
+				with self.assertRaises(frappe.ValidationError) as ctx:
+					dte.save()
+				self.assertIn("clasificación", str(ctx.exception))
+				self.assertIn("acciones del flujo", str(ctx.exception))
 
 	# --- Bloqueo de aprobar y contabilizar ---
 

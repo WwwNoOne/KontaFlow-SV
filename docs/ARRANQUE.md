@@ -100,7 +100,7 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-12 | Claude (planifica) | Pendiente, sin encargo | DTE recibidos que faltan: 01 Factura (compra sin crédito fiscal, el IVA va al gasto) y 07 Comprobante de retención (IVA retenido por cobrar contra Clientes; alimenta el anexo 7 art. 162). |
 | KF-13 | Claude (planifica) | Pendiente, sin encargo; se dividirá en 13.1 y 13.2 (fase 2). **Sin emisión propia** (2026-12-07): las ventas entran como los DTE que emite el sistema actual del cliente, subidos por KF-11 | **13.1** Ventas desde los DTE emitidos (01, 03, 05, 06, 11) como factura de venta: Debe **Clientes (CxC)**, Haber Ventas + IVA débito; si hay inventario, la partida aparte de **Costo de venta contra Inventario**. **13.2** Libro de Ventas a Contribuyentes y a Consumidor Final con el formato de los libros del despacho. |
 | KF-14 | Claude (planifica) | Dividida el 2026-12-07 en KF-14.1 (sala de impuestos y anexos 1, 2, 3 y 5, para la próxima demo) y KF-14.2 (resto, tras confirmar el anexo 7 con el auditor) | Anexos del F-07 en el **formato exacto de los archivos del auditor** (CSV/Excel sin encabezados): anexo 1 ventas a contribuyentes, consumidor final, anexo 3 compras, anexo 5 sujetos excluidos, anexo 7 retenciones art. 162 y retenciones de renta; informe F-930 según el manual de la DGII. |
-| KF-05-6 | Gemini (ejecutor) | **KF-05-6.1 hecha, sin commit** (2026-12-14; doble revisión «aprobado con menores», suite, mutaciones y navegador OK; ver «KF-05-6.1 · Entrega y revisión»; encargo [`KF-05-6.md`](encargos/KF-05-6.md)). Decisiones del 2026-12-14: propuesta desde el proveedor en la empresa y, si no, desde la empresa; sin clasificar **no se aprueba ni se contabiliza** (tampoco en lote); desde el DTE se puede guardar como predeterminada del proveedor en esa empresa. Anexo 5 (DTE 14) lleva las mismas columnas. KF-05-6.2 (clasificar en lote desde la bandeja) va después | Clasificación de cada compra para el anexo 3 y el libro del despacho: **tipo de operación, clasificación, sector y costo/gasto** (columnas Q, R, S y T del anexo), con los códigos del manual de anexos de la DGII (ver «Códigos del anexo 3»). Por defecto desde el proveedor, editables por compra. |
+| KF-05-6 | Gemini (ejecutor) | **KF-05-6.1 hecha y publicada (`8d7d3b4`); KF-05-6.2 hecha, sin commit** (2026-12-14; ver «KF-05-6.2 · Entrega y revisión»; doble revisión «aprobado con menores», suite, mutaciones y navegador OK; ver «KF-05-6.1 · Entrega y revisión»; encargo [`KF-05-6.md`](encargos/KF-05-6.md)). Decisiones del 2026-12-14: propuesta desde el proveedor en la empresa y, si no, desde la empresa; sin clasificar **no se aprueba ni se contabiliza** (tampoco en lote); desde el DTE se puede guardar como predeterminada del proveedor en esa empresa. Anexo 5 (DTE 14) lleva las mismas columnas. KF-05-6.2 (clasificar en lote desde la bandeja) va después | Clasificación de cada compra para el anexo 3 y el libro del despacho: **tipo de operación, clasificación, sector y costo/gasto** (columnas Q, R, S y T del anexo), con los códigos del manual de anexos de la DGII (ver «Códigos del anexo 3»). Por defecto desde el proveedor, editables por compra. |
 | KF-18 | Claude (planifica) | Pendiente, sin encargo (nueva, 2026-12-01) | **Reportes contables con el formato del despacho** (modelos 2025 del auditor): 18.1 Balanza de comprobación; 18.2 Balance general y Estado de resultados comparativos; 18.3 Libro diario de partidas **por módulo** (compras, ventas, bancos, caja); 18.4 Resumen de impuestos del mes (IVA a pagar = débito − crédito − percibido − retenido; pago a cuenta 1,75 % + retenciones de renta). |
 | KF-19 | Claude (planifica) | Pendiente, sin encargo; **prioridad baja** (nueva) | **Inventario**: las compras de mercadería aumentan el inventario y las ventas lo disminuyen con su costo de venta (inventario perpetuo de ERPNext). Requiere emparejar los ítems del DTE con artículos. **Solo los clientes grandes llevan inventario**; las empresas pequeñas manejan solo compras y ventas (auditor, 2026-12-01), así que el inventario se activa por empresa y está desactivado por defecto. |
 | KF-20 | Claude (planifica) | Pendiente, sin encargo (nueva) | **Cobros, pagos y caja chica**: liquidar Proveedores y Clientes contra Banco (varias facturas a la vez) y registrar gastos menores contra Caja chica. ERPNext ya lo hace con Entradas de pago; la tarea es configurarlo, simplificarlo y documentarlo. |
@@ -268,6 +268,43 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
+
+### KF-05-6.2 · Entrega y revisión · 2026-12-14
+
+**Entrega (Gemini, una iteración).** Base `8d7d3b4`.
+- `motivo_no_clasificable`, `aplicar_clasificacion_por_defecto_dte` y el módulo `clasificacion/lote.py`, con dos APIs:
+  - `clasificar_lote_dte_compra`;
+  - `aplicar_clasificacion_por_defecto_lote`.
+- `validar_acceso_tanda` pasa a `util_lote.py`.
+- JS compartido `public/js/clasificacion_anexos.js`, cargado con `app_include_js`, que ahora es una lista.
+- Bandeja: el lote se generalizó en `ejecutar_lote` y `renderizar_resumen_lote`, con las acciones «Clasificar» y «Aplicar clasificación por defecto» y la columna «Origen de la clasificación».
+- Los tres menores de 6.1.
+- Pruebas nuevas: `test_clasificacion_lote.py` (5) y `test_clasificacion_lote_integracion.py` (7).
+
+**Verificación del orquestador.**
+- Suite completa: 152 OK, 360 OK y 416 con **1 fallo**. `test_kf_m2_unitarias` buscaba en `hooks.py` la línea literal `app_include_js = "…"`, que dejó de existir al pasar a lista. El orquestador corrigió la prueba: ahora lee el valor del hook y comprueba que incluye `mensajes_servidor.js`. Pasa, y falla si se quita ese JS del hook.
+- Sin restos de datos. Los 20 `Error Log` del sitio son del 10 de noviembre, anteriores a esta tarea.
+- Mutaciones, las tres detectadas:
+  - sin el salto de los manuales en «aplicar» (lote y servicio) → falla en unitaria e integración;
+  - sin el `rollback` del fallo inesperado → falla en integración;
+  - sin la validación previa de la clasificación → error en la unitaria. Lo detecta, pero por un camino indirecto: el lote llega a `validar_acceso_tanda` con el `frappe` real sin sesión. Queda como nota.
+- Navegador (empresa ficticia, usuario Accounts Manager, 4 DTE, uno manual):
+  - «Aplicar por defecto» sin clasificación en la empresa: los 4 omitidos, cada uno con su motivo;
+  - después de poner la clasificación de la empresa desde el cliente: 3 clasificados con origen «Empresa» (1-2-2-2) y el manual omitido;
+  - «Clasificar» sobre 2: sin la casilla del proveedor, T filtrado (Costo/Comercio → 4, 5), 2 clasificados «Manual»;
+  - la columna de origen se ve en la bandeja;
+  - la confirmación de «Aprobar y contabilizar» no cambió;
+  - con un rechazo simulado del servidor, el diálogo del formulario sigue abierto;
+  - sin errores de JS. Datos borrados.
+
+**Doble revisión.** Sonnet: «aprobado con menores». Gemini: «aprobado». Sin bloqueantes. Menores y notas:
+1. `util_lote.validar_acceso_tanda` traduce una variable (`t(mensaje_sin_permiso)`): el extractor de cadenas no la ve. Efecto mínimo, porque el texto fuente ya está en español. La inyección de `modulo_frappe`, `traducir` y `tiene_acceso_fn` está de más.
+2. En el JS de la bandeja, las columnas comunes se repiten en los constructores de columnas de aprobación y de clasificación.
+3. La rama de `QueryDeadlockError` del lote solo cubre sus propias lecturas: el servicio ya convierte el conflicto en `ValidationError` con el mismo mensaje.
+4. Falta una prueba del recálculo con origen «Proveedor». Sigue el mismo camino que «Empresa», que sí está probado.
+5. Texto previo de KF-10.3/6.1: la confirmación de «Aprobar y contabilizar» dice «los 1 DTE seleccionados» y repite «clasificados»/«clasificado» (anexos y gasto). Revisar en KF-M3.
+
+Van a KF-M3, junto con los menores de KF-09 a KF-10.3.
 
 ### KF-05-6.1 · Entrega y revisión · 2026-12-14
 

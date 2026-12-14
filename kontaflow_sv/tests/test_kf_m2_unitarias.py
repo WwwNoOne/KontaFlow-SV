@@ -300,8 +300,13 @@ class TestFrontendMensajesYSubidaUnitarias(unittest.TestCase):
 
 	def test_helper_mensajes_servidor_registrado_en_hooks_y_usado_en_descargas(self):
 		"""Mutación que detecta: pasar _server_messages sin decodificar a frappe.msgprint o no incluir el JS."""
-		hooks = (RAIZ_APP / "hooks.py").read_text(encoding="utf-8")
-		self.assertIn('app_include_js = "/assets/kontaflow_sv/js/mensajes_servidor.js"', hooks)
+		# Se lee el valor del hook, no el texto de la línea: desde KF-05-6.2 app_include_js es una lista.
+		hooks: dict = {}
+		exec((RAIZ_APP / "hooks.py").read_text(encoding="utf-8"), hooks)
+		incluidos = hooks["app_include_js"]
+		if isinstance(incluidos, str):
+			incluidos = [incluidos]
+		self.assertIn("/assets/kontaflow_sv/js/mensajes_servidor.js", incluidos)
 
 		helper = (RAIZ_APP / "public" / "js" / "mensajes_servidor.js").read_text(encoding="utf-8")
 		self.assertIn("kontaflow.decodificar_mensajes_servidor", helper)

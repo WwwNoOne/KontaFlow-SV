@@ -12,8 +12,6 @@ from kontaflow_sv.bandeja.reglas import (
 	ACCION_CLASIFICACION,
 	ESTADO_DESCARTADO,
 	ROLES_REVISION,
-	ErrorTransicionDTE,
-	validar_periodo_editable,
 )
 from kontaflow_sv.bandeja.servicio import (
 	_bloquear_periodos,
@@ -23,17 +21,25 @@ from kontaflow_sv.bandeja.servicio import (
 from kontaflow_sv.clasificacion.reglas import (
 	CAMPOS_CLASIFICACION_EMPRESA,
 	CAMPOS_EMPRESA_CLASIFICACION,
+	MENSAJE_CLASIFICACION_MANUAL_NO_SUSTITUYE,
 	MENSAJE_CLASIFICACION_VACIA_ACCION,
+	MENSAJE_CLASIFICAR_DESCARTADO,
+	MENSAJE_SIN_CLASIFICACION_POR_DEFECTO,
 	ORIGEN_MANUAL,
 	ORIGEN_SIN_CLASIFICAR,
 	_texto,
 	formatear_motivo_clasificacion,
+	motivo_no_clasificable,
 	resolver_clasificacion,
 	validar_clasificacion,
 )
 from kontaflow_sv.factura_compra.reglas import formatear_lista_problemas_html
 from kontaflow_sv.periodo.servicio import mensaje_conflicto_concurrente
 from kontaflow_sv.proveedores.reglas import DOCTYPE_PROVEEDOR, DOCTYPE_PROVEEDOR_CUENTA
+
+
+class ErrorSinClasificacionPorDefecto(frappe.ValidationError):
+	"""Ni el proveedor ni la empresa tienen clasificación por defecto para proponer al DTE."""
 
 
 def instalar_campos_clasificacion() -> None:
@@ -102,17 +108,19 @@ def clasificar_dte_compra(
 		doc = _cargar_dte_bloqueado_coherente(dte, previo.periodo)
 
 		info_periodo = periodos.get(doc.periodo) if doc.periodo else None
-		if info_periodo:
-			try:
-				validar_periodo_editable(info_periodo.name, info_periodo.estado, info_periodo.titulo)
-			except ErrorTransicionDTE as exc:
-				frappe.throw(str(exc), title=_("Período no editable"))
-
-		if doc.estado == ESTADO_DESCARTADO:
-			frappe.throw(
-				_("No puede clasificar un DTE descartado; restáurelo primero."),
-				title=_("Estado no permitido"),
+		motivo_bloqueo = motivo_no_clasificable(
+			doc.estado,
+			info_periodo.name if info_periodo else None,
+			info_periodo.estado if info_periodo else None,
+			info_periodo.titulo if info_periodo else None,
+		)
+		if motivo_bloqueo:
+			titulo = (
+				_("Estado no permitido")
+				if doc.estado == ESTADO_DESCARTADO and motivo_bloqueo == MENSAJE_CLASIFICAR_DESCARTADO
+				else _("Período no editable")
 			)
+			frappe.throw(motivo_bloqueo, title=titulo)
 
 		vq = _texto(tipo_operacion)
 		vr = _texto(clasificacion)
@@ -228,4 +236,116 @@ def clasificar_dte_compra(
 		"origen": ORIGEN_MANUAL,
 		"sin_cambios": sin_cambios_dte,
 		"proveedor_actualizado": proveedor_actualizado,
+	}
+
+
+def aplicar_clasificacion_por_defecto_dte(dte: str) -> dict[str, Any]:
+	"""Aplica al DTE la clasificación por defecto del proveedor en la empresa o de la empresa.
+
+	Respeta el mismo acceso, rol y bloqueo período → DTE que ``clasificar_dte_compra``.
+	No sustituye clasificaciones manuales; sí recalcula DTE con origen «Proveedor» o «Empresa».
+	"""
+	try:
+		previo = _leer_cabecera_dte_autorizado(dte)
+		usuario = frappe.session.user
+		es_admin = usuario == "Administrator"
+		roles = frappe.get_roles(usuario)
+		if not es_admin and not (ROLES_REVISION & set(roles)):
+			frappe.throw(
+				_("Su rol no tiene permiso para clasificar el DTE."),
+				frappe.PermissionError,
+			)
+
+		periodos = _bloquear_periodos([previo.periodo])
+		doc = _cargar_dte_bloqueado_coherente(dte, previo.periodo)
+
+		info_periodo = periodos.get(doc.periodo) if doc.periodo else None
+		motivo_bloqueo = motivo_no_clasificable(
+			doc.estado,
+			info_periodo.name if info_periodo else None,
+			info_periodo.estado if info_periodo else None,
+			info_periodo.titulo if info_periodo else None,
+		)
+		if motivo_bloqueo:
+			titulo = (
+				_("Estado no permitido")
+				if doc.estado == ESTADO_DESCARTADO and motivo_bloqueo == MENSAJE_CLASIFICAR_DESCARTADO
+				else _("Período no editable")
+			)
+			frappe.throw(motivo_bloqueo, title=titulo)
+
+		origen_anterior = doc.clasif_origen or ORIGEN_SIN_CLASIFICAR
+		if origen_anterior == ORIGEN_MANUAL:
+			frappe.throw(
+				_(MENSAJE_CLASIFICACION_MANUAL_NO_SUSTITUYE),
+				title=_("Clasificación manual"),
+			)
+
+		propuesta, origen_propuesto = proponer_clasificacion_para_dte(doc.proveedor, doc.company)
+		if origen_propuesto == ORIGEN_SIN_CLASIFICAR:
+			frappe.throw(
+				_(MENSAJE_SIN_CLASIFICACION_POR_DEFECTO),
+				exc=ErrorSinClasificacionPorDefecto,
+				title=_("Sin clasificación por defecto"),
+			)
+
+		vq = _texto(propuesta.get("tipo_operacion"))
+		vr = _texto(propuesta.get("clasificacion"))
+		vs = _texto(propuesta.get("sector"))
+		vt = _texto(propuesta.get("tipo_costo_gasto"))
+
+		anteriores = (
+			doc.clasif_tipo_operacion or "",
+			doc.clasif_clasificacion or "",
+			doc.clasif_sector or "",
+			doc.clasif_tipo_costo_gasto or "",
+		)
+		sin_cambios = anteriores == (vq, vr, vs, vt) and origen_anterior == origen_propuesto
+		if sin_cambios:
+			return {
+				"name": doc.name,
+				"clasif_tipo_operacion": vq,
+				"clasif_clasificacion": vr,
+				"clasif_sector": vs,
+				"clasif_tipo_costo_gasto": vt,
+				"origen": origen_propuesto,
+				"sin_cambios": True,
+			}
+
+		motivo = formatear_motivo_clasificacion(
+			(vq, vr, vs, vt),
+			anteriores,
+			origen_anterior,
+			origen_nuevo=origen_propuesto,
+		)
+		doc.clasif_tipo_operacion = vq
+		doc.clasif_clasificacion = vr
+		doc.clasif_sector = vs
+		doc.clasif_tipo_costo_gasto = vt
+		doc.clasif_origen = origen_propuesto
+		doc.append(
+			"bitacora",
+			{
+				"fecha": now_datetime(),
+				"usuario": usuario,
+				"accion": ACCION_CLASIFICACION,
+				"estado_anterior": doc.estado,
+				"estado_nuevo": doc.estado,
+				"motivo": motivo,
+			},
+		)
+		doc.flags.cambio_flujo_autorizado = True
+		doc.save(ignore_permissions=True)
+	except frappe.QueryDeadlockError, frappe.TimestampMismatchError:
+		frappe.db.rollback()
+		frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))
+
+	return {
+		"name": doc.name,
+		"clasif_tipo_operacion": vq,
+		"clasif_clasificacion": vr,
+		"clasif_sector": vs,
+		"clasif_tipo_costo_gasto": vt,
+		"origen": origen_propuesto,
+		"sin_cambios": False,
 	}

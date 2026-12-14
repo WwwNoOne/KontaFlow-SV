@@ -5,6 +5,12 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from kontaflow_sv.bandeja.reglas import (
+	ESTADO_DESCARTADO,
+	ErrorTransicionDTE,
+	validar_periodo_editable,
+)
+
 CODIGO_NO_DEDUCIBLE = "9"
 OPCION_NO_DEDUCIBLE = "9 - No deducible o institución pública"
 
@@ -84,6 +90,15 @@ MENSAJE_SIN_CLASIFICAR_CONTABILIZAR = (
 	"antes de contabilizarla."
 )
 MENSAJE_LOTE_SIN_CLASIFICAR = "Sin clasificar para los anexos; clasifíquelo antes de aprobarlo."
+MENSAJE_CLASIFICAR_DESCARTADO = "No puede clasificar un DTE descartado; restáurelo primero."
+MENSAJE_CLASIFICACION_MANUAL_NO_SUSTITUYE = "Tiene una clasificación manual; no se sustituye."
+MENSAJE_SIN_CLASIFICACION_POR_DEFECTO = (
+	"Ni el proveedor ni la empresa tienen clasificación por defecto; "
+	"asígnela en la empresa o clasifique el DTE."
+)
+
+RESULTADO_CLASIFICADO = "clasificado"
+RESULTADO_SIN_CAMBIOS = "sin_cambios"
 
 SECCION_CLASIFICACION_EMPRESA = "kf_seccion_clasificacion_anexos"
 CAMPOS_EMPRESA_CLASIFICACION: tuple[str, str, str, str] = (
@@ -274,19 +289,60 @@ def resolver_clasificacion(
 	return _empaquetar_valores(None, None, None, None), ORIGEN_SIN_CLASIFICAR
 
 
+def resumen_codigos_clasificacion(q: Any, r: Any, s: Any, t: Any) -> str:
+	"""Devuelve los cuatro códigos con la forma «1-2-2-2», o cadena vacía si falta alguno."""
+	codigos = [codigo_clasificacion(v) for v in (q, r, s, t)]
+	if any(c is None for c in codigos):
+		return ""
+	return "-".join(c for c in codigos if c is not None)
+
+
+def motivo_no_clasificable(
+	estado: str,
+	periodo: str | None = None,
+	estado_periodo: str | None = None,
+	titulo_periodo: str | None = None,
+) -> str | None:
+	"""Indica por qué un DTE no puede clasificarse, o ``None`` si es clasificable.
+
+	Orden de comprobaciones (igual que ``clasificar_dte_compra``):
+	1. Período editable (mensaje de ``validar_periodo_editable``).
+	2. Estado «Descartado».
+	"""
+	if periodo and estado_periodo:
+		try:
+			validar_periodo_editable(periodo, estado_periodo, titulo_periodo)
+		except ErrorTransicionDTE as exc:
+			return str(exc)
+
+	if _texto(estado) == ESTADO_DESCARTADO:
+		return MENSAJE_CLASIFICAR_DESCARTADO
+
+	return None
+
+
 def formatear_motivo_clasificacion(
 	nuevos: tuple[Any, Any, Any, Any],
 	anteriores: tuple[Any, Any, Any, Any],
 	origen_anterior: Any,
+	origen_nuevo: Any = None,
 ) -> str:
-	"""Construye el motivo de la bitácora: «Q-R-S-T: 1-2-2-1 (antes: sin clasificar)» o con el origen anterior."""
+	"""Construye el motivo de la bitácora con los códigos Q-R-S-T, el origen nuevo opcional y el estado anterior."""
 	codigos_nuevos = [codigo_clasificacion(v) or "?" for v in nuevos]
 	resumen_nuevo = "-".join(codigos_nuevos)
+
+	origen_nuevo_limpio = _texto(origen_nuevo)
+	if origen_nuevo_limpio == ORIGEN_EMPRESA:
+		sufijo_origen = " por defecto de la empresa"
+	elif origen_nuevo_limpio == ORIGEN_PROVEEDOR:
+		sufijo_origen = " por defecto del proveedor"
+	else:
+		sufijo_origen = ""
 
 	origen_limpio = _texto(origen_anterior) or ORIGEN_SIN_CLASIFICAR
 	codigos_anteriores = [codigo_clasificacion(v) for v in anteriores]
 	if origen_limpio == ORIGEN_SIN_CLASIFICAR or any(c is None for c in codigos_anteriores):
-		return f"Q-R-S-T: {resumen_nuevo} (antes: sin clasificar)"
+		return f"Q-R-S-T: {resumen_nuevo}{sufijo_origen} (antes: sin clasificar)"
 
 	resumen_anterior = "-".join(c for c in codigos_anteriores if c is not None)
-	return f"Q-R-S-T: {resumen_nuevo} (antes: {resumen_anterior}, origen {origen_limpio})"
+	return f"Q-R-S-T: {resumen_nuevo}{sufijo_origen} (antes: {resumen_anterior}, origen {origen_limpio})"

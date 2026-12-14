@@ -7,7 +7,7 @@ from typing import Any
 import frappe
 from frappe import _
 
-from kontaflow_sv.bandeja.reglas import ESTADO_APROBADO, ESTADOS_POR_REVISAR, ROLES_REVISION
+from kontaflow_sv.bandeja.reglas import ESTADO_APROBADO, ESTADOS_POR_REVISAR
 from kontaflow_sv.bandeja.servicio import DOCTYPE_PERIODO
 from kontaflow_sv.clasificacion.reglas import esta_clasificada
 from kontaflow_sv.factura_compra.reglas import (
@@ -27,7 +27,7 @@ from kontaflow_sv.factura_compra.servicio import crear_factura_compra
 from kontaflow_sv.ingesta.servicio import _tiene_acceso
 from kontaflow_sv.partida.servicio import calcular_partida_dte
 from kontaflow_sv.periodo.servicio import mensaje_conflicto_concurrente
-from kontaflow_sv.util_lote import limpiar_message_log
+from kontaflow_sv.util_lote import limpiar_message_log, validar_acceso_tanda
 from kontaflow_sv.util_lote import texto_plano as _texto_plano
 
 
@@ -56,39 +56,13 @@ def _resultado_dte(
 
 def _validar_acceso_tanda(dtes_unicos: list[str]) -> dict[str, Any]:
 	"""Verifica rol, lectura y acceso a la empresa de todos los DTE antes de tocar ninguno."""
-	usuario = frappe.session.user
-	es_admin = usuario == "Administrator"
-	roles = frappe.get_roles(usuario)
-	if not es_admin and not (ROLES_REVISION & set(roles)):
-		frappe.throw(
-			_("Su rol no tiene permiso para aprobar y contabilizar DTE de compra."),
-			frappe.PermissionError,
-		)
-
-	frappe.has_permission(DOCTYPE_DTE_COMPRA, "read", throw=True)
-
-	cabeceras: dict[str, Any] = {}
-	for nombre in dtes_unicos:
-		cabecera = frappe.db.get_value(
-			DOCTYPE_DTE_COMPRA,
-			nombre,
-			["name", "company", "numero_control", "emisor_nombre", "proveedor"],
-			as_dict=True,
-		)
-		if not cabecera:
-			frappe.throw(
-				_("El DTE de compra «{0}» no existe.").format(nombre),
-				title=_("DTE no encontrado"),
-			)
-		if not _tiene_acceso(cabecera.company):
-			frappe.throw(
-				_("No tiene acceso a la empresa del DTE «{0}».").format(nombre),
-				frappe.PermissionError,
-			)
-		frappe.has_permission(DOCTYPE_DTE_COMPRA, "read", doc=nombre, throw=True)
-		cabeceras[nombre] = cabecera
-
-	return cabeceras
+	return validar_acceso_tanda(
+		dtes_unicos,
+		mensaje_sin_permiso="Su rol no tiene permiso para aprobar y contabilizar DTE de compra.",
+		modulo_frappe=frappe,
+		traducir=_,
+		tiene_acceso_fn=_tiene_acceso,
+	)
 
 
 def aprobar_lote_dte_compra(dtes: list | str) -> list[dict[str, Any]]:

@@ -15,6 +15,12 @@ from kontaflow_sv.bandeja.servicio import (
 from kontaflow_sv.catalogo_cuentas.servicio import (
 	importar_catalogo_cuentas as _importar_catalogo_cuentas,
 )
+from kontaflow_sv.clasificacion.lote import (
+	aplicar_clasificacion_por_defecto_lote as _aplicar_clasificacion_por_defecto_lote,
+)
+from kontaflow_sv.clasificacion.lote import (
+	clasificar_lote_dte_compra as _clasificar_lote_dte_compra,
+)
 from kontaflow_sv.clasificacion.servicio import (
 	clasificar_dte_compra as _clasificar_dte_compra,
 )
@@ -291,6 +297,30 @@ def clasificar_dte_compra(
 		tipo_costo_gasto=tipo_costo_gasto,
 		guardar_en_proveedor=guardar_en_proveedor,
 	)
+
+
+@frappe.whitelist(methods=["POST"])
+def clasificar_lote_dte_compra(
+	dtes: list | str,
+	tipo_operacion: str,
+	clasificacion: str,
+	sector: str,
+	tipo_costo_gasto: str,
+) -> list[dict]:
+	"""Asigna manualmente la clasificación F-07 en lote hasta a 10 DTE de compra."""
+	return _clasificar_lote_dte_compra(
+		dtes=dtes,
+		tipo_operacion=tipo_operacion,
+		clasificacion=clasificacion,
+		sector=sector,
+		tipo_costo_gasto=tipo_costo_gasto,
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def aplicar_clasificacion_por_defecto_lote(dtes: list | str) -> list[dict]:
+	"""Aplica en lote la clasificación por defecto (proveedor o empresa) hasta a 10 DTE de compra."""
+	return _aplicar_clasificacion_por_defecto_lote(dtes=dtes)
 
 
 ROLES_ACCESO_APP: frozenset[str] = frozenset({"System Manager", "Accounts Manager", "Accounts User"})

@@ -1,6 +1,6 @@
 // Bandeja de compras (lista de KontaFlow DTE Compra).
-// Muestra indicadores por estado, marcas de advertencias y fuera de período,
-// sustituye «Agregar» por «Subir DTE» y ofrece un estado vacío con acciones.
+// Muestra indicadores por estado, origen de clasificación, marcas de advertencias y fuera de período,
+// sustituye «Agregar» por «Subir DTE», ofrece acciones en lote y un estado vacío con acciones.
 
 const COLORES_ESTADO_BANDEJA = {
 	Recibido: "gray",
@@ -20,12 +20,20 @@ const ETIQUETAS_TIPO_DTE = {
 const MAX_DTE_LOTE_SELECCION = 500;
 const MAX_DTE_LOTE_TANDA = 10;
 
-const INSIGNIAS_RESULTADO_LOTE = {
-	contabilizado: { etiqueta: "Contabilizado", color: "green" },
-	omitido: { etiqueta: "Omitido", color: "gray" },
-	rechazado: { etiqueta: "Rechazado", color: "orange" },
-	error: { etiqueta: "Error", color: "red" },
-};
+const RESULTADOS_LOTE_APROBACION = [
+	{ clave: "contabilizado", etiqueta: "Contabilizado", plural: "Contabilizados: {0}", color: "green" },
+	{ clave: "omitido", etiqueta: "Omitido", plural: "Omitidos: {0}", color: "gray" },
+	{ clave: "rechazado", etiqueta: "Rechazado", plural: "Rechazados: {0}", color: "orange" },
+	{ clave: "error", etiqueta: "Error", plural: "Errores: {0}", color: "red" },
+];
+
+const RESULTADOS_LOTE_CLASIFICACION = [
+	{ clave: "clasificado", etiqueta: "Clasificado", plural: "Clasificados: {0}", color: "green" },
+	{ clave: "sin_cambios", etiqueta: "Sin cambios", plural: "Sin cambios: {0}", color: "blue" },
+	{ clave: "omitido", etiqueta: "Omitido", plural: "Omitidos: {0}", color: "gray" },
+	{ clave: "rechazado", etiqueta: "Rechazado", plural: "Rechazados: {0}", color: "orange" },
+	{ clave: "error", etiqueta: "Error", plural: "Errores: {0}", color: "red" },
+];
 
 function escapar_html(valor) {
 	return frappe.utils.escape_html(valor == null ? "" : String(valor));
@@ -40,7 +48,7 @@ function usuario_puede_revisar_dte() {
 	);
 }
 
-function extraer_mensaje_error_tanda(err) {
+function extraer_mensaje_error_tanda(err, mensaje_respaldo) {
 	const server_messages = err?.responseJSON?._server_messages || err?._server_messages;
 	if (window.kontaflow?.decodificar_mensajes_servidor && server_messages) {
 		const mensajes = window.kontaflow.decodificar_mensajes_servidor(server_messages);
@@ -48,8 +56,11 @@ function extraer_mensaje_error_tanda(err) {
 			return mensajes.join(" ");
 		}
 	}
-	return __(
-		"Se detuvo la aprobación en lote por un error de comunicación o de permisos. Se muestra lo procesado hasta este momento."
+	return (
+		mensaje_respaldo ||
+		__(
+			"Se detuvo la operación en lote por un error de comunicación o de permisos. Se muestra lo procesado hasta este momento."
+		)
 	);
 }
 
@@ -68,22 +79,122 @@ function renderizar_progreso_lote(procesados, total) {
 	);
 }
 
-function insignia_resultado_lote(resultado) {
-	const info = INSIGNIAS_RESULTADO_LOTE[resultado] || {
+function insignia_resultado_lote(resultado, mapa_resultados) {
+	const info = mapa_resultados[resultado] || {
 		etiqueta: resultado || "",
 		color: "gray",
 	};
 	return `<span class="indicator-pill ${info.color}">${escapar_html(__(info.etiqueta))}</span>`;
 }
 
-function renderizar_resumen_lote(resultados, error_tanda) {
+function celda_control_dte(fila) {
+	const etiqueta_control = fila.numero_control || fila.dte || "";
+	return fila.dte
+		? frappe.utils.get_form_link(
+				"KontaFlow DTE Compra",
+				fila.dte,
+				true,
+				escapar_html(etiqueta_control)
+			)
+		: escapar_html(etiqueta_control);
+}
+
+function celda_texto_o_guion(valor) {
+	return valor ? escapar_html(valor) : '<span class="text-muted">—</span>';
+}
+
+function construir_columnas_aprobacion(mapa_resultados) {
+	return [
+		{
+			etiqueta: __("Número de control"),
+			th_attr: 'style="white-space: nowrap"',
+			td_attr: 'style="white-space: nowrap"',
+			render: (fila) => celda_control_dte(fila),
+		},
+		{
+			etiqueta: __("Proveedor"),
+			th_attr: "",
+			td_attr: "",
+			render: (fila) => celda_texto_o_guion(fila.proveedor),
+		},
+		{
+			etiqueta: __("Resultado"),
+			th_attr: "",
+			td_attr: 'class="text-nowrap"',
+			render: (fila) => insignia_resultado_lote(fila.resultado, mapa_resultados),
+		},
+		{
+			etiqueta: __("Factura"),
+			th_attr: "",
+			td_attr: 'class="text-nowrap"',
+			render: (fila) =>
+				fila.factura
+					? frappe.utils.get_form_link(
+							"Purchase Invoice",
+							fila.factura,
+							true,
+							escapar_html(fila.factura)
+						)
+					: '<span class="text-muted">—</span>',
+		},
+		{
+			etiqueta: __("Motivo"),
+			th_attr: 'style="min-width: 22rem"',
+			td_attr: 'style="min-width: 22rem"',
+			render: (fila) => celda_texto_o_guion(fila.motivo),
+		},
+	];
+}
+
+function construir_columnas_clasificacion(mapa_resultados) {
+	return [
+		{
+			etiqueta: __("Número de control"),
+			th_attr: 'style="white-space: nowrap"',
+			td_attr: 'style="white-space: nowrap"',
+			render: (fila) => celda_control_dte(fila),
+		},
+		{
+			etiqueta: __("Proveedor"),
+			th_attr: "",
+			td_attr: "",
+			render: (fila) => celda_texto_o_guion(fila.proveedor),
+		},
+		{
+			etiqueta: __("Resultado"),
+			th_attr: "",
+			td_attr: 'class="text-nowrap"',
+			render: (fila) => insignia_resultado_lote(fila.resultado, mapa_resultados),
+		},
+		{
+			etiqueta: __("Clasificación"),
+			th_attr: 'style="white-space: nowrap"',
+			td_attr: 'class="text-nowrap"',
+			render: (fila) => celda_texto_o_guion(fila.clasificacion),
+		},
+		{
+			etiqueta: __("Origen"),
+			th_attr: 'style="white-space: nowrap"',
+			td_attr: 'class="text-nowrap"',
+			render: (fila) => celda_texto_o_guion(fila.origen ? __(fila.origen) : ""),
+		},
+		{
+			etiqueta: __("Motivo"),
+			th_attr: 'style="min-width: 22rem"',
+			td_attr: 'style="min-width: 22rem"',
+			render: (fila) => celda_texto_o_guion(fila.motivo),
+		},
+	];
+}
+
+function renderizar_resumen_lote(resultados, error_tanda, config) {
 	const filas = Array.isArray(resultados) ? resultados : [];
-	const totales = {
-		contabilizado: filas.filter((f) => f.resultado === "contabilizado").length,
-		omitido: filas.filter((f) => f.resultado === "omitido").length,
-		rechazado: filas.filter((f) => f.resultado === "rechazado").length,
-		error: filas.filter((f) => f.resultado === "error").length,
-	};
+	const definiciones = config.resultados || RESULTADOS_LOTE_APROBACION;
+	const mapa_resultados = {};
+	for (const def of definiciones) {
+		mapa_resultados[def.clave] = def;
+	}
+	const columnas = config.construir_columnas(mapa_resultados);
 
 	const alerta_error = error_tanda
 		? `<div class="alert alert-danger mb-3" role="alert">${escapar_html(error_tanda)}</div>`
@@ -91,136 +202,115 @@ function renderizar_resumen_lote(resultados, error_tanda) {
 
 	const contadores_html =
 		`<div class="d-flex flex-wrap mb-3" style="gap: 8px;">` +
-		`<span class="indicator-pill green">${escapar_html(__("Contabilizados: {0}", [totales.contabilizado]))}</span>` +
-		`<span class="indicator-pill gray">${escapar_html(__("Omitidos: {0}", [totales.omitido]))}</span>` +
-		`<span class="indicator-pill orange">${escapar_html(__("Rechazados: {0}", [totales.rechazado]))}</span>` +
-		`<span class="indicator-pill red">${escapar_html(__("Errores: {0}", [totales.error]))}</span>` +
+		definiciones
+			.map((def) => {
+				const total = filas.filter((f) => f.resultado === def.clave).length;
+				return `<span class="indicator-pill ${def.color}">${escapar_html(
+					__(def.plural, [total])
+				)}</span>`;
+			})
+			.join("") +
 		`</div>`;
 
 	const cuerpo_html = filas.length
 		? filas
-				.map((fila) => {
-					const etiqueta_control = fila.numero_control || fila.dte || "";
-					const control_html = fila.dte
-						? frappe.utils.get_form_link(
-								"KontaFlow DTE Compra",
-								fila.dte,
-								true,
-								escapar_html(etiqueta_control)
-							)
-						: escapar_html(etiqueta_control);
-					const proveedor_html = fila.proveedor
-						? escapar_html(fila.proveedor)
-						: '<span class="text-muted">—</span>';
-					const factura_html = fila.factura
-						? frappe.utils.get_form_link(
-								"Purchase Invoice",
-								fila.factura,
-								true,
-								escapar_html(fila.factura)
-							)
-						: '<span class="text-muted">—</span>';
-					const motivo_html = fila.motivo
-						? escapar_html(fila.motivo)
-						: '<span class="text-muted">—</span>';
-					return (
+				.map(
+					(fila) =>
 						`<tr>` +
-						`<td style="white-space: nowrap">${control_html}</td>` +
-						`<td>${proveedor_html}</td>` +
-						`<td class="text-nowrap">${insignia_resultado_lote(fila.resultado)}</td>` +
-						`<td class="text-nowrap">${factura_html}</td>` +
-						`<td style="min-width: 22rem">${motivo_html}</td>` +
+						columnas
+							.map((col) => `<td ${col.td_attr}>${col.render(fila)}</td>`)
+							.join("") +
 						`</tr>`
-					);
-				})
+				)
 				.join("")
-		: `<tr><td colspan="5" class="text-muted">${escapar_html(
+		: `<tr><td colspan="${columnas.length}" class="text-muted">${escapar_html(
 				__("No se procesó ningún DTE.")
 			)}</td></tr>`;
+
+	const encabezados_html = columnas
+		.map((col) => `<th ${col.th_attr}>${escapar_html(col.etiqueta)}</th>`)
+		.join("");
 
 	return (
 		`${alerta_error}` +
 		`${contadores_html}` +
 		`<div style="max-height: 55vh; overflow-y: auto; overflow-x: auto;">` +
 		`<table class="table table-bordered table-sm mb-0">` +
-		`<thead><tr>` +
-		`<th style="white-space: nowrap">${escapar_html(__("Número de control"))}</th>` +
-		`<th>${escapar_html(__("Proveedor"))}</th>` +
-		`<th>${escapar_html(__("Resultado"))}</th>` +
-		`<th>${escapar_html(__("Factura"))}</th>` +
-		`<th style="min-width: 22rem">${escapar_html(__("Motivo"))}</th>` +
-		`</tr></thead>` +
+		`<thead><tr>${encabezados_html}</tr></thead>` +
 		`<tbody>${cuerpo_html}</tbody>` +
 		`</table>` +
 		`</div>`
 	);
 }
 
-async function ejecutar_aprobacion_lote(listview, dtes) {
-	listview._kf_aprobando_lote = true;
+async function ejecutar_lote(listview, dtes, config) {
+	listview._kf_ejecutando_lote = true;
 
-	const dialogo = new frappe.ui.Dialog({
-		title: __("Aprobar y contabilizar DTE"),
-		size: "extra-large",
-		static: true,
-		fields: [
-			{
-				fieldname: "contenido_lote",
-				fieldtype: "HTML",
-			},
-		],
-		primary_action_label: __("Cerrar"),
-		primary_action() {
-			dialogo.hide();
-		},
-		on_hide() {
-			listview.refresh();
-		},
-	});
-
-	const $wrapper = dialogo.fields_dict.contenido_lote.$wrapper;
-	$wrapper.html(renderizar_progreso_lote(0, dtes.length));
-	dialogo.get_primary_btn().prop("disabled", true);
-	dialogo.show();
-	dialogo.get_close_btn().hide();
-
-	const resultados = [];
-	let procesados = 0;
-	let error_tanda = "";
-
+	let dialogo;
 	try {
-		for (let i = 0; i < dtes.length; i += MAX_DTE_LOTE_TANDA) {
-			const tanda = dtes.slice(i, i + MAX_DTE_LOTE_TANDA);
-			const res = await frappe.call({
-				method: "kontaflow_sv.api.aprobar_lote_dte_compra",
-				type: "POST",
-				args: { dtes: tanda },
-				silent: true,
-			});
-			const filas = Array.isArray(res?.message) ? res.message : [];
-			resultados.push(...filas);
-			procesados = Math.min(dtes.length, procesados + tanda.length);
-			$wrapper.html(renderizar_progreso_lote(procesados, dtes.length));
+		dialogo = new frappe.ui.Dialog({
+			title: config.titulo,
+			size: "extra-large",
+			static: true,
+			fields: [
+				{
+					fieldname: "contenido_lote",
+					fieldtype: "HTML",
+				},
+			],
+			primary_action_label: __("Cerrar"),
+			primary_action() {
+				dialogo.hide();
+			},
+			on_hide() {
+				listview.refresh();
+			},
+		});
+
+		const $wrapper = dialogo.fields_dict.contenido_lote.$wrapper;
+		$wrapper.html(renderizar_progreso_lote(0, dtes.length));
+		dialogo.get_primary_btn().prop("disabled", true);
+		dialogo.show();
+		dialogo.get_close_btn().hide();
+
+		const resultados = [];
+		let procesados = 0;
+		let error_tanda = "";
+
+		try {
+			for (let i = 0; i < dtes.length; i += MAX_DTE_LOTE_TANDA) {
+				const tanda = dtes.slice(i, i + MAX_DTE_LOTE_TANDA);
+				const res = await frappe.call({
+					method: config.metodo,
+					type: "POST",
+					args: Object.assign({}, config.args_fijos || {}, { dtes: tanda }),
+					silent: true,
+				});
+				const filas = Array.isArray(res?.message) ? res.message : [];
+				resultados.push(...filas);
+				procesados = Math.min(dtes.length, procesados + tanda.length);
+				$wrapper.html(renderizar_progreso_lote(procesados, dtes.length));
+			}
+		} catch (err) {
+			error_tanda = extraer_mensaje_error_tanda(err, config.mensaje_error_tanda);
+		} finally {
+			listview._kf_ejecutando_lote = false;
+			$wrapper.html(renderizar_resumen_lote(resultados, error_tanda, config));
+			dialogo.get_primary_btn().prop("disabled", false);
+			dialogo.get_close_btn().show();
 		}
 	} catch (err) {
-		error_tanda = extraer_mensaje_error_tanda(err);
-	} finally {
-		listview._kf_aprobando_lote = false;
-		$wrapper.html(renderizar_resumen_lote(resultados, error_tanda));
-		dialogo.get_primary_btn().prop("disabled", false);
-		dialogo.get_close_btn().show();
+		listview._kf_ejecutando_lote = false;
+		throw err;
 	}
 }
 
-function iniciar_aprobacion_lote(listview) {
-	if (listview._kf_aprobando_lote) {
-		return;
-	}
+function obtener_seleccion_lote(listview, mensaje_vacio) {
 	const seleccionados = listview.get_checked_items(true) || [];
 	const dtes = [...new Set(seleccionados.filter(Boolean))];
 	if (!dtes.length) {
-		frappe.msgprint(__("Seleccione al menos un DTE para aprobar y contabilizar."));
-		return;
+		frappe.msgprint(mensaje_vacio);
+		return null;
 	}
 	if (dtes.length > MAX_DTE_LOTE_SELECCION) {
 		frappe.msgprint(
@@ -228,21 +318,140 @@ function iniciar_aprobacion_lote(listview) {
 				MAX_DTE_LOTE_SELECCION,
 			])
 		);
+		return null;
+	}
+	return dtes;
+}
+
+function iniciar_aprobacion_lote(listview) {
+	if (listview._kf_ejecutando_lote) {
 		return;
 	}
+	const dtes = obtener_seleccion_lote(
+		listview,
+		__("Seleccione al menos un DTE para aprobar y contabilizar.")
+	);
+	if (!dtes) {
+		return;
+	}
+
+	const config = {
+		titulo: __("Aprobar y contabilizar DTE"),
+		metodo: "kontaflow_sv.api.aprobar_lote_dte_compra",
+		args_fijos: {},
+		mensaje_error_tanda: __(
+			"Se detuvo la aprobación en lote por un error de comunicación o de permisos. Se muestra lo procesado hasta este momento."
+		),
+		resultados: RESULTADOS_LOTE_APROBACION,
+		construir_columnas: construir_columnas_aprobacion,
+	};
 
 	const mensaje = __(
 		"Se crearán y validarán las facturas de los {0} DTE seleccionados que no tengan advertencias, estén clasificados, cuya partida cuadre y cuyo gasto ya esté clasificado. Los demás se saltarán. ¿Continuar?",
 		[dtes.length]
 	);
-	listview._kf_aprobando_lote = true;
+	listview._kf_ejecutando_lote = true;
 	frappe.confirm(
 		mensaje,
 		() => {
-			ejecutar_aprobacion_lote(listview, dtes);
+			ejecutar_lote(listview, dtes, config);
 		},
 		() => {
-			listview._kf_aprobando_lote = false;
+			listview._kf_ejecutando_lote = false;
+		}
+	);
+}
+
+function iniciar_clasificacion_lote(listview) {
+	if (listview._kf_ejecutando_lote) {
+		return;
+	}
+	const dtes = obtener_seleccion_lote(listview, __("Seleccione al menos un DTE para clasificar."));
+	if (!dtes) {
+		return;
+	}
+
+	const clasif_ui = kontaflow_sv.clasificacion_anexos;
+	const dialogo = new frappe.ui.Dialog({
+		title: __("Clasificar DTE para los anexos"),
+		fields: clasif_ui.campos_dialogo({ con_casilla_proveedor: false }),
+		primary_action_label: __("Clasificar"),
+		primary_action(valores) {
+			if (listview._kf_ejecutando_lote) {
+				return;
+			}
+			const config = {
+				titulo: __("Clasificar DTE para los anexos"),
+				metodo: "kontaflow_sv.api.clasificar_lote_dte_compra",
+				args_fijos: {
+					tipo_operacion: valores.tipo_operacion || "",
+					clasificacion: valores.clasificacion || "",
+					sector: valores.sector || "",
+					tipo_costo_gasto: valores.tipo_costo_gasto || "",
+				},
+				mensaje_error_tanda: __(
+					"Se detuvo la clasificación en lote por un error de comunicación o de permisos. Se muestra lo procesado hasta este momento."
+				),
+				resultados: RESULTADOS_LOTE_CLASIFICACION,
+				construir_columnas: construir_columnas_clasificacion,
+			};
+
+			const mensaje = __(
+				"Se aplicará esta clasificación a los {0} DTE seleccionados; se registrará como manual. ¿Continuar?",
+				[dtes.length]
+			);
+			listview._kf_ejecutando_lote = true;
+			frappe.confirm(
+				mensaje,
+				() => {
+					dialogo.hide();
+					ejecutar_lote(listview, dtes, config);
+				},
+				() => {
+					listview._kf_ejecutando_lote = false;
+				}
+			);
+		},
+	});
+	dialogo.show();
+	clasif_ui.actualizar_opciones_t(dialogo);
+}
+
+function iniciar_aplicar_clasificacion_lote(listview) {
+	if (listview._kf_ejecutando_lote) {
+		return;
+	}
+	const dtes = obtener_seleccion_lote(
+		listview,
+		__("Seleccione al menos un DTE para aplicar la clasificación por defecto.")
+	);
+	if (!dtes) {
+		return;
+	}
+
+	const config = {
+		titulo: __("Aplicar clasificación por defecto"),
+		metodo: "kontaflow_sv.api.aplicar_clasificacion_por_defecto_lote",
+		args_fijos: {},
+		mensaje_error_tanda: __(
+			"Se detuvo la clasificación en lote por un error de comunicación o de permisos. Se muestra lo procesado hasta este momento."
+		),
+		resultados: RESULTADOS_LOTE_CLASIFICACION,
+		construir_columnas: construir_columnas_clasificacion,
+	};
+
+	const mensaje = __(
+		"Se propondrá la clasificación del proveedor o, si no la tiene, la de la empresa, en los {0} DTE seleccionados. Los clasificados a mano no se tocan. ¿Continuar?",
+		[dtes.length]
+	);
+	listview._kf_ejecutando_lote = true;
+	frappe.confirm(
+		mensaje,
+		() => {
+			ejecutar_lote(listview, dtes, config);
+		},
+		() => {
+			listview._kf_ejecutando_lote = false;
 		}
 	);
 }
@@ -259,6 +468,7 @@ frappe.listview_settings["KontaFlow DTE Compra"] = {
 		"proveedor",
 		"emisor_nombre",
 		"monto_total_operacion",
+		"clasif_origen",
 	],
 
 	get_indicator(doc) {
@@ -300,6 +510,14 @@ frappe.listview_settings["KontaFlow DTE Compra"] = {
 			return `<a class="ellipsis" href="${url}" title="${texto}">${texto}</a>`;
 		},
 
+		clasif_origen(value) {
+			const origen = String(value || "Sin clasificar").trim() || "Sin clasificar";
+			const es_sin_clasificar = origen === "Sin clasificar";
+			const color = es_sin_clasificar ? "red" : "gray";
+			const etiqueta = frappe.utils.escape_html(__(origen));
+			return `<span class="indicator-pill ${color}">${etiqueta}</span>`;
+		},
+
 		advertencias(value) {
 			const texto = String(value || "").trim();
 			if (!texto) {
@@ -330,6 +548,12 @@ frappe.listview_settings["KontaFlow DTE Compra"] = {
 		if (usuario_puede_revisar_dte()) {
 			listview.page.add_actions_menu_item(__("Aprobar y contabilizar"), () => {
 				iniciar_aprobacion_lote(listview);
+			});
+			listview.page.add_actions_menu_item(__("Clasificar"), () => {
+				iniciar_clasificacion_lote(listview);
+			});
+			listview.page.add_actions_menu_item(__("Aplicar clasificación por defecto"), () => {
+				iniciar_aplicar_clasificacion_lote(listview);
 			});
 		}
 

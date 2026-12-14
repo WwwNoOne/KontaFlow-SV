@@ -39,7 +39,10 @@ add_to_apps_screen = [
 
 # include js, css files in header of desk.html
 # app_include_css = "/assets/kontaflow_sv/css/kontaflow_sv.css"
-app_include_js = "/assets/kontaflow_sv/js/mensajes_servidor.js"
+app_include_js = [
+	"/assets/kontaflow_sv/js/mensajes_servidor.js",
+	"/assets/kontaflow_sv/js/clasificacion_anexos.js",
+]
 
 # include js, css files in header of web template
 # web_include_css = "/assets/kontaflow_sv/css/kontaflow_sv.css"
