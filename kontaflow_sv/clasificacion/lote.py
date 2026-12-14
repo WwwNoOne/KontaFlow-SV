@@ -29,15 +29,14 @@ from kontaflow_sv.clasificacion.servicio import (
 from kontaflow_sv.factura_compra.reglas import (
 	DOCTYPE_DTE_COMPRA,
 	MAX_DTE_POR_TANDA,
-	MENSAJE_LOTE_ERROR_INESPERADO,
 	RESULTADO_ERROR,
 	RESULTADO_OMITIDO,
 	RESULTADO_RECHAZADO,
 	ErrorLoteFactura,
 	formatear_lista_problemas_html,
+	mensaje_lote_error_inesperado,
 	normalizar_lista_dtes_lote,
 )
-from kontaflow_sv.ingesta.servicio import _tiene_acceso
 from kontaflow_sv.periodo.servicio import mensaje_conflicto_concurrente
 from kontaflow_sv.util_lote import limpiar_message_log, validar_acceso_tanda
 from kontaflow_sv.util_lote import texto_plano as _texto_plano
@@ -71,10 +70,7 @@ def _resultado_dte(
 def _validar_acceso_tanda(dtes_unicos: list[str]) -> dict[str, Any]:
 	return validar_acceso_tanda(
 		dtes_unicos,
-		mensaje_sin_permiso="Su rol no tiene permiso para clasificar DTE de compra.",
-		modulo_frappe=frappe,
-		traducir=_,
-		tiene_acceso_fn=_tiene_acceso,
+		mensaje_sin_permiso=_("Su rol no tiene permiso para clasificar DTE de compra."),
 	)
 
 
@@ -240,7 +236,7 @@ def _procesar_lote_clasificacion(
 					RESULTADO_ERROR,
 					clasif_actual,
 					origen_actual,
-					MENSAJE_LOTE_ERROR_INESPERADO,
+					mensaje_lote_error_inesperado(),
 				)
 			)
 		else:

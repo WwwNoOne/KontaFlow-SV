@@ -571,7 +571,7 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 
 		carpeta_privada = Path(frappe.get_site_path("private", "files"))
 		definitivos_antes = (
-			{p.name for p in carpeta_privada.glob("*_definitivo*.xlsx")}
+			{p.name for p in carpeta_privada.glob("*_definitivo*.xlsx") if self.empresa_a in p.name}
 			if carpeta_privada.is_dir()
 			else set()
 		)
@@ -604,7 +604,7 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 			)
 		)
 		definitivos_despues = (
-			{p.name for p in carpeta_privada.glob("*_definitivo*.xlsx")}
+			{p.name for p in carpeta_privada.glob("*_definitivo*.xlsx") if self.empresa_a in p.name}
 			if carpeta_privada.is_dir()
 			else set()
 		)

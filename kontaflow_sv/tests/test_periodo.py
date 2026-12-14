@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import tempfile
 import unittest
 from datetime import date, datetime
 from decimal import Decimal
@@ -425,6 +426,63 @@ class TestServicioPeriodoConMocks(unittest.TestCase):
 			periodo_servicio.cambiar_estado_periodo("EMP-2025-05", ESTADO_EN_REVISION)
 
 		get_doc_mock.assert_called_once_with("KontaFlow Periodo", "EMP-2025-05", for_update=True)
+
+
+class TestEliminarArchivoHuerfano(unittest.TestCase):
+	"""Pruebas directas de periodo/servicio._eliminar_archivo_huerfano (KF-M3)."""
+
+	def test_no_borra_si_otro_file_referencia_la_misma_url(self):
+		"""Mutación que detecta: borrar en disco sin comprobar si otro File referencia la misma URL."""
+		with tempfile.TemporaryDirectory() as tmpdir:
+			ruta = Path(tmpdir) / "libro_definitivo.xlsx"
+			ruta.write_bytes(b"contenido")
+			db_mock = MagicMock()
+			db_mock.exists.return_value = "FILE-OTRO"
+			with patch.object(frappe, "db", db_mock):
+				periodo_servicio._eliminar_archivo_huerfano(
+					str(ruta),
+					"/private/files/libro_definitivo.xlsx",
+					"EMP-2025-04",
+				)
+			self.assertTrue(ruta.is_file())
+			db_mock.exists.assert_called_once_with(
+				"File", {"file_url": "/private/files/libro_definitivo.xlsx"}
+			)
+
+	def test_registra_error_y_no_lanza_si_falla_al_borrar(self):
+		"""Mutación que detecta: propagar el OSError ocultando la excepción original o no registrar el error."""
+		with tempfile.TemporaryDirectory() as tmpdir:
+			ruta = Path(tmpdir) / "libro_definitivo.xlsx"
+			ruta.write_bytes(b"contenido")
+			db_mock = MagicMock()
+			db_mock.exists.return_value = None
+			with (
+				patch.object(frappe, "db", db_mock),
+				patch.object(Path, "unlink", side_effect=OSError("Permiso denegado")),
+				patch.object(frappe, "log_error") as mock_log,
+				patch.object(frappe, "get_traceback", return_value="Traceback simulado"),
+			):
+				periodo_servicio._eliminar_archivo_huerfano(
+					str(ruta),
+					"/private/files/libro_definitivo.xlsx",
+					"EMP-2025-04",
+				)
+			mock_log.assert_called_once_with(
+				title="Error al eliminar archivo huérfano de período (EMP-2025-04)",
+				message="Traceback simulado",
+			)
+
+	def test_sin_ruta_no_hace_nada(self):
+		"""Mutación que detecta: consultar la base o intentar operar sobre Path cuando ruta es vacía o None."""
+		db_mock = MagicMock()
+		with (
+			patch.object(frappe, "db", db_mock),
+			patch.object(frappe, "log_error") as mock_log,
+		):
+			periodo_servicio._eliminar_archivo_huerfano(None, "/private/files/x.xlsx", "EMP-2025-04")
+			periodo_servicio._eliminar_archivo_huerfano("", "/private/files/x.xlsx", "EMP-2025-04")
+		db_mock.exists.assert_not_called()
+		mock_log.assert_not_called()
 
 
 if __name__ == "__main__":

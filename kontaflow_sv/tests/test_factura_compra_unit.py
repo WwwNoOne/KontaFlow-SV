@@ -5,6 +5,8 @@ from __future__ import annotations
 import unittest
 from decimal import Decimal
 
+from frappe.utils.html_utils import clean_html
+
 from kontaflow_sv.configuracion.registro_campos import CAMPOS_KF_VIGENTES
 from kontaflow_sv.factura_compra.reglas import (
 	MENSAJE_IMPORTE_NEGATIVO_NO_ADMITIDO,
@@ -302,6 +304,29 @@ class TestCompararFacturaConPartida(unittest.TestCase):
 		}
 		self.assertEqual(comparar_factura_con_partida(partida, factura), [])
 
+		# Mismos importes en positivo (mismo valor absoluto, signo contrario): debe rechazarse
+		factura_signo_invertido = {
+			"grand_total": 56.50,
+			"credit_to": CUENTAS_COMPLETAS["proveedores"],
+			"net_total": 50.00,
+			"taxes": [
+				{
+					"account_head": CUENTAS_COMPLETAS["iva_credito"],
+					"add_deduct_tax": "Add",
+					"category": "Total",
+					"tax_amount": 6.50,
+				}
+			],
+		}
+		problemas_signo = comparar_factura_con_partida(partida, factura_signo_invertido)
+		self.assertEqual(len(problemas_signo), 3)
+		self.assertIn("56.50", problemas_signo[0])
+		self.assertIn("-56.50", problemas_signo[0])
+		self.assertIn("50.00", problemas_signo[1])
+		self.assertIn("-50.00", problemas_signo[1])
+		self.assertIn("6.50", problemas_signo[2])
+		self.assertIn("-6.50", problemas_signo[2])
+
 
 class TestVerificarCuadreGL(unittest.TestCase):
 	def test_gl_cuadrada_normal_y_nota_credito(self):
@@ -409,6 +434,20 @@ class TestVerificarCxpEnGL(unittest.TestCase):
 		self.assertEqual(len(problemas), 1)
 		self.assertIn("La factura abona a Proveedores -56.00 y el DTE dice -56.50", problemas[0])
 
+		# Misma magnitud con signo invertido (como si fuera CCF en lugar de NC): fallaría si se comparara con abs()
+		gl_signo_invertido = [
+			{"account": CUENTAS_COMPLETAS["gasto"], "debit": 50.00, "credit": 0.00},
+			{"account": CUENTAS_COMPLETAS["iva_credito"], "debit": 6.50, "credit": 0.00},
+			{"account": CUENTAS_COMPLETAS["proveedores"], "debit": 0.00, "credit": 56.50},
+		]
+		problemas_signo = verificar_cxp_en_gl(
+			partida, gl_signo_invertido, credit_to=CUENTAS_COMPLETAS["proveedores"]
+		)
+		self.assertEqual(len(problemas_signo), 2)
+		self.assertIn("La factura abona a Proveedores 56.50 y el DTE dice -56.50.", problemas_signo[0])
+		self.assertIn("6.50", problemas_signo[1])
+		self.assertIn("-6.50", problemas_signo[1])
+
 	def test_impuesto_en_gl_no_coincide_con_partida(self):
 		"""Mutación que detecta: no comprobar en el GL la suma neta de cada papel de impuesto."""
 		partida = _partida_ccf_simple()
@@ -481,6 +520,19 @@ class TestFormatearMensajeRechazoHTML(unittest.TestCase):
 			"<ul><li>Falta cuenta &lt;b&gt;&amp; IVA</li><li>Partida descuadrada</li></ul>",
 		)
 		self.assertNotIn("<p>", resultado)
+
+	def test_mensaje_rechazo_conserva_lista_despues_de_clean_html(self):
+		"""Mutación que detecta: emitir HTML que frappe.utils.html_utils.clean_html elimine o deforme."""
+		resultado = formatear_mensaje_rechazo_contabilizacion(
+			["El total de la factura (113.01) no coincide con el DTE (113.00).", "Cuenta <script>x</script>"]
+		)
+		limpio = clean_html(resultado)
+		self.assertIn("<ul>", limpio)
+		self.assertIn("</ul>", limpio)
+		self.assertEqual(limpio.count("<li>"), 2)
+		self.assertIn("<li>El total de la factura (113.01) no coincide con el DTE (113.00).</li>", limpio)
+		self.assertIn(f"<p>{MENSAJE_PIE_NO_CONTABILIZO}</p>", limpio)
+		self.assertNotIn("<script>", limpio)
 
 
 class TestRegistroCamposFacturaCompra(unittest.TestCase):

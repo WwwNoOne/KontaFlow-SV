@@ -435,7 +435,14 @@ class TestFacturaCompraLoteIntegracion(IntegrationTestCase):
 		self.assertEqual(frappe.db.count(DOCTYPE_PI, {"company": self.emp_a.name}), 0)
 
 	def test_tanda_con_dte_inexistente_rechaza_toda_la_tanda_sin_procesar_elegible(self):
-		"""Mutación que detecta: validar la existencia de cada DTE durante el bucle en lugar de antes de procesar."""
+		"""Prepara un DTE elegible y un nombre de DTE inexistente en la misma tanda.
+
+		Espera ``ValidationError`` nombrando el DTE inexistente y que el DTE elegible
+		permanezca en «Recibido» sin factura creada.
+		Mutación que detecta: validar la existencia de cada DTE dentro del bucle de
+		aprobación (después de procesar el primero) en lugar de validarla antes en
+		``validar_acceso_tanda``.
+		"""
 		dte_ok = self._ingestar_ccf(456, gravada="100.00")
 		frappe.db.commit()
 

@@ -389,6 +389,34 @@ def controlar_factura_antes_de_contabilizar(doc: Any, method: str | None = None)
 		)
 
 
+def _registrar_transicion_dte_factura(
+	dte_doc: Any,
+	*,
+	nuevo_estado: str,
+	accion: str,
+	motivo: str,
+	limpiar_factura: bool = False,
+) -> None:
+	"""Actualiza el estado del DTE, agrega la fila a su bitácora y guarda con flujo autorizado."""
+	estado_anterior = dte_doc.estado
+	dte_doc.estado = nuevo_estado
+	if limpiar_factura:
+		dte_doc.factura_compra = None
+	dte_doc.append(
+		"bitacora",
+		{
+			"fecha": now_datetime(),
+			"usuario": frappe.session.user,
+			"accion": accion,
+			"estado_anterior": estado_anterior,
+			"estado_nuevo": nuevo_estado,
+			"motivo": motivo,
+		},
+	)
+	dte_doc.flags.cambio_flujo_autorizado = True
+	dte_doc.save(ignore_permissions=True)
+
+
 def sincronizar_dte_al_contabilizar(doc: Any, method: str | None = None) -> None:
 	"""Hook ``on_submit`` de ``Purchase Invoice``: pasa el DTE enlazado de «Aprobado» a «Contabilizado»."""
 	dte_name = (doc.get("kf_dte_compra") or "").strip()
@@ -410,21 +438,12 @@ def sincronizar_dte_al_contabilizar(doc: Any, method: str | None = None) -> None
 				title=_(TITULO_FACTURA_NO_COINCIDE),
 			)
 		_validar_periodo_info_editable(info_periodo)
-		estado_anterior = dte_doc.estado
-		dte_doc.estado = ESTADO_CONTABILIZADO
-		dte_doc.append(
-			"bitacora",
-			{
-				"fecha": now_datetime(),
-				"usuario": frappe.session.user,
-				"accion": ACCION_CONTABILIZACION,
-				"estado_anterior": estado_anterior,
-				"estado_nuevo": ESTADO_CONTABILIZADO,
-				"motivo": doc.name,
-			},
+		_registrar_transicion_dte_factura(
+			dte_doc,
+			nuevo_estado=ESTADO_CONTABILIZADO,
+			accion=ACCION_CONTABILIZACION,
+			motivo=doc.name,
 		)
-		dte_doc.flags.cambio_flujo_autorizado = True
-		dte_doc.save(ignore_permissions=True)
 	except frappe.QueryDeadlockError:
 		frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))
 
@@ -440,22 +459,13 @@ def sincronizar_dte_al_cancelar(doc: Any, method: str | None = None) -> None:
 		if dte_doc is None or (dte_doc.factura_compra or "") != doc.name:
 			return
 		_validar_periodo_info_editable(info_periodo)
-		estado_anterior = dte_doc.estado
-		dte_doc.estado = ESTADO_EN_REVISION
-		dte_doc.factura_compra = None
-		dte_doc.append(
-			"bitacora",
-			{
-				"fecha": now_datetime(),
-				"usuario": frappe.session.user,
-				"accion": ACCION_FACTURA_CANCELADA,
-				"estado_anterior": estado_anterior,
-				"estado_nuevo": ESTADO_EN_REVISION,
-				"motivo": doc.name,
-			},
+		_registrar_transicion_dte_factura(
+			dte_doc,
+			nuevo_estado=ESTADO_EN_REVISION,
+			accion=ACCION_FACTURA_CANCELADA,
+			motivo=doc.name,
+			limpiar_factura=True,
 		)
-		dte_doc.flags.cambio_flujo_autorizado = True
-		dte_doc.save(ignore_permissions=True)
 	except frappe.QueryDeadlockError:
 		frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))
 
@@ -473,21 +483,12 @@ def sincronizar_dte_al_eliminar(doc: Any, method: str | None = None) -> None:
 		if dte_doc is None or (dte_doc.factura_compra or "") != doc.name:
 			return
 		_validar_periodo_info_editable(info_periodo)
-		estado_anterior = dte_doc.estado
-		dte_doc.estado = ESTADO_EN_REVISION
-		dte_doc.factura_compra = None
-		dte_doc.append(
-			"bitacora",
-			{
-				"fecha": now_datetime(),
-				"usuario": frappe.session.user,
-				"accion": ACCION_FACTURA_ELIMINADA,
-				"estado_anterior": estado_anterior,
-				"estado_nuevo": ESTADO_EN_REVISION,
-				"motivo": doc.name,
-			},
+		_registrar_transicion_dte_factura(
+			dte_doc,
+			nuevo_estado=ESTADO_EN_REVISION,
+			accion=ACCION_FACTURA_ELIMINADA,
+			motivo=doc.name,
+			limpiar_factura=True,
 		)
-		dte_doc.flags.cambio_flujo_autorizado = True
-		dte_doc.save(ignore_permissions=True)
 	except frappe.QueryDeadlockError:
 		frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))

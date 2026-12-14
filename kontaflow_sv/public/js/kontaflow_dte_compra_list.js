@@ -103,7 +103,7 @@ function celda_texto_o_guion(valor) {
 	return valor ? escapar_html(valor) : '<span class="text-muted">—</span>';
 }
 
-function construir_columnas_aprobacion(mapa_resultados) {
+function construir_columnas_lote(mapa_resultados, columnas_intermedias) {
 	return [
 		{
 			etiqueta: __("Número de control"),
@@ -123,6 +123,18 @@ function construir_columnas_aprobacion(mapa_resultados) {
 			td_attr: 'class="text-nowrap"',
 			render: (fila) => insignia_resultado_lote(fila.resultado, mapa_resultados),
 		},
+		...(columnas_intermedias || []),
+		{
+			etiqueta: __("Motivo"),
+			th_attr: 'style="min-width: 22rem"',
+			td_attr: 'style="min-width: 22rem"',
+			render: (fila) => celda_texto_o_guion(fila.motivo),
+		},
+	];
+}
+
+function construir_columnas_aprobacion(mapa_resultados) {
+	return construir_columnas_lote(mapa_resultados, [
 		{
 			etiqueta: __("Factura"),
 			th_attr: "",
@@ -137,35 +149,11 @@ function construir_columnas_aprobacion(mapa_resultados) {
 						)
 					: '<span class="text-muted">—</span>',
 		},
-		{
-			etiqueta: __("Motivo"),
-			th_attr: 'style="min-width: 22rem"',
-			td_attr: 'style="min-width: 22rem"',
-			render: (fila) => celda_texto_o_guion(fila.motivo),
-		},
-	];
+	]);
 }
 
 function construir_columnas_clasificacion(mapa_resultados) {
-	return [
-		{
-			etiqueta: __("Número de control"),
-			th_attr: 'style="white-space: nowrap"',
-			td_attr: 'style="white-space: nowrap"',
-			render: (fila) => celda_control_dte(fila),
-		},
-		{
-			etiqueta: __("Proveedor"),
-			th_attr: "",
-			td_attr: "",
-			render: (fila) => celda_texto_o_guion(fila.proveedor),
-		},
-		{
-			etiqueta: __("Resultado"),
-			th_attr: "",
-			td_attr: 'class="text-nowrap"',
-			render: (fila) => insignia_resultado_lote(fila.resultado, mapa_resultados),
-		},
+	return construir_columnas_lote(mapa_resultados, [
 		{
 			etiqueta: __("Clasificación"),
 			th_attr: 'style="white-space: nowrap"',
@@ -178,13 +166,7 @@ function construir_columnas_clasificacion(mapa_resultados) {
 			td_attr: 'class="text-nowrap"',
 			render: (fila) => celda_texto_o_guion(fila.origen ? __(fila.origen) : ""),
 		},
-		{
-			etiqueta: __("Motivo"),
-			th_attr: 'style="min-width: 22rem"',
-			td_attr: 'style="min-width: 22rem"',
-			render: (fila) => celda_texto_o_guion(fila.motivo),
-		},
-	];
+	]);
 }
 
 function renderizar_resumen_lote(resultados, error_tanda, config) {
@@ -294,14 +276,49 @@ async function ejecutar_lote(listview, dtes, config) {
 		} catch (err) {
 			error_tanda = extraer_mensaje_error_tanda(err, config.mensaje_error_tanda);
 		} finally {
-			listview._kf_ejecutando_lote = false;
 			$wrapper.html(renderizar_resumen_lote(resultados, error_tanda, config));
 			dialogo.get_primary_btn().prop("disabled", false);
 			dialogo.get_close_btn().show();
 		}
+	} finally {
+		listview._kf_ejecutando_lote = false;
+	}
+}
+
+function confirmar_lote(listview, mensaje, al_confirmar) {
+	listview._kf_ejecutando_lote = true;
+	try {
+		frappe.confirm(
+			mensaje,
+			() => {
+				try {
+					al_confirmar();
+				} catch (err) {
+					// Si falla antes de que ejecutar_lote tome la guarda (p. ej. al ocultar un diálogo).
+					listview._kf_ejecutando_lote = false;
+					throw err;
+				}
+			},
+			() => {
+				listview._kf_ejecutando_lote = false;
+			}
+		);
 	} catch (err) {
 		listview._kf_ejecutando_lote = false;
 		throw err;
+	}
+}
+
+function ajustar_cabecera_proveedor(listview) {
+	// «Emisor» (nombre según el DTE) y no «Proveedor», para no repetir la cabecera de la
+	// columna del proveedor enlazado de ERPNext.
+	const etiqueta = __("Emisor");
+	if (Array.isArray(listview.columns) && listview.columns[0]?.df?.fieldname === "emisor_nombre") {
+		listview.columns[0].df = Object.assign({}, listview.columns[0].df, { label: etiqueta });
+	}
+	const $cabecera = listview.$frappe_list?.find('.list-row-head [data-sort-by="emisor_nombre"]');
+	if ($cabecera?.length) {
+		$cabecera.text(etiqueta).attr("title", __("Click to sort by {0}", [etiqueta]));
 	}
 }
 
@@ -346,20 +363,20 @@ function iniciar_aprobacion_lote(listview) {
 		construir_columnas: construir_columnas_aprobacion,
 	};
 
-	const mensaje = __(
-		"Se crearán y validarán las facturas de los {0} DTE seleccionados que no tengan advertencias, estén clasificados, cuya partida cuadre y cuyo gasto ya esté clasificado. Los demás se saltarán. ¿Continuar?",
-		[dtes.length]
-	);
-	listview._kf_ejecutando_lote = true;
-	frappe.confirm(
-		mensaje,
-		() => {
-			ejecutar_lote(listview, dtes, config);
-		},
-		() => {
-			listview._kf_ejecutando_lote = false;
-		}
-	);
+	const cantidad = Number.parseInt(dtes.length, 10) || 0;
+	const cantidad_html = escapar_html(cantidad);
+	const mensaje =
+		cantidad === 1
+			? __(
+					"Se creará y validará la factura para el DTE seleccionado si no tiene advertencias, tiene la clasificación de los anexos, su partida cuadra y su cuenta de gasto está asignada. Si no cumple, se saltará. ¿Continuar?"
+				)
+			: __(
+					"Se crearán y validarán las facturas de los {0} DTE seleccionados que no tengan advertencias, tengan la clasificación de los anexos, cuya partida cuadre y cuya cuenta de gasto esté asignada. Los demás se saltarán. ¿Continuar?",
+					[cantidad_html]
+				);
+	confirmar_lote(listview, mensaje, () => {
+		ejecutar_lote(listview, dtes, config);
+	});
 }
 
 function iniciar_clasificacion_lote(listview) {
@@ -396,21 +413,21 @@ function iniciar_clasificacion_lote(listview) {
 				construir_columnas: construir_columnas_clasificacion,
 			};
 
-			const mensaje = __(
-				"Se aplicará esta clasificación a los {0} DTE seleccionados; se registrará como manual. ¿Continuar?",
-				[dtes.length]
-			);
-			listview._kf_ejecutando_lote = true;
-			frappe.confirm(
-				mensaje,
-				() => {
-					dialogo.hide();
-					ejecutar_lote(listview, dtes, config);
-				},
-				() => {
-					listview._kf_ejecutando_lote = false;
-				}
-			);
+			const cantidad = Number.parseInt(dtes.length, 10) || 0;
+			const cantidad_html = escapar_html(cantidad);
+			const mensaje =
+				cantidad === 1
+					? __(
+							"Se aplicará esta clasificación en el DTE seleccionado; se registrará como manual. ¿Continuar?"
+						)
+					: __(
+							"Se aplicará esta clasificación a los {0} DTE seleccionados; se registrará como manual. ¿Continuar?",
+							[cantidad_html]
+						);
+			confirmar_lote(listview, mensaje, () => {
+				dialogo.hide();
+				ejecutar_lote(listview, dtes, config);
+			});
 		},
 	});
 	dialogo.show();
@@ -440,20 +457,20 @@ function iniciar_aplicar_clasificacion_lote(listview) {
 		construir_columnas: construir_columnas_clasificacion,
 	};
 
-	const mensaje = __(
-		"Se propondrá la clasificación del proveedor o, si no la tiene, la de la empresa, en los {0} DTE seleccionados. Los clasificados a mano no se tocan. ¿Continuar?",
-		[dtes.length]
-	);
-	listview._kf_ejecutando_lote = true;
-	frappe.confirm(
-		mensaje,
-		() => {
-			ejecutar_lote(listview, dtes, config);
-		},
-		() => {
-			listview._kf_ejecutando_lote = false;
-		}
-	);
+	const cantidad = Number.parseInt(dtes.length, 10) || 0;
+	const cantidad_html = escapar_html(cantidad);
+	const mensaje =
+		cantidad === 1
+			? __(
+					"Se propondrá la clasificación del proveedor o, si no la tiene, la de la empresa, en el DTE seleccionado. Si está clasificado a mano no se toca. ¿Continuar?"
+				)
+			: __(
+					"Se propondrá la clasificación del proveedor o, si no la tiene, la de la empresa, en los {0} DTE seleccionados. Los clasificados a mano no se tocan. ¿Continuar?",
+					[cantidad_html]
+				);
+	confirmar_lote(listview, mensaje, () => {
+		ejecutar_lote(listview, dtes, config);
+	});
 }
 
 frappe.listview_settings["KontaFlow DTE Compra"] = {
@@ -535,6 +552,7 @@ frappe.listview_settings["KontaFlow DTE Compra"] = {
 
 		listview.page_title = __("Bandeja de compras");
 		listview.page.set_title(__("Bandeja de compras"));
+		ajustar_cabecera_proveedor(listview);
 
 		const abrir_subida = () => {
 			frappe.set_route("subir-dte-compra");
@@ -591,5 +609,6 @@ frappe.listview_settings["KontaFlow DTE Compra"] = {
 
 	refresh(listview) {
 		listview.page.set_title(__("Bandeja de compras"));
+		ajustar_cabecera_proveedor(listview);
 	},
 };

@@ -9,17 +9,8 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-import frappe
-
 from kontaflow_sv.libro_compras.signos import aplicar_signo, importes_netos
-
-
-def _(texto: str) -> str:
-	"""Traduce con Frappe cuando hay sitio inicializado; en pruebas puras devuelve el literal."""
-	if getattr(frappe, "cache", None) is not None:
-		return frappe._(texto)
-	return texto
-
+from kontaflow_sv.util_traduccion import _
 
 ESTADO_ABIERTO = "Abierto"
 ESTADO_EN_REVISION = "En revisión"
@@ -210,7 +201,7 @@ def resolver_periodo_para_fecha(
 		raise ErrorTransicion("La fecha de emisión no es válida.")
 
 	anio, mes = fecha.year, fecha.month
-	for _ in range(max_meses):
+	for _i in range(max_meses):
 		estado = obtener_estado(anio, mes)
 		if estado is None or estado in ESTADOS_ADMITEN_DTE:
 			return anio, mes, (anio, mes) != (fecha.year, fecha.month)

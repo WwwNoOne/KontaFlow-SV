@@ -24,7 +24,7 @@ Antes, el 2026-12-08: KF-M1 (`7412f1d`), KF-25.1 (`9fa8e6a`), KF-25.2 (`ec7319d`
    - fase 2: KF-13.1 y KF-13.2 (ventas);
    - fase 3: KF-14.1 (sala de impuestos, anexos 1, 2, 3 y 5);
    - fase 4: KF-26, KF-29 y KF-30.
-3. **Menores acumulados** en las secciones «Entrega y revisión» de KF-09, KF-10.1, KF-10.2 y KF-10.3; pueden ir juntos en una KF-M3 antes de la demo. Para KF-29 quedan anotados: la cuenta de gasto por empresa (los roles de Contabilidad solo leen Supplier) y que Accounts User no puede eliminar facturas de compra.
+3. **Menores acumulados**: **KF-M3 hecha** (2026-12-14, pendiente de commit; encargo [`KF-M3.md`](encargos/KF-M3.md); ver «KF-M3 · Entrega y revisión») con los de KF-09, KF-10.1, KF-10.2, KF-10.3, KF-05-6 y KF-04.4.1; va antes de KF-04.4.2 por decisión de la persona responsable. Para KF-29 quedan anotados: la cuenta de gasto por empresa (los roles de Contabilidad solo leen Supplier) y que Accounts User no puede eliminar facturas de compra.
 4. **Para el auditor:** las cuatro preguntas de «Plan hacia la próxima demo» y el plazo de traslado de un DTE (art. 64 de la Ley de IVA; hoy el mes de emisión y tres siguientes, `PLAZO_MESES_TRASLADO`).
 5. **Entorno:**
    - al empezar, MariaDB y Valkey pueden estar caídos (`~/frappe-kf/tools/arrancar-servicios.sh`, en segundo plano);
@@ -268,6 +268,61 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
+
+### KF-M3 · Entrega y revisión · 2026-12-14
+
+**Ejecutor:** Gemini (`gemini-4-neon-medium`), una iteración. Encargo [`KF-M3.md`](encargos/KF-M3.md): 25 menores de KF-09, KF-10.1, KF-10.2, KF-10.3, KF-05-6 y KF-04.4.1.
+
+**Entrega.**
+- `util_traduccion._`, que importa `frappe` dentro de la función. `periodo/reglas.py` vuelve a ser puro. Los `MENSAJE_LOTE_*` se traducen como literales. `validar_acceso_tanda` ya no tiene parámetros inyectables.
+- Bandeja:
+  - confirmaciones en singular y plural, con el texto de «Aprobar y contabilizar» aclarado;
+  - columnas del resumen compartidas;
+  - guarda del lote con `finally`;
+  - número escapado.
+- Período y libro:
+  - cuadre real, con un DTE pasado a otra empresa: lo atrapa el cuadre de filas del libro;
+  - bloqueos en tres pruebas;
+  - alteración real del archivo en disco;
+  - pruebas de `_eliminar_archivo_huerfano`;
+  - **punto 15: un usuario de otra empresa no puede leer el `File` congelado** (`has_permission` y `is_downloadable` en falso).
+- Factura: bitácora de `sincronizar_dte_*` en una sola función, pruebas con mensajes completos, nota de crédito con signo y lista tras `clean_html`.
+- Partida y lote: `cuentas=None` explícito, `patch` de permisos acotado a `Account`, docstring y `side_effect` por argumentos.
+- Proveedores:
+  - el mensaje de duplicado explica cómo resolverlo;
+  - `cuenta_gasto_proveedor` responde igual si el proveedor no existe o si no hay permiso;
+  - prefiltro SQL en la búsqueda de duplicados;
+  - dos pruebas de edición.
+
+**Ajustes del orquestador.**
+- Prefiltro SQL `REGEXP_REPLACE(tax_id, '[^0-9]', '')`: no depende de qué espacios reconozca MariaDB, y Python sigue filtrando. Se añadió el caso del espacio duro. La mutación mostró que el MariaDB local ya reconoce U+00A0 con `[[:space:]]`, así que el cambio no corrige un fallo real; el docstring lo dice.
+- La prueba unitaria fija el prefiltro.
+- `al_confirmar` se protege para soltar la guarda si falla (menor de los dos revisores).
+- La cabecera del nombre según el DTE pasa a «Emisor»: con «Proveedor» se repetía la de la columna del proveedor enlazado.
+
+**Doble revisión.** Sonnet y Gemini low: **«aprobado con menores»**, sin bloqueantes. El único menor de código (`al_confirmar`) quedó corregido.
+
+**Verificación del orquestador.**
+- Integración de los módulos tocados en verde: proveedores 19, período 16, libro definitivo 19, factura 34, lote de facturas 9 y partida 8. Unitarias 189.
+- Suite completa: 152, 382 y 442, todo OK. Sin restos de datos ni de archivos.
+- Mutaciones:
+  - sin prefiltro → la falla la unitaria;
+  - `cuenta_gasto_proveedor` distingue «no existe» → falla;
+  - sin el cuadre de filas del libro → fallan 2;
+  - prefiltro con `[[:space:]-]` → solo lo detecta la unitaria (ver arriba).
+- Navegador (empresa ficticia, 3 DTE, todo borrado):
+  - con 1 DTE: «…para el DTE seleccionado si no tiene advertencias, tiene la clasificación de los anexos, su partida cuadra y su cuenta de gasto está asignada. Si no cumple, se saltará.»;
+  - con 3: «…de los 3 DTE seleccionados…»;
+  - igual en «Aplicar clasificación por defecto» y «Clasificar»;
+  - la guarda queda libre tras cancelar y tras el lote;
+  - cabeceras «Emisor» y «Proveedor», también tras refrescar;
+  - sin errores de JS.
+
+**Notas que quedan (no bloquean; para la revisión de traducciones, KF-21.3):**
+- Los literales de `MENSAJE_LOTE_*` están duplicados en las constantes y dentro de `_()`. Una prueba compara los dos.
+- `clasificacion/servicio.py` pasa variables a `_()` en dos puntos. `clasificacion/lote.py` no traduce `MENSAJE_CLASIFICACION_MANUAL_NO_SUSTITUYE`.
+- No se comprobó si cerrar `frappe.confirm` con la X o con Escape llama a la rama «No». Si no la llama, la guarda queda activa hasta recargar; el comportamiento es anterior a este encargo.
+- `cuenta_gasto_proveedor` no tiene llamador en el JS, así que no hubo aviso que revisar.
 
 ### KF-04.4.1 · Entrega y revisión · 2026-12-14
 

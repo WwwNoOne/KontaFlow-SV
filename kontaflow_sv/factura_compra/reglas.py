@@ -17,7 +17,7 @@ from kontaflow_sv.bandeja.reglas import (
 	ErrorTransicionDTE,
 	validar_periodo_editable,
 )
-from kontaflow_sv.clasificacion.reglas import MENSAJE_LOTE_SIN_CLASIFICAR
+from kontaflow_sv.clasificacion.reglas import mensaje_lote_sin_clasificar
 from kontaflow_sv.libro_compras.signos import signo
 from kontaflow_sv.partida.reglas import (
 	CERO,
@@ -25,6 +25,7 @@ from kontaflow_sv.partida.reglas import (
 	MENSAJE_GASTO_POR_CLASIFICAR,
 	redondear_importe,
 )
+from kontaflow_sv.util_traduccion import _
 
 DOCTYPE_FACTURA_COMPRA = "Purchase Invoice"
 DOCTYPE_DTE_COMPRA = "KontaFlow DTE Compra"
@@ -79,6 +80,11 @@ MENSAJE_LOTE_APROBADO_SIN_BORRADOR = "Está en «Aprobado» pero no tiene una fa
 MENSAJE_LOTE_CON_ADVERTENCIAS = "Tiene advertencias; revíselo y apruébelo de uno en uno."
 MENSAJE_LOTE_GASTO_POR_CLASIFICAR = "El gasto iría a «Gastos por clasificar»; asigne la cuenta de gasto al proveedor o apruébelo de uno en uno."
 MENSAJE_LOTE_ERROR_INESPERADO = "Error inesperado al procesar el DTE; quedó registrado para revisión."
+
+
+def mensaje_lote_error_inesperado() -> str:
+	"""Devuelve el mensaje traducible para un error inesperado en operaciones por lote."""
+	return _("Error inesperado al procesar el DTE; quedó registrado para revisión.")
 
 
 class ErrorMapeoFactura(ValueError):
@@ -624,14 +630,14 @@ def motivo_no_elegible(
 	"""
 	estado_limpio = _texto_limpio(estado)
 	if estado_limpio == ESTADO_CONTABILIZADO:
-		return MENSAJE_LOTE_YA_CONTABILIZADO
+		return _("Ya está contabilizado.")
 	if estado_limpio == ESTADO_DESCARTADO:
-		return MENSAJE_LOTE_DESCARTADO
+		return _("Está descartado.")
 	if estado_limpio == ESTADO_APROBADO:
 		if not _texto_limpio(factura_compra) or factura_docstatus != 0:
-			return MENSAJE_LOTE_APROBADO_SIN_BORRADOR
+			return _("Está en «Aprobado» pero no tiene una factura de compra en borrador.")
 	elif estado_limpio not in ESTADOS_POR_REVISAR:
-		return f"El estado «{estado_limpio}» no es elegible para aprobar en lote."
+		return _("El estado «{0}» no es elegible para aprobar en lote.").format(estado_limpio)
 
 	if periodo and estado_periodo:
 		try:
@@ -640,26 +646,26 @@ def motivo_no_elegible(
 			return str(exc)
 
 	if _tiene_advertencias(advertencias):
-		return MENSAJE_LOTE_CON_ADVERTENCIAS
+		return _("Tiene advertencias; revíselo y apruébelo de uno en uno.")
 
 	if not clasificada:
-		return MENSAJE_LOTE_SIN_CLASIFICAR
+		return mensaje_lote_sin_clasificar()
 
 	if partida is None:
-		return "No se pudo calcular la partida del DTE."
+		return _("No se pudo calcular la partida del DTE.")
 
 	if partida.get("estado") != ESTADO_CUADRADA:
 		problemas = [_texto_limpio(p) for p in (partida.get("problemas") or ()) if _texto_limpio(p)]
 		if problemas:
 			return " ".join(problemas)
-		return "La partida del DTE no está cuadrada."
+		return _("La partida del DTE no está cuadrada.")
 
 	avisos = [_texto_limpio(a) for a in (partida.get("avisos") or ()) if _texto_limpio(a)]
 	if avisos:
-		traducidos = [
-			MENSAJE_LOTE_GASTO_POR_CLASIFICAR if aviso == MENSAJE_GASTO_POR_CLASIFICAR else aviso
-			for aviso in avisos
-		]
+		mensaje_gasto = _(
+			"El gasto iría a «Gastos por clasificar»; asigne la cuenta de gasto al proveedor o apruébelo de uno en uno."
+		)
+		traducidos = [mensaje_gasto if aviso == MENSAJE_GASTO_POR_CLASIFICAR else aviso for aviso in avisos]
 		return " ".join(traducidos)
 
 	return None

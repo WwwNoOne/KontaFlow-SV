@@ -10,6 +10,7 @@ from kontaflow_sv.bandeja.reglas import (
 	ErrorTransicionDTE,
 	validar_periodo_editable,
 )
+from kontaflow_sv.util_traduccion import _
 
 CODIGO_NO_DEDUCIBLE = "9"
 OPCION_NO_DEDUCIBLE = "9 - No deducible o institución pública"
@@ -90,6 +91,13 @@ MENSAJE_SIN_CLASIFICAR_CONTABILIZAR = (
 	"antes de contabilizarla."
 )
 MENSAJE_LOTE_SIN_CLASIFICAR = "Sin clasificar para los anexos; clasifíquelo antes de aprobarlo."
+
+
+def mensaje_lote_sin_clasificar() -> str:
+	"""Devuelve el motivo traducible para DTE sin clasificar en aprobación por lote."""
+	return _("Sin clasificar para los anexos; clasifíquelo antes de aprobarlo.")
+
+
 MENSAJE_CLASIFICAR_DESCARTADO = "No puede clasificar un DTE descartado; restáurelo primero."
 MENSAJE_CLASIFICACION_MANUAL_NO_SUSTITUYE = "Tiene una clasificación manual; no se sustituye."
 MENSAJE_SIN_CLASIFICACION_POR_DEFECTO = (

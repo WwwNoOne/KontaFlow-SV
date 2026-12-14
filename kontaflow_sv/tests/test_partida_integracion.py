@@ -179,6 +179,8 @@ class TestPartidaCompraIntegracion(IntegrationTestCase):
 
 		def _has_permission_sin_account(doctype, *args, **kwargs):
 			if doctype == "Account":
+				if kwargs.get("throw"):
+					raise frappe.PermissionError("Sin permiso sobre Account")
 				return False
 			return has_permission_original(doctype, *args, **kwargs)
 

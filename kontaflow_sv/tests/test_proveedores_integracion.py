@@ -15,6 +15,7 @@ from kontaflow_sv.patches import (
 from kontaflow_sv.patches import (
 	v0_kf09_2_proveedor_en_dte_compra as parche_dte_proveedor,
 )
+from kontaflow_sv.proveedores import servicio as proveedores_servicio
 from kontaflow_sv.tests.fixtures import FixturesDePrueba, fse_con_importes
 from kontaflow_sv.tests.utilidades import construir_ccf
 
@@ -572,7 +573,125 @@ class TestProveedoresIntegracion(IntegrationTestCase):
 		try:
 			res_ok = api.cuenta_gasto_proveedor(sup_permitido.name, self.emp1.name)
 			self.assertIn("cuenta", res_ok)
-			with self.assertRaises(frappe.PermissionError):
+			with self.assertRaises(frappe.PermissionError) as ctx_restringido:
 				api.cuenta_gasto_proveedor(sup_restringido.name, self.emp1.name)
+			with self.assertRaises(frappe.PermissionError) as ctx_inexistente:
+				api.cuenta_gasto_proveedor(f"SUP NO EXISTE {self.token}", self.emp1.name)
+			self.assertEqual(str(ctx_restringido.exception), "No tiene acceso al proveedor indicado.")
+			self.assertEqual(str(ctx_restringido.exception), str(ctx_inexistente.exception))
 		finally:
 			frappe.set_user("Administrator")
+
+	def test_proveedores_sin_normalizar_con_documento_encuentra_candidatos_con_guiones_y_espacios(self):
+		"""Mutación que detecta: romper la equivalencia de ``_proveedores_sin_normalizar_con_documento`` con guiones o espacios
+		(incluido el espacio duro U+00A0). Es una prueba de equivalencia: también pasa si se lee todo
+		sin prefiltro; el prefiltro lo fija ``test_proveedores_sin_normalizar_filtra_por_documento_en_sql``."""
+		nit = self._nit_unico(119)
+		nit_otro = self._nit_unico(120)
+		nit_guiones = f"{nit[:4]}-{nit[4:10]}-{nit[10:13]}-{nit[13:]}"
+		nit_espacios = f" {nit[:4]} {nit[4:10]} {nit[10:13]} {nit[13:]} "
+
+		sup_guiones = frappe.get_doc(
+			{"doctype": "Supplier", "supplier_name": f"SUP PEND GUION {self.token}"}
+		).insert(ignore_permissions=True)
+		sup_espacios = frappe.get_doc(
+			{"doctype": "Supplier", "supplier_name": f"SUP PEND ESP {self.token}"}
+		).insert(ignore_permissions=True)
+		sup_otro = frappe.get_doc(
+			{"doctype": "Supplier", "supplier_name": f"SUP PEND OTRO {self.token}"}
+		).insert(ignore_permissions=True)
+		sup_letras = frappe.get_doc(
+			{"doctype": "Supplier", "supplier_name": f"SUP PEND LETRAS {self.token}"}
+		).insert(ignore_permissions=True)
+		# Espacio duro (U+00A0), típico de copiar y pegar: Python lo trata como separador y el
+		# prefiltro SQL (que quita todo lo que no es dígito) también.
+		sup_nbsp = frappe.get_doc(
+			{"doctype": "Supplier", "supplier_name": f"SUP PEND NBSP {self.token}"}
+		).insert(ignore_permissions=True)
+
+		frappe.db.set_value(
+			"Supplier",
+			sup_guiones.name,
+			{"tax_id": nit_guiones, "kf_documento_normalizado": None},
+			update_modified=False,
+		)
+		frappe.db.set_value(
+			"Supplier",
+			sup_espacios.name,
+			{"tax_id": nit_espacios, "kf_documento_normalizado": None},
+			update_modified=False,
+		)
+		frappe.db.set_value(
+			"Supplier",
+			sup_otro.name,
+			{"tax_id": nit_otro, "kf_documento_normalizado": None},
+			update_modified=False,
+		)
+		frappe.db.set_value(
+			"Supplier",
+			sup_letras.name,
+			{"tax_id": f"NIT-{nit}", "kf_documento_normalizado": None},
+			update_modified=False,
+		)
+
+		frappe.db.set_value(
+			"Supplier",
+			sup_nbsp.name,
+			{"tax_id": f"{nit[:4]}\u00a0{nit[4:]}", "kf_documento_normalizado": None},
+			update_modified=False,
+		)
+
+		encontrados = proveedores_servicio._proveedores_sin_normalizar_con_documento(nit)
+		self.assertEqual(encontrados, sorted([sup_guiones.name, sup_espacios.name, sup_nbsp.name]))
+
+	def test_editar_supplier_existente_cuyo_documento_choca_con_otro_se_rechaza(self):
+		"""Mutación que detecta: no validar duplicados de documento al editar un ``Supplier`` existente."""
+		nit = self._nit_unico(121)
+		nit_guiones = f"{nit[:4]}-{nit[4:10]}-{nit[10:13]}-{nit[13:]}"
+		sup_1 = frappe.get_doc(
+			{
+				"doctype": "Supplier",
+				"supplier_name": f"SUP EXISTENTE 1 {self.token}",
+				"tax_id": nit,
+			}
+		).insert(ignore_permissions=True)
+		sup_2 = frappe.get_doc(
+			{
+				"doctype": "Supplier",
+				"supplier_name": f"SUP EXISTENTE 2 {self.token}",
+			}
+		).insert(ignore_permissions=True)
+
+		sup_2.tax_id = nit_guiones
+		with self.assertRaises(frappe.ValidationError) as ctx:
+			sup_2.save(ignore_permissions=True)
+		self.assertIn(
+			f"Ya existe el proveedor «{sup_1.name}» con el documento {nit}; use ese registro. "
+			"Corrija el NIT o el documento del proveedor duplicado, o deshabilite uno de los dos, "
+			"y vuelva a intentarlo.",
+			str(ctx.exception),
+		)
+
+	def test_editar_supplier_sin_cambiar_su_documento_no_choca_consigo_mismo(self):
+		"""Mutación que detecta: omitir la exclusión ``name != doc.name`` o fallar al re-guardar un ``Supplier`` existente."""
+		nit = self._nit_unico(122)
+		sup = frappe.get_doc(
+			{
+				"doctype": "Supplier",
+				"supplier_name": f"SUP PROPIO {self.token}",
+				"tax_id": nit,
+			}
+		).insert(ignore_permissions=True)
+		self.assertEqual(sup.kf_documento_normalizado, nit)
+
+		# Caso 1: editar otro campo con kf_documento_normalizado ya poblado
+		sup.kf_nrc = "1234567"
+		sup.save(ignore_permissions=True)
+		self.assertEqual(frappe.db.get_value("Supplier", sup.name, "kf_documento_normalizado"), nit)
+
+		# Caso 2: registro sin normalizar cuyo tax_id coincide consigo mismo al guardar
+		frappe.db.set_value("Supplier", sup.name, "kf_documento_normalizado", None, update_modified=False)
+		sup.reload()
+		sup.kf_nrc = "7654321"
+		sup.save(ignore_permissions=True)
+		self.assertEqual(frappe.db.get_value("Supplier", sup.name, "kf_documento_normalizado"), nit)

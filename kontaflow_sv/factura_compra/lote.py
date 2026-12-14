@@ -14,17 +14,16 @@ from kontaflow_sv.factura_compra.reglas import (
 	DOCTYPE_DTE_COMPRA,
 	DOCTYPE_FACTURA_COMPRA,
 	MAX_DTE_POR_TANDA,
-	MENSAJE_LOTE_ERROR_INESPERADO,
 	RESULTADO_CONTABILIZADO,
 	RESULTADO_ERROR,
 	RESULTADO_OMITIDO,
 	RESULTADO_RECHAZADO,
 	ErrorLoteFactura,
+	mensaje_lote_error_inesperado,
 	motivo_no_elegible,
 	normalizar_lista_dtes_lote,
 )
 from kontaflow_sv.factura_compra.servicio import crear_factura_compra
-from kontaflow_sv.ingesta.servicio import _tiene_acceso
 from kontaflow_sv.partida.servicio import calcular_partida_dte
 from kontaflow_sv.periodo.servicio import mensaje_conflicto_concurrente
 from kontaflow_sv.util_lote import limpiar_message_log, validar_acceso_tanda
@@ -58,10 +57,7 @@ def _validar_acceso_tanda(dtes_unicos: list[str]) -> dict[str, Any]:
 	"""Verifica rol, lectura y acceso a la empresa de todos los DTE antes de tocar ninguno."""
 	return validar_acceso_tanda(
 		dtes_unicos,
-		mensaje_sin_permiso="Su rol no tiene permiso para aprobar y contabilizar DTE de compra.",
-		modulo_frappe=frappe,
-		traducir=_,
-		tiene_acceso_fn=_tiene_acceso,
+		mensaje_sin_permiso=_("Su rol no tiene permiso para aprobar y contabilizar DTE de compra."),
 	)
 
 
@@ -199,7 +195,7 @@ def aprobar_lote_dte_compra(dtes: list | str) -> list[dict[str, Any]]:
 					proveedor,
 					RESULTADO_ERROR,
 					None,
-					MENSAJE_LOTE_ERROR_INESPERADO,
+					mensaje_lote_error_inesperado(),
 				)
 			)
 		else:

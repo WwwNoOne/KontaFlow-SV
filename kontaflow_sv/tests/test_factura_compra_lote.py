@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 
+from kontaflow_sv import util_lote
 from kontaflow_sv.bandeja.reglas import (
 	ESTADO_APROBADO,
 	ESTADO_CONTABILIZADO,
@@ -311,13 +312,23 @@ class TestAprobarLoteSimulado(unittest.TestCase):
 			clasif_tipo_costo_gasto="2 - Gastos de administración sin donación",
 		)
 		info_periodo = frappe._dict(name="EMP-2026-10", estado="Abierto", titulo="Octubre 2026")
-		ff.db.get_value.side_effect = [cabecera, info_periodo]
+
+		def _get_value(doctype, name, fieldname=None, **_kw):
+			if doctype == "KontaFlow DTE Compra" and name == "DTE-1":
+				return cabecera
+			if doctype == "KontaFlow Periodo" and name == "EMP-2026-10":
+				return info_periodo
+			return None
+
+		ff.db.get_value.side_effect = _get_value
 		ff.get_doc.return_value = doc_dte
 
 		with (
 			patch.object(modulo_lote, "frappe", ff),
 			patch.object(modulo_lote, "_", side_effect=lambda s, *_a, **_kw: s),
-			patch.object(modulo_lote, "_tiene_acceso", return_value=True),
+			patch.object(util_lote, "frappe", ff),
+			patch.object(util_lote, "_", side_effect=lambda s, *_a, **_kw: s),
+			patch.object(util_lote, "_tiene_acceso", return_value=True),
 			patch.object(modulo_lote, "calcular_partida_dte", return_value=(_partida_ok(), "USD")),
 			patch.object(modulo_lote, "crear_factura_compra", side_effect=frappe.QueryDeadlockError()),
 			patch.object(
@@ -366,13 +377,29 @@ class TestAprobarLoteSimulado(unittest.TestCase):
 			emisor_nombre="Prov 2",
 			proveedor="Prov 2",
 		)
-		ff.db.get_value.side_effect = [cab1, cab2, None]
-		ff.get_doc.side_effect = [RuntimeError("Fallo simulado"), doc2]
+		cabeceras_por_nombre = {"DTE-1": cab1, "DTE-2": cab2}
+
+		def _get_value(doctype, name, fieldname=None, **_kw):
+			if doctype == "KontaFlow DTE Compra":
+				return cabeceras_por_nombre.get(name)
+			return None
+
+		def _get_doc(doctype, name):
+			if doctype == "KontaFlow DTE Compra" and name == "DTE-1":
+				raise RuntimeError("Fallo simulado")
+			if doctype == "KontaFlow DTE Compra" and name == "DTE-2":
+				return doc2
+			raise AssertionError(f"get_doc inesperado: {doctype} {name}")
+
+		ff.db.get_value.side_effect = _get_value
+		ff.get_doc.side_effect = _get_doc
 
 		with (
 			patch.object(modulo_lote, "frappe", ff),
 			patch.object(modulo_lote, "_", side_effect=lambda s, *_a, **_kw: s),
-			patch.object(modulo_lote, "_tiene_acceso", return_value=True),
+			patch.object(util_lote, "frappe", ff),
+			patch.object(util_lote, "_", side_effect=lambda s, *_a, **_kw: s),
+			patch.object(util_lote, "_tiene_acceso", return_value=True),
 		):
 			salida = modulo_lote.aprobar_lote_dte_compra(["DTE-1", "DTE-2"])
 
@@ -410,13 +437,32 @@ class TestAprobarLoteSimulado(unittest.TestCase):
 		info_periodo = frappe._dict(name="EMP-2026-10", estado="Abierto", titulo="Octubre 2026")
 		factura_mock = MagicMock()
 		factura_mock.name = "PINV-1"
-		ff.db.get_value.side_effect = [cab, info_periodo, 0]
-		ff.get_doc.side_effect = [doc_dte, factura_mock]
+
+		def _get_value(doctype, name, fieldname=None, **_kw):
+			if doctype == "KontaFlow DTE Compra" and name == "DTE-1":
+				return cab
+			if doctype == "KontaFlow Periodo" and name == "EMP-2026-10":
+				return info_periodo
+			if doctype == "Purchase Invoice" and name == "PINV-1" and fieldname == "docstatus":
+				return 0
+			return None
+
+		def _get_doc(doctype, name):
+			if doctype == "KontaFlow DTE Compra" and name == "DTE-1":
+				return doc_dte
+			if doctype == "Purchase Invoice" and name == "PINV-1":
+				return factura_mock
+			raise AssertionError(f"get_doc inesperado: {doctype} {name}")
+
+		ff.db.get_value.side_effect = _get_value
+		ff.get_doc.side_effect = _get_doc
 
 		with (
 			patch.object(modulo_lote, "frappe", ff),
 			patch.object(modulo_lote, "_", side_effect=lambda s, *_a, **_kw: s),
-			patch.object(modulo_lote, "_tiene_acceso", return_value=True),
+			patch.object(util_lote, "frappe", ff),
+			patch.object(util_lote, "_", side_effect=lambda s, *_a, **_kw: s),
+			patch.object(util_lote, "_tiene_acceso", return_value=True),
 			patch.object(modulo_lote, "calcular_partida_dte", return_value=(_partida_ok(), "USD")),
 		):
 			salida = modulo_lote.aprobar_lote_dte_compra(["DTE-1"])

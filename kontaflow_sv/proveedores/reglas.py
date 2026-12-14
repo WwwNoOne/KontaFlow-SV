@@ -341,7 +341,11 @@ def resolver_documento_normalizado_manual(
 
 	existente = buscar_otro_por_documento(doc_norm)
 	if existente:
-		return None, (f"Ya existe el proveedor «{existente}» con el documento {doc_norm}; use ese registro.")
+		return None, (
+			f"Ya existe el proveedor «{existente}» con el documento {doc_norm}; use ese registro. "
+			"Corrija el NIT o el documento del proveedor duplicado, o deshabilite uno de los dos, "
+			"y vuelva a intentarlo."
+		)
 	return doc_norm, None
 
 

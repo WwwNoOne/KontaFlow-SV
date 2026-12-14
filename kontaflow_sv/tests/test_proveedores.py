@@ -623,3 +623,69 @@ class TestChoqueIndiceUnicoYLimpiezaAcotada(unittest.TestCase):
 
 		self.assertEqual(borrados, 0)
 		mock_borrar.assert_not_called()
+
+
+class TestMenoresProveedoresKFM3(unittest.TestCase):
+	"""Pruebas unitarias para los puntos 22, 23 y 24 de KF-M3."""
+
+	def test_mensaje_proveedor_duplicado_explica_como_resolverlo(self):
+		"""Mutación que detecta: omitir la instrucción de cómo depurar en el mensaje de proveedor duplicado."""
+		from kontaflow_sv.proveedores.reglas import resolver_documento_normalizado_manual
+
+		doc_norm, error = resolver_documento_normalizado_manual(
+			None,
+			"0614-123456-789-0",
+			lambda _doc: "SUP-EXISTENTE",
+		)
+		self.assertIsNone(doc_norm)
+		self.assertEqual(
+			error,
+			"Ya existe el proveedor «SUP-EXISTENTE» con el documento 06141234567890; use ese registro. "
+			"Corrija el NIT o el documento del proveedor duplicado, o deshabilite uno de los dos, "
+			"y vuelva a intentarlo.",
+		)
+
+	def test_cuenta_gasto_proveedor_mismo_error_si_no_existe_o_sin_permiso(self):
+		"""Mutación que detecta: distinguir DoesNotExistError o un mensaje distinto cuando el proveedor no existe."""
+		frappe_falso = MagicMock()
+		frappe_falso.PermissionError = frappe.PermissionError
+		frappe_falso.ValidationError = frappe.ValidationError
+		frappe_falso.DoesNotExistError = frappe.DoesNotExistError
+		frappe_falso.throw.side_effect = lambda msg, exc=frappe.ValidationError, **_kw: (_ for _ in ()).throw(
+			exc(msg)
+		)
+
+		with (
+			patch.object(proveedores_servicio, "frappe", frappe_falso),
+			patch.object(proveedores_servicio, "_", side_effect=lambda s: s),
+			patch.object(proveedores_servicio, "_tiene_acceso", return_value=True),
+		):
+			# Caso 1: proveedor no existe
+			frappe_falso.db.exists.return_value = False
+			frappe_falso.has_permission.return_value = True
+			with self.assertRaises(frappe.PermissionError) as ctx_no_existe:
+				proveedores_servicio.cuenta_gasto_proveedor("SUP-INEXISTENTE", "Empresa A")
+
+			# Caso 2: proveedor existe pero sin permiso de lectura
+			frappe_falso.db.exists.return_value = True
+			frappe_falso.has_permission.return_value = False
+			with self.assertRaises(frappe.PermissionError) as ctx_sin_permiso:
+				proveedores_servicio.cuenta_gasto_proveedor("SUP-RESTRINGIDO", "Empresa A")
+
+		self.assertEqual(str(ctx_no_existe.exception), "No tiene acceso al proveedor indicado.")
+		self.assertEqual(str(ctx_no_existe.exception), str(ctx_sin_permiso.exception))
+
+	def test_proveedores_sin_normalizar_filtra_por_documento_en_sql(self):
+		"""Mutación que detecta: leer todos los proveedores pendientes sin filtrar por doc_norm en SQL."""
+		frappe_falso = MagicMock()
+		frappe_falso.db.sql.return_value = [
+			{"name": "SUP-1", "tax_id": "0614-123456-789-0"},
+		]
+		with patch.object(proveedores_servicio, "frappe", frappe_falso):
+			res = proveedores_servicio._proveedores_sin_normalizar_con_documento("06141234567890")
+
+		self.assertEqual(res, ["SUP-1"])
+		frappe_falso.db.sql.assert_called_once()
+		sql, params = frappe_falso.db.sql.call_args.args
+		self.assertIn("REGEXP_REPLACE(`tax_id`, '[^0-9]', '') = %(doc_norm)s", sql)
+		self.assertEqual(params, {"doc_norm": "06141234567890"})

@@ -612,17 +612,18 @@ class TestPartidaCompraReglas(unittest.TestCase):
 		self.assertEqual(lineas["iva_credito"]["haber"], D("5.85"))
 
 	def test_construir_partida_sin_cuentas_usa_none_por_defecto(self):
-		"""Mutación que detecta: fallar al omitir ``cuentas`` o pasar ``cuentas=None``."""
-		partida = construir_partida_compra(
-			"03",
-			{
-				"sub_total": D("10.00"),
-				"iva": D("1.30"),
-				"monto_total_operacion": D("11.30"),
-				"total_pagar": D("11.30"),
-			},
-		)
-		self.assertEqual(partida["estado"], ESTADO_INCOMPLETA)
-		self.assertTrue(partida["cuadra"])
-		self.assertFalse(partida["completa"])
-		self.assertEqual(len(partida["problemas"]), 3)
+		"""Mutación que detecta: fallar al omitir ``cuentas`` o al pasar ``cuentas=None`` explícitamente."""
+		importes = {
+			"sub_total": D("10.00"),
+			"iva": D("1.30"),
+			"monto_total_operacion": D("11.30"),
+			"total_pagar": D("11.30"),
+		}
+		for partida in (
+			construir_partida_compra("03", importes),
+			construir_partida_compra("03", importes, cuentas=None),
+		):
+			self.assertEqual(partida["estado"], ESTADO_INCOMPLETA)
+			self.assertTrue(partida["cuadra"])
+			self.assertFalse(partida["completa"])
+			self.assertEqual(len(partida["problemas"]), 3)

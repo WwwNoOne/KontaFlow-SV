@@ -489,7 +489,11 @@ class TestFacturaCompraIntegracion(IntegrationTestCase):
 		cambiar_estado_dte(dte_descartado, "Descartado", "Duplicado de prueba")
 		with self.assertRaises(frappe.ValidationError) as ctx:
 			api.crear_factura_compra(dte_descartado)
-		self.assertIn("Descartado", str(ctx.exception))
+		self.assertIn(
+			"No puede crear la factura de compra de un DTE en estado «Descartado»; "
+			"solo se admiten DTE en «Recibido» o «En revisión».",
+			str(ctx.exception),
+		)
 
 	def test_rechazo_al_crear_periodo_declarado(self):
 		"""Mutación que detecta: permitir crear factura cuando el período del DTE está «Declarado»."""
@@ -499,7 +503,10 @@ class TestFacturaCompraIntegracion(IntegrationTestCase):
 		try:
 			with self.assertRaises(frappe.ValidationError) as ctx:
 				api.crear_factura_compra(dte_per)
-			self.assertIn("Declarado", str(ctx.exception))
+			self.assertIn(
+				f"No puede modificar este DTE porque el período Octubre 2026 ({periodo}) está en estado «Declarado».",
+				str(ctx.exception),
+			)
 		finally:
 			frappe.db.set_value("KontaFlow Periodo", periodo, "estado", "Abierto", update_modified=False)
 
@@ -746,7 +753,10 @@ class TestFacturaCompraIntegracion(IntegrationTestCase):
 		try:
 			with self.assertRaises(frappe.ValidationError) as ctx:
 				pi.submit()
-			self.assertIn("Declarado", str(ctx.exception))
+			self.assertIn(
+				f"No puede modificar este DTE porque el período Octubre 2026 ({periodo}) está en estado «Declarado».",
+				str(ctx.exception),
+			)
 		finally:
 			frappe.db.set_value("KontaFlow Periodo", periodo, "estado", "Abierto", update_modified=False)
 
@@ -761,7 +771,10 @@ class TestFacturaCompraIntegracion(IntegrationTestCase):
 		try:
 			with self.assertRaises(frappe.ValidationError) as ctx:
 				pi.cancel()
-			self.assertIn("Declarado", str(ctx.exception))
+			self.assertIn(
+				f"No puede modificar este DTE porque el período Octubre 2026 ({periodo}) está en estado «Declarado».",
+				str(ctx.exception),
+			)
 		finally:
 			frappe.db.set_value("KontaFlow Periodo", periodo, "estado", "Abierto", update_modified=False)
 
@@ -774,7 +787,10 @@ class TestFacturaCompraIntegracion(IntegrationTestCase):
 		try:
 			with self.assertRaises(frappe.ValidationError) as ctx:
 				frappe.delete_doc("Purchase Invoice", res["factura"])
-			self.assertIn("Declarado", str(ctx.exception))
+			self.assertIn(
+				f"No puede modificar este DTE porque el período Octubre 2026 ({periodo}) está en estado «Declarado».",
+				str(ctx.exception),
+			)
 		finally:
 			frappe.db.set_value("KontaFlow Periodo", periodo, "estado", "Abierto", update_modified=False)
 

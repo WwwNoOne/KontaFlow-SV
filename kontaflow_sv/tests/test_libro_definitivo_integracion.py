@@ -12,7 +12,6 @@ from io import BytesIO
 from unittest.mock import patch
 
 import frappe
-from frappe.core.doctype.file.file import File
 from frappe.desk.query_report import run as run_report
 from frappe.tests import IntegrationTestCase
 from openpyxl import load_workbook
@@ -163,24 +162,32 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 		filas_bor = [f for f in res_bor["result"] if f.get("name")]
 		self.assertEqual(len(filas_bor), 2)
 
-	# 4. Bloqueos al declarar
-	def test_bloqueos_al_declarar_pendiente_sin_clasificar_y_factura_cancelada(self):
-		"""Mutación que detecta: quitar cualquiera de los 3 bloqueos al declarar en cambiar_estado_periodo."""
-		dte_recibido = self._ingestar(30, "2025-03-05", gravada="100.00")
+	# 4a. Bloqueo al declarar por DTE sin contabilizar
+	def test_bloqueo_al_declarar_dte_pendiente(self):
+		"""Mutación que detecta: quitar el bloqueo de DTE sin contabilizar al declarar en cambiar_estado_periodo."""
+		self._ingestar(30, "2025-03-05", gravada="100.00")
 		marzo = f"{self.abbr_a}-2025-03"
 		periodo_servicio.cambiar_estado_periodo(marzo, "En revisión")
 
-		# 4a. DTE recibido -> bloquea
 		with self.assertRaises(frappe.ValidationError) as ctx_pend:
 			periodo_servicio.cambiar_estado_periodo(marzo, "Declarado", confirmacion="Marzo 2025")
-		self.assertIn("Hay 1 DTE sin contabilizar en el período (1 recibido).", str(ctx_pend.exception))
+		self.assertIn(
+			"Hay 1 DTE sin contabilizar en el período (1 recibido). "
+			"Contabilícelo o descártelo antes de declarar el período.",
+			str(ctx_pend.exception),
+		)
 		self.assertEqual(frappe.db.get_value(DOCTYPE_PERIODO, marzo, "estado"), "En revisión")
 
-		# 4b. Contabilizado sin clasificar (simulado por BD como dato anterior a KF-05-6) -> bloquea
-		pi_name = marcar_dte_contabilizado_para_prueba(dte_recibido, clasificacion=CLASIF_GASTO)
+	# 4b. Bloqueo al declarar por DTE contabilizado sin clasificar
+	def test_bloqueo_al_declarar_contabilizado_sin_clasificar(self):
+		"""Mutación que detecta: quitar el bloqueo de DTE contabilizados sin clasificar al declarar."""
+		dte = self._ingestar(31, "2025-03-06", gravada="100.00")
+		marzo = f"{self.abbr_a}-2025-03"
+		periodo_servicio.cambiar_estado_periodo(marzo, "En revisión")
+		marcar_dte_contabilizado_para_prueba(dte, clasificacion=CLASIF_GASTO)
 		frappe.db.set_value(
 			DOCTYPE_DTE,
-			dte_recibido,
+			dte,
 			{
 				"clasif_origen": ORIGEN_SIN_CLASIFICAR,
 				"clasif_tipo_operacion": "",
@@ -190,27 +197,32 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 			},
 			update_modified=False,
 		)
+
 		with self.assertRaises(frappe.ValidationError) as ctx_clasif:
 			periodo_servicio.cambiar_estado_periodo(marzo, "Declarado", confirmacion="Marzo 2025")
-		self.assertIn("Hay 1 DTE contabilizado sin clasificar para los anexos.", str(ctx_clasif.exception))
-
-		# 4c. Contabilizado con factura cancelada -> bloquea
-		frappe.db.set_value(
-			DOCTYPE_DTE,
-			dte_recibido,
-			{
-				"clasif_origen": "Manual",
-				"clasif_tipo_operacion": CLASIF_GASTO[0],
-				"clasif_clasificacion": CLASIF_GASTO[1],
-				"clasif_sector": CLASIF_GASTO[2],
-				"clasif_tipo_costo_gasto": CLASIF_GASTO[3],
-			},
-			update_modified=False,
+		self.assertIn(
+			"Hay 1 DTE contabilizado sin clasificar para los anexos. "
+			"Clasifíquelo antes de declarar el período.",
+			str(ctx_clasif.exception),
 		)
+		self.assertEqual(frappe.db.get_value(DOCTYPE_PERIODO, marzo, "estado"), "En revisión")
+
+	# 4c. Bloqueo al declarar por DTE contabilizado con factura cancelada
+	def test_bloqueo_al_declarar_contabilizado_con_factura_cancelada(self):
+		"""Mutación que detecta: quitar el bloqueo de DTE contabilizados sin factura validada al declarar."""
+		dte = self._ingestar(32, "2025-03-07", gravada="100.00")
+		marzo = f"{self.abbr_a}-2025-03"
+		periodo_servicio.cambiar_estado_periodo(marzo, "En revisión")
+		pi_name = marcar_dte_contabilizado_para_prueba(dte, clasificacion=CLASIF_GASTO)
 		frappe.get_doc("Purchase Invoice", pi_name).cancel()
+
 		with self.assertRaises(frappe.ValidationError) as ctx_fact:
 			periodo_servicio.cambiar_estado_periodo(marzo, "Declarado", confirmacion="Marzo 2025")
-		self.assertIn("Hay 1 DTE contabilizado sin factura de compra validada", str(ctx_fact.exception))
+		self.assertIn(
+			"Hay 1 DTE contabilizado sin factura de compra validada; revíselo antes de declarar el período.",
+			str(ctx_fact.exception),
+		)
+		self.assertEqual(frappe.db.get_value(DOCTYPE_PERIODO, marzo, "estado"), "En revisión")
 
 	# 5. Confirmación escrita
 	def test_confirmacion_escrita_al_declarar_y_cerrar(self):
@@ -284,27 +296,20 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 		self.assertEqual(nombre_desc, archivo_doc.file_name)
 		self.assertEqual(bytes_desc, bytes_congelados)
 
-		# Alterar el archivo en disco (FileV1) o su contenido (FileV2): debe fallar por huella
-		if not archivo_doc.get("blob") and os.path.exists(archivo_doc.get_full_path()):
-			ruta = archivo_doc.get_full_path()
-			with open(ruta, "rb") as f:
-				original = f.read()
-			try:
-				with open(ruta, "wb") as f:
-					f.write(b"archivo alterado en disco")
-				with self.assertRaises(frappe.ValidationError) as ctx_huella:
-					exportacion.generar_libro_compras(self.empresa_a, marzo, MODO_DEFINITIVO)
-				self.assertIn(exportacion.MENSAJE_HUELLA_CONGELADO, str(ctx_huella.exception))
-			finally:
-				with open(ruta, "wb") as f:
-					f.write(original)
-		else:
-			with (
-				patch.object(File, "get_content", return_value=b"archivo alterado"),
-				self.assertRaises(frappe.ValidationError) as ctx_huella,
-			):
+		# Alterar el archivo real en disco: debe existir y fallar por huella
+		ruta = archivo_doc.get_full_path()
+		self.assertTrue(os.path.isfile(ruta), f"El archivo congelado no existe en disco: {ruta}")
+		with open(ruta, "rb") as f:
+			original = f.read()
+		try:
+			with open(ruta, "wb") as f:
+				f.write(b"archivo alterado en disco")
+			with self.assertRaises(frappe.ValidationError) as ctx_huella:
 				exportacion.generar_libro_compras(self.empresa_a, marzo, MODO_DEFINITIVO)
 			self.assertIn(exportacion.MENSAJE_HUELLA_CONGELADO, str(ctx_huella.exception))
+		finally:
+			with open(ruta, "wb") as f:
+				f.write(original)
 
 	# 7. Reapertura vacía campos, conserva File histórico y segundo cierre crea segundo File
 	def test_reapertura_y_segundo_cierre_conservan_historico_y_crean_segundo_file(self):
@@ -543,3 +548,51 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 			str(ctx.exception),
 		)
 		self.assertEqual(frappe.db.get_value(DOCTYPE_PERIODO, diciembre, "estado"), "Declarado")
+
+	# 16. Cuadre real sin parchear _calcular_totales_periodo (DTE con company incoherente)
+	def test_bloqueo_cuadre_real_al_cerrar_dte_de_otra_empresa_en_periodo(self):
+		"""Mutación que detecta: omitir el cuadre real entre libro generado (filtrado por empresa) y totales del período."""
+		dte = self._ingestar(95, "2025-08-10", gravada="100.00")
+		agosto = f"{self.abbr_a}-2025-08"
+		marcar_dte_contabilizado_para_prueba(dte, clasificacion=CLASIF_GASTO)
+
+		periodo_servicio.cambiar_estado_periodo(agosto, "En revisión")
+		periodo_servicio.cambiar_estado_periodo(agosto, "Declarado", confirmacion="Agosto 2025")
+
+		# Simula un dato incoherente en BD: el DTE pertenece al período de A, pero su company apunta a B.
+		frappe.db.set_value(DOCTYPE_DTE, dte, "company", self.empresa_b, update_modified=False)
+
+		with self.assertRaises(frappe.ValidationError) as ctx:
+			periodo_servicio.cambiar_estado_periodo(agosto, "Cerrado", confirmacion="Agosto 2025")
+		self.assertIn(
+			"El libro de compras generado (0 filas) no coincide con los totales del período (1 DTE). "
+			"No se puede cerrar.",
+			str(ctx.exception),
+		)
+		self.assertEqual(frappe.db.get_value(DOCTYPE_PERIODO, agosto, "estado"), "Declarado")
+
+	# 17. Permiso de lectura sobre el File privado del libro congelado por /private/files/
+	def test_usuario_empresa_b_no_tiene_permiso_lectura_sobre_file_congelado_empresa_a(self):
+		"""Mutación que detecta: guardar el libro congelado como público o sin adjuntarlo al período protegido por empresa."""
+		dte = self._ingestar(96, "2025-11-15", gravada="100.00")
+		noviembre = f"{self.abbr_a}-2025-11"
+		marcar_dte_contabilizado_para_prueba(dte, clasificacion=CLASIF_GASTO)
+
+		periodo_servicio.cambiar_estado_periodo(noviembre, "En revisión")
+		periodo_servicio.cambiar_estado_periodo(noviembre, "Declarado", confirmacion="Noviembre 2025")
+		periodo_servicio.cambiar_estado_periodo(noviembre, "Cerrado", confirmacion="Noviembre 2025")
+
+		url = frappe.db.get_value(DOCTYPE_PERIODO, noviembre, "libro_compras_archivo")
+		archivo_name = frappe.db.get_value(
+			"File",
+			{"file_url": url, "attached_to_doctype": DOCTYPE_PERIODO, "attached_to_name": noviembre},
+			"name",
+		)
+		self.assertTrue(archivo_name)
+		archivo_doc = frappe.get_doc("File", archivo_name)
+		self.assertEqual(int(archivo_doc.is_private), 1)
+
+		self.assertTrue(frappe.has_permission("File", "read", doc=archivo_doc, user=self.manager_a))
+		self.assertFalse(frappe.has_permission("File", "read", doc=archivo_doc, user=self.manager_b))
+		frappe.set_user(self.manager_b)
+		self.assertFalse(archivo_doc.is_downloadable())

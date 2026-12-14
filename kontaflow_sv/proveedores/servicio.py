@@ -169,7 +169,12 @@ def _proveedores_sin_normalizar_con_documento(doc_norm: str) -> list[str]:
 		f"SELECT `name`, `tax_id` FROM `tab{DOCTYPE_PROVEEDOR}` "
 		"WHERE IFNULL(`kf_documento_normalizado`, '') = '' "
 		"AND IFNULL(`tax_id`, '') != '' "
+		# Prefiltro amplio (quita todo lo que no sea dígito): incluye a cualquier tax_id que la
+		# normalización de Python acepte, sin depender de qué espacios reconoce el motor de
+		# expresiones de MariaDB; proveedores_pendientes_con_documento descarta los que tienen letras.
+		"AND REGEXP_REPLACE(`tax_id`, '[^0-9]', '') = %(doc_norm)s "
 		"ORDER BY `name` ASC",
+		{"doc_norm": doc_norm},
 		as_dict=True,
 	)
 	return proveedores_pendientes_con_documento(filas, doc_norm)
@@ -300,9 +305,10 @@ def cuenta_gasto_proveedor(proveedor: str, company: str) -> dict[str, Any]:
 		frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
 	if not proveedor or not isinstance(proveedor, str):
 		frappe.throw(_("Indique el proveedor."), title=_("Proveedor obligatorio"))
-	if not frappe.db.exists(DOCTYPE_PROVEEDOR, proveedor):
-		frappe.throw(_("El proveedor indicado no existe."), frappe.DoesNotExistError)
-	frappe.has_permission(DOCTYPE_PROVEEDOR, "read", doc=proveedor, throw=True)
+	if not frappe.db.exists(DOCTYPE_PROVEEDOR, proveedor) or not frappe.has_permission(
+		DOCTYPE_PROVEEDOR, "read", doc=proveedor
+	):
+		frappe.throw(_("No tiene acceso al proveedor indicado."), frappe.PermissionError)
 
 	cuenta_propia = frappe.db.get_value(
 		DOCTYPE_PROVEEDOR_CUENTA,

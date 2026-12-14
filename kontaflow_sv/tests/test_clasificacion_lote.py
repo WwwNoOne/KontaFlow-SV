@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 
+from kontaflow_sv import util_lote
 from kontaflow_sv.bandeja.reglas import ESTADO_RECIBIDO
 from kontaflow_sv.clasificacion import lote as modulo_lote
 from kontaflow_sv.clasificacion.reglas import (
@@ -142,12 +143,24 @@ class TestClasificacionLoteUnit(unittest.TestCase):
 			clasif_tipo_costo_gasto=CLASIF_VALIDA[3],
 		)
 		info_periodo = frappe._dict(name="EMP-2026-10", estado="Abierto", titulo="Octubre 2026")
-		ff.db.get_value.side_effect = [cab, datos_dte, info_periodo]
+
+		def _get_value(doctype, name, fieldname=None, **_kw):
+			if doctype == "KontaFlow DTE Compra" and name == "DTE-1":
+				if isinstance(fieldname, list) and "estado" in fieldname:
+					return datos_dte
+				return cab
+			if doctype == "KontaFlow Periodo" and name == "EMP-2026-10":
+				return info_periodo
+			return None
+
+		ff.db.get_value.side_effect = _get_value
 
 		with (
 			patch.object(modulo_lote, "frappe", ff),
 			patch.object(modulo_lote, "_", side_effect=lambda s, *_a, **_kw: s),
-			patch.object(modulo_lote, "_tiene_acceso", return_value=True),
+			patch.object(util_lote, "frappe", ff),
+			patch.object(util_lote, "_", side_effect=lambda s, *_a, **_kw: s),
+			patch.object(util_lote, "_tiene_acceso", return_value=True),
 			patch.object(modulo_lote, "aplicar_clasificacion_por_defecto_dte") as mock_aplicar,
 		):
 			salida = modulo_lote.aplicar_clasificacion_por_defecto_lote(["DTE-1"])
@@ -179,12 +192,24 @@ class TestClasificacionLoteUnit(unittest.TestCase):
 			clasif_tipo_costo_gasto="",
 		)
 		info_periodo = frappe._dict(name="EMP-2026-10", estado="Abierto", titulo="Octubre 2026")
-		ff.db.get_value.side_effect = [cab, datos_dte, info_periodo]
+
+		def _get_value(doctype, name, fieldname=None, **_kw):
+			if doctype == "KontaFlow DTE Compra" and name == "DTE-1":
+				if isinstance(fieldname, list) and "estado" in fieldname:
+					return datos_dte
+				return cab
+			if doctype == "KontaFlow Periodo" and name == "EMP-2026-10":
+				return info_periodo
+			return None
+
+		ff.db.get_value.side_effect = _get_value
 
 		with (
 			patch.object(modulo_lote, "frappe", ff),
 			patch.object(modulo_lote, "_", side_effect=lambda s, *_a, **_kw: s),
-			patch.object(modulo_lote, "_tiene_acceso", return_value=True),
+			patch.object(util_lote, "frappe", ff),
+			patch.object(util_lote, "_", side_effect=lambda s, *_a, **_kw: s),
+			patch.object(util_lote, "_tiene_acceso", return_value=True),
 			patch.object(
 				modulo_lote,
 				"aplicar_clasificacion_por_defecto_dte",
@@ -226,17 +251,18 @@ class TestClasificacionLoteUnit(unittest.TestCase):
 			clasif_tipo_costo_gasto="",
 		)
 		periodo_ok = frappe._dict(name="EMP-2026-10", estado="Abierto", titulo="Octubre 2026")
-		ff.db.get_value.side_effect = [
-			cab1,
-			cab2,
-			cab3,
-			dte_sin,
-			periodo_ok,
-			dte_sin,
-			periodo_ok,
-			dte_sin,
-			periodo_ok,
-		]
+		cabeceras_por_nombre = {"DTE-1": cab1, "DTE-2": cab2, "DTE-3": cab3}
+
+		def _get_value(doctype, name, fieldname=None, **_kw):
+			if doctype == "KontaFlow DTE Compra":
+				if isinstance(fieldname, list) and "estado" in fieldname:
+					return dte_sin
+				return cabeceras_por_nombre.get(name)
+			if doctype == "KontaFlow Periodo" and name == "EMP-2026-10":
+				return periodo_ok
+			return None
+
+		ff.db.get_value.side_effect = _get_value
 
 		def servicio_falso(dte_name, *_args, **_kwargs):
 			if dte_name == "DTE-1":
@@ -256,7 +282,9 @@ class TestClasificacionLoteUnit(unittest.TestCase):
 		with (
 			patch.object(modulo_lote, "frappe", ff),
 			patch.object(modulo_lote, "_", side_effect=lambda s, *_a, **_kw: s),
-			patch.object(modulo_lote, "_tiene_acceso", return_value=True),
+			patch.object(util_lote, "frappe", ff),
+			patch.object(util_lote, "_", side_effect=lambda s, *_a, **_kw: s),
+			patch.object(util_lote, "_tiene_acceso", return_value=True),
 			patch.object(modulo_lote, "clasificar_dte_compra", side_effect=servicio_falso),
 			patch.object(
 				modulo_lote,
