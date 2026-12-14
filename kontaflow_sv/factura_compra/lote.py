@@ -9,6 +9,7 @@ from frappe import _
 
 from kontaflow_sv.bandeja.reglas import ESTADO_APROBADO, ESTADOS_POR_REVISAR, ROLES_REVISION
 from kontaflow_sv.bandeja.servicio import DOCTYPE_PERIODO
+from kontaflow_sv.clasificacion.reglas import esta_clasificada
 from kontaflow_sv.factura_compra.reglas import (
 	DOCTYPE_DTE_COMPRA,
 	DOCTYPE_FACTURA_COMPRA,
@@ -142,6 +143,14 @@ def aprobar_lote_dte_compra(dtes: list | str) -> list[dict[str, Any]]:
 			):
 				partida, _moneda = calcular_partida_dte(doc)
 
+			clasificada = esta_clasificada(
+				doc.get("clasif_origen"),
+				doc.get("clasif_tipo_operacion"),
+				doc.get("clasif_clasificacion"),
+				doc.get("clasif_sector"),
+				doc.get("clasif_tipo_costo_gasto"),
+			)
+
 			motivo = motivo_no_elegible(
 				estado=doc.estado,
 				factura_compra=doc.factura_compra,
@@ -150,6 +159,7 @@ def aprobar_lote_dte_compra(dtes: list | str) -> list[dict[str, Any]]:
 				estado_periodo=info_periodo.estado if info_periodo else None,
 				titulo_periodo=info_periodo.titulo if info_periodo else None,
 				advertencias=doc.advertencias,
+				clasificada=clasificada,
 				partida=partida,
 			)
 			if motivo is not None:

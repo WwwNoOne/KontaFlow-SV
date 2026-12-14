@@ -28,6 +28,11 @@ from kontaflow_sv.bandeja.servicio import (
 	_cargar_dte_bloqueado_coherente,
 	_leer_cabecera_dte_autorizado,
 )
+from kontaflow_sv.clasificacion.reglas import (
+	MENSAJE_SIN_CLASIFICAR_APROBAR,
+	MENSAJE_SIN_CLASIFICAR_CONTABILIZAR,
+	esta_clasificada,
+)
 from kontaflow_sv.factura_compra.reglas import (
 	CAMPOS_FACTURA_COMPRA,
 	DOCTYPE_DTE_COMPRA,
@@ -126,6 +131,15 @@ def crear_factura_compra(dte: str) -> dict[str, Any]:
 		proveedor = (doc.proveedor or "").strip()
 		if not proveedor:
 			frappe.throw(_(MENSAJE_SIN_PROVEEDOR_FACTURA), title=_("Proveedor obligatorio"))
+
+		if not esta_clasificada(
+			doc.clasif_origen,
+			doc.clasif_tipo_operacion,
+			doc.clasif_clasificacion,
+			doc.clasif_sector,
+			doc.clasif_tipo_costo_gasto,
+		):
+			frappe.throw(_(MENSAJE_SIN_CLASIFICAR_APROBAR), title=_("Compra sin clasificar"))
 
 		partida, _moneda = calcular_partida_dte(doc)
 		if partida["estado"] != ESTADO_CUADRADA:
@@ -287,6 +301,14 @@ def controlar_factura_antes_de_contabilizar(doc: Any, method: str | None = None)
 					"El indicador de nota de crédito/devolución de la factura no coincide con el tipo de DTE ({0})."
 				).format(dte_doc.tipo_dte)
 			)
+		if not esta_clasificada(
+			dte_doc.clasif_origen,
+			dte_doc.clasif_tipo_operacion,
+			dte_doc.clasif_clasificacion,
+			dte_doc.clasif_sector,
+			dte_doc.clasif_tipo_costo_gasto,
+		):
+			problemas.append(_(MENSAJE_SIN_CLASIFICAR_CONTABILIZAR))
 
 		partida, moneda_partida = calcular_partida_dte(dte_doc)
 		moneda = moneda_partida

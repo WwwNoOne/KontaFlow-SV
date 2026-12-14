@@ -15,6 +15,9 @@ from kontaflow_sv.bandeja.servicio import (
 from kontaflow_sv.catalogo_cuentas.servicio import (
 	importar_catalogo_cuentas as _importar_catalogo_cuentas,
 )
+from kontaflow_sv.clasificacion.servicio import (
+	clasificar_dte_compra as _clasificar_dte_compra,
+)
 from kontaflow_sv.configuracion.alta_empresa import (
 	aplicar_cuentas_operativas as _aplicar_cuentas_operativas,
 )
@@ -268,6 +271,26 @@ def crear_factura_compra(dte: str) -> dict:
 def aprobar_lote_dte_compra(dtes: list | str) -> list[dict]:
 	"""Aprueba y contabiliza en lote hasta 10 DTE de compra elegibles."""
 	return _aprobar_lote_dte_compra(dtes=dtes)
+
+
+@frappe.whitelist(methods=["POST"])
+def clasificar_dte_compra(
+	dte: str,
+	tipo_operacion: str,
+	clasificacion: str,
+	sector: str,
+	tipo_costo_gasto: str,
+	guardar_en_proveedor: int = 0,
+) -> dict:
+	"""Asigna la clasificación F-07 a un DTE de compra y, opcionalmente, al proveedor en esa empresa."""
+	return _clasificar_dte_compra(
+		dte=dte,
+		tipo_operacion=tipo_operacion,
+		clasificacion=clasificacion,
+		sector=sector,
+		tipo_costo_gasto=tipo_costo_gasto,
+		guardar_en_proveedor=guardar_en_proveedor,
+	)
 
 
 ROLES_ACCESO_APP: frozenset[str] = frozenset({"System Manager", "Accounts Manager", "Accounts User"})

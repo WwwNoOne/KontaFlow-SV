@@ -38,6 +38,13 @@ from kontaflow_sv.tests.fixtures import (
 NIT_EMP_1 = "06149000000301"
 NIT_EMP_2 = "06149000000302"
 
+CLASIFICACION_PRUEBA = (
+	"1 - Gravada",
+	"2 - Gasto",
+	"2 - Comercio",
+	"2 - Gastos de administración sin donación",
+)
+
 
 def _crear_cuenta_hoja(
 	company: str,
@@ -170,8 +177,8 @@ class TestFacturaCompraIntegracion(IntegrationTestCase):
 		self.fx = FixturesDePrueba()
 		self.fx.preparar()
 		self.addCleanup(self.fx.limpiar)
-		self.emp1 = self.fx.empresa("FC1", NIT_EMP_1)
-		self.emp2 = self.fx.empresa("FC2", NIT_EMP_2)
+		self.emp1 = self.fx.empresa("FC1", NIT_EMP_1, clasificacion=CLASIFICACION_PRUEBA)
+		self.emp2 = self.fx.empresa("FC2", NIT_EMP_2, clasificacion=CLASIFICACION_PRUEBA)
 		self.fx.asegurar_anio_fiscal(2026, self.emp1.name)
 		self.cuentas1 = _configurar_empresa_contable(self.emp1.name, self.emp1.abbr)
 		self.token = self.fx.token

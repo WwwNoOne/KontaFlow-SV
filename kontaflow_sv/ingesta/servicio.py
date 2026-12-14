@@ -66,12 +66,14 @@ def ingestar_dte_compra(company: str, crudo) -> dict:
 		return existente
 
 	# Se crea o asegura el período antes de insertar el DTE, en la misma transacción.
+	from kontaflow_sv.clasificacion.servicio import proponer_clasificacion_para_dte
 	from kontaflow_sv.periodo.servicio import asignar_periodo_para_dte
 	from kontaflow_sv.proveedores.servicio import resolver_o_crear_proveedor_desde_dte
 
 	periodo_nombre, fuera_de_periodo = asignar_periodo_para_dte(company, ident["fecha_emision"])
 	# El proveedor se resuelve después de asegurar y bloquear el período y antes de insertar el DTE.
 	proveedor_nombre, advertencias_proveedor = resolver_o_crear_proveedor_desde_dte(datos, texto)
+	clasif_valores, clasif_origen = proponer_clasificacion_para_dte(proveedor_nombre, company)
 	advertencias = [*datos["advertencias"], *advertencias_proveedor]
 
 	doc = frappe.new_doc(DOCTYPE)
@@ -82,6 +84,11 @@ def ingestar_dte_compra(company: str, crudo) -> dict:
 			"periodo": periodo_nombre,
 			"fuera_de_periodo": 1 if fuera_de_periodo else 0,
 			"proveedor": proveedor_nombre,
+			"clasif_tipo_operacion": clasif_valores["tipo_operacion"],
+			"clasif_clasificacion": clasif_valores["clasificacion"],
+			"clasif_sector": clasif_valores["sector"],
+			"clasif_tipo_costo_gasto": clasif_valores["tipo_costo_gasto"],
+			"clasif_origen": clasif_origen,
 			**{k: v for k, v in ident.items()},
 			"emisor_nit": datos["emisor"]["nit"],
 			"emisor_nrc": datos["emisor"]["nrc"],

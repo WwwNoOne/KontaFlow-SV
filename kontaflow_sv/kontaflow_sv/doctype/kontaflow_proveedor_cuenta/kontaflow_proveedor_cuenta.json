@@ -6,7 +6,11 @@
  "engine": "InnoDB",
  "field_order": [
   "company",
-  "cuenta_gasto"
+  "cuenta_gasto",
+  "tipo_operacion",
+  "clasificacion",
+  "sector",
+  "tipo_costo_gasto"
  ],
  "fields": [
   {
@@ -23,7 +27,35 @@
    "in_list_view": 1,
    "label": "Cuenta de gasto",
    "options": "Account",
-   "reqd": 1
+   "reqd": 0
+  },
+  {
+   "fieldname": "tipo_operacion",
+   "fieldtype": "Select",
+   "in_list_view": 0,
+   "label": "Tipo de operación (Q)",
+   "options": "\n1 - Gravada\n2 - No gravada o exenta\n3 - Excluido o no constituye renta\n4 - Mixta\n9 - No deducible o institución pública"
+  },
+  {
+   "fieldname": "clasificacion",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Clasificación (R)",
+   "options": "\n1 - Costo\n2 - Gasto\n9 - No deducible o institución pública"
+  },
+  {
+   "fieldname": "sector",
+   "fieldtype": "Select",
+   "in_list_view": 0,
+   "label": "Sector (S)",
+   "options": "\n1 - Industria\n2 - Comercio\n3 - Agropecuaria\n4 - Servicios, profesiones, artes y oficios\n9 - No deducible o institución pública"
+  },
+  {
+   "fieldname": "tipo_costo_gasto",
+   "fieldtype": "Select",
+   "in_list_view": 0,
+   "label": "Tipo de costo o gasto (T)",
+   "options": "\n1 - Gastos de venta sin donación\n2 - Gastos de administración sin donación\n3 - Gastos financieros sin donación\n4 - Costo artículos producidos/comprados importaciones/internaciones\n5 - Costo artículos producidos/comprados interno\n6 - Costos indirectos de fabricación\n7 - Mano de obra\n9 - No deducible o institución pública"
   }
  ],
  "istable": 1,

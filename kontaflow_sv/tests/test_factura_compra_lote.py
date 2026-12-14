@@ -304,6 +304,11 @@ class TestAprobarLoteSimulado(unittest.TestCase):
 			numero_control="DTE-03-0001",
 			emisor_nombre="Proveedor A",
 			proveedor="Proveedor A",
+			clasif_origen="Empresa",
+			clasif_tipo_operacion="1 - Gravada",
+			clasif_clasificacion="2 - Gasto",
+			clasif_sector="2 - Comercio",
+			clasif_tipo_costo_gasto="2 - Gastos de administración sin donación",
 		)
 		info_periodo = frappe._dict(name="EMP-2026-10", estado="Abierto", titulo="Octubre 2026")
 		ff.db.get_value.side_effect = [cabecera, info_periodo]
@@ -396,6 +401,11 @@ class TestAprobarLoteSimulado(unittest.TestCase):
 			numero_control="NC-1",
 			emisor_nombre="Prov 1",
 			proveedor="Prov 1",
+			clasif_origen="Empresa",
+			clasif_tipo_operacion="1 - Gravada",
+			clasif_clasificacion="2 - Gasto",
+			clasif_sector="2 - Comercio",
+			clasif_tipo_costo_gasto="2 - Gastos de administración sin donación",
 		)
 		info_periodo = frappe._dict(name="EMP-2026-10", estado="Abierto", titulo="Octubre 2026")
 		factura_mock = MagicMock()

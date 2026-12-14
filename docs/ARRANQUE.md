@@ -100,7 +100,7 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-12 | Claude (planifica) | Pendiente, sin encargo | DTE recibidos que faltan: 01 Factura (compra sin crédito fiscal, el IVA va al gasto) y 07 Comprobante de retención (IVA retenido por cobrar contra Clientes; alimenta el anexo 7 art. 162). |
 | KF-13 | Claude (planifica) | Pendiente, sin encargo; se dividirá en 13.1 y 13.2 (fase 2). **Sin emisión propia** (2026-12-07): las ventas entran como los DTE que emite el sistema actual del cliente, subidos por KF-11 | **13.1** Ventas desde los DTE emitidos (01, 03, 05, 06, 11) como factura de venta: Debe **Clientes (CxC)**, Haber Ventas + IVA débito; si hay inventario, la partida aparte de **Costo de venta contra Inventario**. **13.2** Libro de Ventas a Contribuyentes y a Consumidor Final con el formato de los libros del despacho. |
 | KF-14 | Claude (planifica) | Dividida el 2026-12-07 en KF-14.1 (sala de impuestos y anexos 1, 2, 3 y 5, para la próxima demo) y KF-14.2 (resto, tras confirmar el anexo 7 con el auditor) | Anexos del F-07 en el **formato exacto de los archivos del auditor** (CSV/Excel sin encabezados): anexo 1 ventas a contribuyentes, consumidor final, anexo 3 compras, anexo 5 sujetos excluidos, anexo 7 retenciones art. 162 y retenciones de renta; informe F-930 según el manual de la DGII. |
-| KF-05-6 | Claude (planifica) | Pendiente, sin encargo (fase 1) | Clasificación de cada compra para el anexo 3 y el libro del despacho: **tipo de operación, clasificación, sector y costo/gasto** (columnas Q, R, S y T del anexo), con los códigos del manual de anexos de la DGII (ver «Códigos del anexo 3»). Por defecto desde el proveedor, editables por compra. |
+| KF-05-6 | Gemini (ejecutor) | **KF-05-6.1 hecha, sin commit** (2026-12-14; doble revisión «aprobado con menores», suite, mutaciones y navegador OK; ver «KF-05-6.1 · Entrega y revisión»; encargo [`KF-05-6.md`](encargos/KF-05-6.md)). Decisiones del 2026-12-14: propuesta desde el proveedor en la empresa y, si no, desde la empresa; sin clasificar **no se aprueba ni se contabiliza** (tampoco en lote); desde el DTE se puede guardar como predeterminada del proveedor en esa empresa. Anexo 5 (DTE 14) lleva las mismas columnas. KF-05-6.2 (clasificar en lote desde la bandeja) va después | Clasificación de cada compra para el anexo 3 y el libro del despacho: **tipo de operación, clasificación, sector y costo/gasto** (columnas Q, R, S y T del anexo), con los códigos del manual de anexos de la DGII (ver «Códigos del anexo 3»). Por defecto desde el proveedor, editables por compra. |
 | KF-18 | Claude (planifica) | Pendiente, sin encargo (nueva, 2026-12-01) | **Reportes contables con el formato del despacho** (modelos 2025 del auditor): 18.1 Balanza de comprobación; 18.2 Balance general y Estado de resultados comparativos; 18.3 Libro diario de partidas **por módulo** (compras, ventas, bancos, caja); 18.4 Resumen de impuestos del mes (IVA a pagar = débito − crédito − percibido − retenido; pago a cuenta 1,75 % + retenciones de renta). |
 | KF-19 | Claude (planifica) | Pendiente, sin encargo; **prioridad baja** (nueva) | **Inventario**: las compras de mercadería aumentan el inventario y las ventas lo disminuyen con su costo de venta (inventario perpetuo de ERPNext). Requiere emparejar los ítems del DTE con artículos. **Solo los clientes grandes llevan inventario**; las empresas pequeñas manejan solo compras y ventas (auditor, 2026-12-01), así que el inventario se activa por empresa y está desactivado por defecto. |
 | KF-20 | Claude (planifica) | Pendiente, sin encargo (nueva) | **Cobros, pagos y caja chica**: liquidar Proveedores y Clientes contra Banco (varias facturas a la vez) y registrar gastos menores contra Caja chica. ERPNext ya lo hace con Entradas de pago; la tarea es configurarlo, simplificarlo y documentarlo. |
@@ -176,6 +176,7 @@ Sale de la [auditoría de módulos e interfaces](AUDITORIA_MODULOS_E_INTERFACES.
 2. ¿La regla del descuadre vale también para las partidas manuales?
 3. Opciones de «Tipo de contribuyente» y términos pendientes del glosario.
 4. En la partida de compra, ¿todos los tributos que se suman al total (turismo, ad valorem, D4, D5…) van al gasto como FOVIAL y COTRANS? (KF-10.1 lo hace así, decisión del 2026-12-10).
+5. Código 8 del anexo 3 («operaciones informadas en más de un anexo»): ¿en qué columnas va y en qué casos de compra se usa? KF-05-6 lo deja fuera; el 9 va en las cuatro columnas.
 
 ## Plan de entregas al auditor (decidido el 2026-12-04)
 
@@ -267,6 +268,35 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
+
+### KF-05-6.1 · Entrega y revisión · 2026-12-14
+
+**Entrega (Gemini, una iteración).** Base `38bdc7c`. Módulo nuevo `kontaflow_sv/clasificacion/` (`reglas.py`, `servicio.py`). Además:
+- campos `clasif_*` en el DTE (campos de flujo) y acción «Clasificación» en la bitácora;
+- las cuatro columnas en `KontaFlow Proveedor Cuenta`, con `cuenta_gasto` opcional;
+- campos `kf_clasif_*` en Company, con su hook `validate`;
+- propuesta al ingerir;
+- API `clasificar_dte_compra`;
+- botón y diálogo «Clasificar» en el formulario;
+- bloqueo en `crear_factura_compra`, en `before_submit` y en el lote;
+- verificador «DTE sin clasificar para los anexos».
+
+Pruebas nuevas: `test_clasificacion_reglas.py` (20 unitarias) y `test_clasificacion_integracion.py` (19). Se ajustaron las pruebas de factura y de lote con el parámetro nuevo `clasificacion` de `FixturesDePrueba.empresa`.
+
+**Verificación del orquestador.**
+- `migrate` OK. `kf.localhost` no tiene DTE: el valor por defecto «Sin clasificar» para los DTE existentes se comprobará al migrar `demo.localhost`.
+- Suite completa en verde (152 + 352 + 408) y sin restos.
+- Mutaciones:
+  - quitar el control de «Sin clasificar» en `before_submit` → falla `test_clasificacion_integracion`;
+  - quitar los `clasif_*` de la comprobación de flujo → falla;
+  - mezclar columnas en `resolver_clasificacion` → **no la detectaba**: con los datos de la prueba, la mezcla daba una combinación inválida y caía igual a la empresa. El orquestador cambió la fila parcial del proveedor (1-2-·-·) para que la mezcla sea válida, y ahora la detecta.
+- Navegador (empresa ficticia, usuario Accounts Manager): indicador «Sin clasificar»; aprobar sin clasificar da el mensaje del encargo; el diálogo filtra T según R (Gasto → 1, 2, 3); con la casilla, la fila del proveedor se crea sin cuenta de gasto; la bitácora registra «Q-R-S-T: 1-2-2-2 (antes: sin clasificar)»; un DTE nuevo del mismo proveedor toma el origen «Proveedor»; el clasificado se aprueba; la lista de comprobación muestra «DTE sin clasificar para los anexos: 1, con aviso». Sin errores de JS. Datos borrados.
+
+**Doble revisión.** Sonnet y Gemini: «aprobado con menores», sin bloqueantes. Menores verificados, para KF-05-6.2:
+1. El diálogo «Clasificar» se oculta antes de la llamada: si el servidor rechaza, se pierde lo elegido. Debe ocultarse en el `callback`. El traslado de período tiene el mismo patrón.
+2. `test_editar_clasif_directo_sin_bandera_flujo_se_rechaza` solo cambia `clasif_tipo_operacion`: debe recorrer los cinco campos con `subTest`.
+3. Falta una prueba del camino `QueryDeadlockError`/`TimestampMismatchError` de `clasificar_dte_compra` (rollback total y mensaje de conflicto).
+4. Nota: un cambio posterior de los predeterminados no se propaga a los DTE ya cargados. Es intencional: lo resuelve «Aplicar clasificación por defecto» de KF-05-6.2.
 
 ### KF-10.3 · Entrega y revisión · 2026-12-10
 

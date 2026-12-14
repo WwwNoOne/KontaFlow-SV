@@ -14,6 +14,7 @@ from kontaflow_sv.bandeja.reglas import (
 	ESTADO_DESCARTADO,
 	ESTADOS_POR_REVISAR,
 )
+from kontaflow_sv.clasificacion.reglas import ORIGEN_SIN_CLASIFICAR
 from kontaflow_sv.ingesta.servicio import _tiene_acceso
 from kontaflow_sv.periodo.reglas import (
 	CAMPOS_IMPORTES_CONGELADOS,
@@ -477,6 +478,25 @@ def _verificar_dte_con_advertencias(periodo: str) -> dict:
 	}
 
 
+def _verificar_dte_sin_clasificar(periodo: str) -> dict:
+	cantidad = frappe.db.sql(
+		f"SELECT COUNT(*) FROM `tab{DOCTYPE_DTE_COMPRA}` "
+		"WHERE `periodo` = %(periodo)s AND `estado` != %(descartado)s "
+		"AND IFNULL(`clasif_origen`, '') IN ('', %(sin_clasificar)s)",
+		{
+			"periodo": periodo,
+			"descartado": ESTADO_DESCARTADO,
+			"sin_clasificar": ORIGEN_SIN_CLASIFICAR,
+		},
+	)[0][0]
+	return {
+		"clave": "dte_sin_clasificar",
+		"etiqueta": "DTE sin clasificar para los anexos",
+		"valor": int(cantidad),
+		"estado": "aviso" if cantidad > 0 else "ok",
+	}
+
+
 def _verificar_dte_fuera_de_periodo(periodo: str) -> dict:
 	cantidad = frappe.db.count(
 		DOCTYPE_DTE_COMPRA,
@@ -508,6 +528,7 @@ VERIFICADORES_CHECKLIST: list[Callable[[str], dict]] = [
 	_verificar_dte_por_revisar,
 	_verificar_dte_aprobados_sin_contabilizar,
 	_verificar_dte_con_advertencias,
+	_verificar_dte_sin_clasificar,
 	_verificar_dte_fuera_de_periodo,
 	_verificar_dte_descartados,
 ]

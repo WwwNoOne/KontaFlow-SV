@@ -91,23 +91,38 @@ class FixturesDePrueba:
 		if self._proveedores_previos is None:
 			self._proveedores_previos = set(frappe.get_all("Supplier", pluck="name", limit_page_length=0))
 
-	def empresa(self, etiqueta: str, nit: str | None) -> Empresa:
+	def empresa(
+		self,
+		etiqueta: str,
+		nit: str | None,
+		*,
+		clasificacion: tuple[str, str, str, str] | None = None,
+	) -> Empresa:
 		nombre = f"KF Prueba {etiqueta} {self.token}"
 		abreviatura = f"{etiqueta}{self.token}"
 		if frappe.db.exists("Company", nombre) or frappe.db.exists("Company", {"abbr": abreviatura}):
 			raise FixtureYaExiste(
 				f"La empresa «{nombre}» (abreviatura {abreviatura}) ya existe; no se reutiliza ni se modifica."
 			)
-		frappe.get_doc(
-			{
-				"doctype": "Company",
-				"company_name": nombre,
-				"abbr": abreviatura,
-				"default_currency": "USD",
-				"country": "El Salvador",
-				"tax_id": nit,
-			}
-		).insert(ignore_permissions=True)
+		datos = {
+			"doctype": "Company",
+			"company_name": nombre,
+			"abbr": abreviatura,
+			"default_currency": "USD",
+			"country": "El Salvador",
+			"tax_id": nit,
+		}
+		if clasificacion is not None:
+			q, r, s, t = clasificacion
+			datos.update(
+				{
+					"kf_clasif_tipo_operacion": q,
+					"kf_clasif_clasificacion": r,
+					"kf_clasif_sector": s,
+					"kf_clasif_tipo_costo_gasto": t,
+				}
+			)
+		frappe.get_doc(datos).insert(ignore_permissions=True)
 		empresa = Empresa(nombre, abreviatura, nit)
 		self.empresas.append(empresa)
 		return empresa

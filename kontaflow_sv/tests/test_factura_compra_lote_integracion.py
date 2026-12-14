@@ -47,6 +47,13 @@ NIT_EMP_LOTE_B = "06149000000402"
 DOCTYPE_DTE = "KontaFlow DTE Compra"
 DOCTYPE_PI = "Purchase Invoice"
 
+CLASIFICACION_PRUEBA = (
+	"1 - Gravada",
+	"2 - Gasto",
+	"2 - Comercio",
+	"2 - Gastos de administración sin donación",
+)
+
 
 def _crear_cuenta_hoja(
 	company: str,
@@ -146,8 +153,8 @@ class TestFacturaCompraLoteIntegracion(IntegrationTestCase):
 		cls.fx = FixturesDePrueba()
 		cls.addClassCleanup(cls._retirar_fixtures)
 		cls.fx.preparar()
-		cls.emp_a = cls.fx.empresa("FLA", NIT_EMP_LOTE_A)
-		cls.emp_b = cls.fx.empresa("FLB", NIT_EMP_LOTE_B)
+		cls.emp_a = cls.fx.empresa("FLA", NIT_EMP_LOTE_A, clasificacion=CLASIFICACION_PRUEBA)
+		cls.emp_b = cls.fx.empresa("FLB", NIT_EMP_LOTE_B, clasificacion=CLASIFICACION_PRUEBA)
 		cls.fx.asegurar_anio_fiscal(2026, cls.emp_a.name)
 		cls.fx.asegurar_anio_fiscal(2026, cls.emp_b.name)
 		cls.cuentas_a = _configurar_empresa_contable(cls.emp_a.name, cls.emp_a.abbr)

@@ -53,6 +53,14 @@
   "monto_total_operacion",
   "total_no_gravado",
   "total_pagar",
+  "sb_clasificacion",
+  "clasif_indicador_html",
+  "clasif_origen",
+  "clasif_tipo_operacion",
+  "clasif_clasificacion",
+  "cb_clasificacion",
+  "clasif_sector",
+  "clasif_tipo_costo_gasto",
   "sb_partida_propuesta",
   "factura_compra",
   "partida_propuesta_html",
@@ -441,6 +449,62 @@
    "fieldtype": "Currency",
    "label": "Total a pagar",
    "precision": "2",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "sb_clasificacion",
+   "fieldtype": "Section Break",
+   "label": "Clasificación para los anexos del F-07"
+  },
+  {
+   "fieldname": "clasif_indicador_html",
+   "fieldtype": "HTML",
+   "label": "Estado de clasificación"
+  },
+  {
+   "fieldname": "clasif_origen",
+   "fieldtype": "Select",
+   "label": "Origen de clasificación",
+   "options": "Sin clasificar\nProveedor\nEmpresa\nManual",
+   "default": "Sin clasificar",
+   "read_only": 1,
+   "in_standard_filter": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "clasif_tipo_operacion",
+   "fieldtype": "Select",
+   "label": "Tipo de operación (Q)",
+   "options": "\n1 - Gravada\n2 - No gravada o exenta\n3 - Excluido o no constituye renta\n4 - Mixta\n9 - No deducible o institución pública",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "clasif_clasificacion",
+   "fieldtype": "Select",
+   "label": "Clasificación (R)",
+   "options": "\n1 - Costo\n2 - Gasto\n9 - No deducible o institución pública",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "cb_clasificacion",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "clasif_sector",
+   "fieldtype": "Select",
+   "label": "Sector (S)",
+   "options": "\n1 - Industria\n2 - Comercio\n3 - Agropecuaria\n4 - Servicios, profesiones, artes y oficios\n9 - No deducible o institución pública",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "clasif_tipo_costo_gasto",
+   "fieldtype": "Select",
+   "label": "Tipo de costo o gasto (T)",
+   "options": "\n1 - Gastos de venta sin donación\n2 - Gastos de administración sin donación\n3 - Gastos financieros sin donación\n4 - Costo artículos producidos/comprados importaciones/internaciones\n5 - Costo artículos producidos/comprados interno\n6 - Costos indirectos de fabricación\n7 - Mano de obra\n9 - No deducible o institución pública",
    "read_only": 1,
    "no_copy": 1
   },

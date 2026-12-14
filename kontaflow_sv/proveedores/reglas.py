@@ -8,6 +8,7 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from kontaflow_sv.catalogos.nombres import nombre_registro_catalogo
+from kontaflow_sv.clasificacion.reglas import validar_clasificacion
 from kontaflow_sv.configuracion.campos_fiscales import (
 	CATALOGO_ACTIVIDAD_ECONOMICA,
 	CATALOGO_DEPARTAMENTO,
@@ -43,13 +44,13 @@ CAMPOS_PROVEEDOR: dict[str, list[dict[str, Any]]] = {
 		},
 		{
 			"fieldname": "kf_seccion_cuentas_gasto",
-			"label": "Cuentas por empresa (KontaFlow)",
+			"label": "Cuentas y clasificación por empresa (KontaFlow)",
 			"fieldtype": "Section Break",
 			"insert_after": "accounts",
 		},
 		{
 			"fieldname": "kf_cuentas_gasto",
-			"label": "Cuentas de gasto por empresa",
+			"label": "Cuenta de gasto y clasificación por empresa",
 			"fieldtype": "Table",
 			"options": DOCTYPE_PROVEEDOR_CUENTA,
 			"insert_after": "kf_seccion_cuentas_gasto",
@@ -429,6 +430,12 @@ def validar_cuentas_gasto_proveedor(
 	for indice, fila in enumerate(filas or (), start=1):
 		empresa = _texto(fila.get("company"))
 		cuenta_nombre = _texto(fila.get("cuenta_gasto"))
+		tipo_operacion = _texto(fila.get("tipo_operacion"))
+		clasificacion = _texto(fila.get("clasificacion"))
+		sector = _texto(fila.get("sector"))
+		tipo_costo_gasto = _texto(fila.get("tipo_costo_gasto"))
+		tiene_clasificacion = any((tipo_operacion, clasificacion, sector, tipo_costo_gasto))
+
 		if not empresa:
 			errores.append(f"Fila {indice} de cuentas por empresa: indique la empresa.")
 			continue
@@ -440,38 +447,44 @@ def validar_cuentas_gasto_proveedor(
 			continue
 		empresas_vistas.add(empresa)
 
-		if not cuenta_nombre:
-			errores.append(f"Seleccione la cuenta de gasto para la empresa «{empresa}».")
+		if not cuenta_nombre and not tiene_clasificacion:
+			errores.append(
+				f"La fila de «{empresa}» no tiene cuenta de gasto ni clasificación; complete una o elimine la fila."
+			)
 			continue
 
-		cuenta = buscar_cuenta(cuenta_nombre)
-		if cuenta is None:
-			errores.append(f"La cuenta «{cuenta_nombre}» indicada para «{empresa}» no existe.")
-			continue
+		if cuenta_nombre:
+			cuenta = buscar_cuenta(cuenta_nombre)
+			if cuenta is None:
+				errores.append(f"La cuenta «{cuenta_nombre}» indicada para «{empresa}» no existe.")
+			else:
+				empresa_cuenta = _texto(cuenta.get("company"))
+				if empresa_cuenta != empresa:
+					errores.append(
+						f"La cuenta «{cuenta_nombre}» pertenece a la empresa «{empresa_cuenta or '(sin empresa)'}», "
+						f"no a «{empresa}». Seleccione una cuenta de esa empresa."
+					)
 
-		empresa_cuenta = _texto(cuenta.get("company"))
-		if empresa_cuenta != empresa:
-			errores.append(
-				f"La cuenta «{cuenta_nombre}» pertenece a la empresa «{empresa_cuenta or '(sin empresa)'}», "
-				f"no a «{empresa}». Seleccione una cuenta de esa empresa."
-			)
+				if int(bool(cuenta.get("is_group"))):
+					errores.append(
+						f"La cuenta «{cuenta_nombre}» es de grupo; seleccione una cuenta de detalle para «{empresa}»."
+					)
 
-		if int(bool(cuenta.get("is_group"))):
-			errores.append(
-				f"La cuenta «{cuenta_nombre}» es de grupo; seleccione una cuenta de detalle para «{empresa}»."
-			)
+				if int(bool(cuenta.get("disabled"))):
+					errores.append(
+						f"La cuenta «{cuenta_nombre}» está deshabilitada; seleccione una cuenta activa para «{empresa}»."
+					)
 
-		if int(bool(cuenta.get("disabled"))):
-			errores.append(
-				f"La cuenta «{cuenta_nombre}» está deshabilitada; seleccione una cuenta activa para «{empresa}»."
-			)
+				tipo_raiz = _texto(cuenta.get("root_type"))
+				if tipo_raiz != "Expense":
+					errores.append(
+						f"La cuenta «{cuenta_nombre}» debe ser de tipo Gastos para usarse como cuenta de gasto "
+						f"en «{empresa}»."
+					)
 
-		tipo_raiz = _texto(cuenta.get("root_type"))
-		if tipo_raiz != "Expense":
-			errores.append(
-				f"La cuenta «{cuenta_nombre}» debe ser de tipo Gastos para usarse como cuenta de gasto "
-				f"en «{empresa}»."
-			)
+		if tiene_clasificacion:
+			for err_clasif in validar_clasificacion(tipo_operacion, clasificacion, sector, tipo_costo_gasto):
+				errores.append(f"«{empresa}»: {err_clasif}")
 
 	return errores
 

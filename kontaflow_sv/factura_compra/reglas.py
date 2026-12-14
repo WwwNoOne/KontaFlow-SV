@@ -17,6 +17,7 @@ from kontaflow_sv.bandeja.reglas import (
 	ErrorTransicionDTE,
 	validar_periodo_editable,
 )
+from kontaflow_sv.clasificacion.reglas import MENSAJE_LOTE_SIN_CLASIFICAR
 from kontaflow_sv.libro_compras.signos import signo
 from kontaflow_sv.partida.reglas import (
 	CERO,
@@ -609,6 +610,7 @@ def motivo_no_elegible(
 	estado_periodo: str | None = None,
 	titulo_periodo: str | None = None,
 	advertencias: str | Sequence[str] | None = None,
+	clasificada: bool = True,
 	partida: Mapping[str, Any] | None = None,
 ) -> str | None:
 	"""Evalúa si un DTE es elegible para aprobación en lote y devuelve ``None`` o el motivo en español.
@@ -617,7 +619,8 @@ def motivo_no_elegible(
 	1. Estado del DTE (y factura en borrador si está en «Aprobado»).
 	2. Período editable (mensaje de ``validar_periodo_editable``).
 	3. Advertencias del DTE.
-	4. Partida de KF-10.1 (debe estar ``cuadrada`` y sin ``avisos``).
+	4. Clasificación para los anexos del F-07.
+	5. Partida de KF-10.1 (debe estar ``cuadrada`` y sin ``avisos``).
 	"""
 	estado_limpio = _texto_limpio(estado)
 	if estado_limpio == ESTADO_CONTABILIZADO:
@@ -638,6 +641,9 @@ def motivo_no_elegible(
 
 	if _tiene_advertencias(advertencias):
 		return MENSAJE_LOTE_CON_ADVERTENCIAS
+
+	if not clasificada:
+		return MENSAJE_LOTE_SIN_CLASIFICAR
 
 	if partida is None:
 		return "No se pudo calcular la partida del DTE."

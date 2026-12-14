@@ -537,7 +537,7 @@ class TestEstructuraMetadatosKF09(unittest.TestCase):
 		self.assertEqual(campos["company"]["options"], "Company")
 		self.assertEqual(campos["cuenta_gasto"]["options"], "Account")
 		self.assertEqual(campos["company"]["reqd"], 1)
-		self.assertEqual(campos["cuenta_gasto"]["reqd"], 1)
+		self.assertEqual(campos["cuenta_gasto"]["reqd"], 0)
 
 
 class TestChoqueIndiceUnicoYLimpiezaAcotada(unittest.TestCase):

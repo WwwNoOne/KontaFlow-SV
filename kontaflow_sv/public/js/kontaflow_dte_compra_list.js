@@ -232,7 +232,7 @@ function iniciar_aprobacion_lote(listview) {
 	}
 
 	const mensaje = __(
-		"Se crearán y validarán las facturas de los {0} DTE seleccionados que no tengan advertencias, cuya partida cuadre y cuyo gasto ya esté clasificado. Los demás se saltarán. ¿Continuar?",
+		"Se crearán y validarán las facturas de los {0} DTE seleccionados que no tengan advertencias, estén clasificados, cuya partida cuadre y cuyo gasto ya esté clasificado. Los demás se saltarán. ¿Continuar?",
 		[dtes.length]
 	);
 	listview._kf_aprobando_lote = true;

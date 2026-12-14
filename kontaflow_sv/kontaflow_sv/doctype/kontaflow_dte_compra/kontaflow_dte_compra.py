@@ -27,6 +27,11 @@ _CAMPOS_FLUJO = {
 	"fuera_de_periodo",
 	"proveedor",
 	"factura_compra",
+	"clasif_tipo_operacion",
+	"clasif_clasificacion",
+	"clasif_sector",
+	"clasif_tipo_costo_gasto",
+	"clasif_origen",
 	"bitacora",
 }
 
@@ -60,7 +65,7 @@ def _firma(doc) -> str:
 	"""Contenido fiscal del documento y de sus filas, para detectar cualquier cambio posterior a la ingesta.
 
 	Deja fuera los campos de flujo (``estado``, ``periodo``, ``fuera_de_periodo``, ``proveedor``,
-	``factura_compra`` y ``bitacora``), que se protegen aparte mediante ``flags.cambio_flujo_autorizado``.
+	``factura_compra``, ``clasif_*`` y ``bitacora``), que se protegen aparte mediante ``flags.cambio_flujo_autorizado``.
 	"""
 	datos = {k: v for k, v in doc.as_dict(no_nulls=False).items() if k not in _CAMPOS_IGNORADOS_FIRMA}
 	for clave, valor in list(datos.items()):
@@ -131,13 +136,19 @@ class KontaFlowDTECompra(Document):
 				or bool(antes.fuera_de_periodo) != bool(self.fuera_de_periodo)
 				or (antes.proveedor or "") != (self.proveedor or "")
 				or (antes.factura_compra or "") != (self.factura_compra or "")
+				or (antes.clasif_tipo_operacion or "") != (self.clasif_tipo_operacion or "")
+				or (antes.clasif_clasificacion or "") != (self.clasif_clasificacion or "")
+				or (antes.clasif_sector or "") != (self.clasif_sector or "")
+				or (antes.clasif_tipo_costo_gasto or "") != (self.clasif_tipo_costo_gasto or "")
+				or (antes.clasif_origen or "") != (self.clasif_origen or "")
 				or _instantanea_bitacora(antes) != _instantanea_bitacora(self)
 			)
 			if cambio_flujo:
 				frappe.throw(
 					_(
-						"El estado, el período, el proveedor, la factura de compra y la bitácora del DTE "
-						"solo se pueden cambiar mediante las acciones del flujo, no editándolos manualmente."
+						"El estado, el período, el proveedor, la clasificación, la factura de compra y la "
+						"bitácora del DTE solo se pueden cambiar mediante las acciones del flujo, no "
+						"editándolos manualmente."
 					),
 					title=_("Cambio no permitido"),
 				)

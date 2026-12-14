@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from kontaflow_sv.clasificacion.reglas import CAMPOS_CLASIFICACION_EMPRESA
 from kontaflow_sv.configuracion.alta_empresa import CAMPOS_ALTA_EMPRESA
 from kontaflow_sv.configuracion.campos_fiscales import CAMPOS_FISCALES
 from kontaflow_sv.configuracion.cuentas_enlace import CAMPOS_CUENTAS_ENLACE
@@ -27,6 +28,7 @@ def _construir_registro_vigentes() -> dict[str, frozenset[str]]:
 		CAMPOS_ALTA_EMPRESA,
 		CAMPOS_PROVEEDOR,
 		CAMPOS_FACTURA_COMPRA,
+		CAMPOS_CLASIFICACION_EMPRESA,
 	):
 		for doctype, definiciones in origen.items():
 			acumulado.setdefault(doctype, set()).update(d["fieldname"] for d in definiciones)

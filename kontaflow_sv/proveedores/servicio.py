@@ -72,7 +72,14 @@ def validar_proveedor_doc(doc: Any, method: str | None = None) -> None:
 		doc.kf_documento_normalizado = doc_norm
 
 	filas = [
-		{"company": fila.get("company"), "cuenta_gasto": fila.get("cuenta_gasto")}
+		{
+			"company": fila.get("company"),
+			"cuenta_gasto": fila.get("cuenta_gasto"),
+			"tipo_operacion": fila.get("tipo_operacion"),
+			"clasificacion": fila.get("clasificacion"),
+			"sector": fila.get("sector"),
+			"tipo_costo_gasto": fila.get("tipo_costo_gasto"),
+		}
 		for fila in (doc.get("kf_cuentas_gasto") or [])
 	]
 	if not filas:
