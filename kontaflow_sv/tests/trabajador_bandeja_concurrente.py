@@ -35,14 +35,21 @@ def main():
 		accion = cfg["accion"]
 		if accion == "cerrar_periodo":
 			periodo = cfg["periodo"]
+			confirmacion = frappe.db.get_value("KontaFlow Periodo", periodo, "titulo") or ""
 			if cfg.get("desde_en_revision"):
-				periodo_servicio.cambiar_estado_periodo(periodo, "Declarado")
-			resultado = periodo_servicio.cambiar_estado_periodo(periodo, "Cerrado")
+				periodo_servicio.cambiar_estado_periodo(periodo, "Declarado", confirmacion=confirmacion)
+			resultado = periodo_servicio.cambiar_estado_periodo(periodo, "Cerrado", confirmacion=confirmacion)
 		elif accion == "descartar_dte":
 			resultado = bandeja_servicio.cambiar_estado_dte(
 				cfg["dte"],
 				"Descartado",
 				motivo=cfg.get("motivo") or "Descarte concurrente",
+			)
+		elif accion == "restaurar_dte":
+			resultado = bandeja_servicio.cambiar_estado_dte(
+				cfg["dte"],
+				"Recibido",
+				motivo=cfg.get("motivo") or "Restauración concurrente",
 			)
 		elif accion == "mover_dte":
 			resultado = bandeja_servicio.mover_dte_de_periodo(

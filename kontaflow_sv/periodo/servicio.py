@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable
 from datetime import date
+from decimal import Decimal
+from pathlib import Path
 
 import frappe
 from frappe import _
@@ -11,20 +14,33 @@ from frappe.utils import getdate, now_datetime, nowdate
 
 from kontaflow_sv.bandeja.reglas import (
 	ESTADO_APROBADO,
+	ESTADO_CONTABILIZADO,
 	ESTADO_DESCARTADO,
+	ESTADO_RECIBIDO,
 	ESTADOS_POR_REVISAR,
 )
-from kontaflow_sv.clasificacion.reglas import ORIGEN_SIN_CLASIFICAR
+from kontaflow_sv.bandeja.reglas import (
+	ESTADO_EN_REVISION as ESTADO_DTE_EN_REVISION,
+)
+from kontaflow_sv.clasificacion.reglas import ORIGEN_SIN_CLASIFICAR, esta_clasificada
+from kontaflow_sv.factura_compra.reglas import formatear_lista_problemas_html
 from kontaflow_sv.ingesta.servicio import _tiene_acceso
+from kontaflow_sv.libro_compras.consulta import MODO_DEFINITIVO, TIPOS_DTE
+from kontaflow_sv.libro_compras.exportacion import generar_libro_compras
+from kontaflow_sv.libro_compras.vista_previa import CAMPOS_IMPORTES_RESUMEN, resumen_dte_libro
 from kontaflow_sv.periodo.reglas import (
 	CAMPOS_IMPORTES_CONGELADOS,
 	ESTADO_ABIERTO,
 	ESTADO_CERRADO,
+	ESTADO_DECLARADO,
 	ESTADO_EN_REVISION,
 	ESTADOS_ADMITEN_DTE,
 	ErrorPermisoTransicion,
 	ErrorTransicion,
 	calcular_totales_dte,
+	confirmacion_coincide,
+	es_nombre_libro_congelado,
+	evaluar_verificacion_periodo,
 	nombre_periodo,
 	nombre_periodo_erpnext,
 	resolver_periodo_para_fecha,
@@ -259,13 +275,140 @@ def _calcular_totales_periodo(periodo: str) -> dict:
 	columnas = ", ".join(f"CAST(`{campo}` AS CHAR) AS `{campo}`" for campo in CAMPOS_IMPORTES_CONGELADOS)
 	filas = frappe.db.sql(
 		f"SELECT `tipo_dte`, {columnas} FROM `tab{DOCTYPE_DTE_COMPRA}` "
-		"WHERE `periodo` = %(periodo)s AND `estado` != %(descartado)s "
+		"WHERE `periodo` = %(periodo)s AND `estado` = %(contabilizado)s "
 		"ORDER BY `name` ASC "
 		"FOR UPDATE",
-		{"periodo": periodo, "descartado": ESTADO_DESCARTADO},
+		{"periodo": periodo, "contabilizado": ESTADO_CONTABILIZADO},
 		as_dict=True,
 	)
 	return calcular_totales_dte(filas)
+
+
+def _verificar_periodo_interno(doc, nuevo_estado: str, *, bloquear_dte: bool = False) -> dict:
+	"""Ejecuta las comprobaciones previas a «Declarado» o «Cerrado» y arma el resumen definitivo."""
+	if nuevo_estado not in (ESTADO_DECLARADO, ESTADO_CERRADO):
+		return {"bloqueos": [], "avisos": [], "resumen": {}}
+
+	columnas_importes = ", ".join(
+		f"CAST(`{campo}` AS CHAR) AS `{campo}`" for campo in CAMPOS_IMPORTES_RESUMEN
+	)
+	clausula_bloqueo = " FOR UPDATE" if bloquear_dte else ""
+	filas = frappe.db.sql(
+		f"""
+		SELECT
+			`name`,
+			`estado`,
+			`tipo_dte`,
+			`fuera_de_periodo`,
+			`factura_compra`,
+			`clasif_origen`,
+			`clasif_tipo_operacion`,
+			`clasif_clasificacion`,
+			`clasif_sector`,
+			`clasif_tipo_costo_gasto`,
+			{columnas_importes}
+		FROM `tab{DOCTYPE_DTE_COMPRA}`
+		WHERE `periodo` = %(periodo)s
+		ORDER BY `name` ASC{clausula_bloqueo}
+		""",
+		{"periodo": doc.name},
+		as_dict=True,
+	)
+
+	recibidos = 0
+	en_revision = 0
+	aprobados = 0
+	descartados = 0
+	fuera_de_periodo = 0
+	contabilizados = []
+	for fila in filas:
+		estado = fila.estado
+		if estado == ESTADO_RECIBIDO:
+			recibidos += 1
+		elif estado == ESTADO_DTE_EN_REVISION:
+			en_revision += 1
+		elif estado == ESTADO_APROBADO:
+			aprobados += 1
+		elif estado == ESTADO_DESCARTADO:
+			descartados += 1
+		elif estado == ESTADO_CONTABILIZADO:
+			contabilizados.append(fila)
+		if estado != ESTADO_DESCARTADO and fila.fuera_de_periodo:
+			fuera_de_periodo += 1
+
+	contabilizados_sin_clasificar = sum(
+		1
+		for fila in contabilizados
+		if not esta_clasificada(
+			fila.clasif_origen,
+			fila.clasif_tipo_operacion,
+			fila.clasif_clasificacion,
+			fila.clasif_sector,
+			fila.clasif_tipo_costo_gasto,
+		)
+	)
+
+	facturas_enlazadas = sorted({fila.factura_compra for fila in contabilizados if fila.factura_compra})
+	facturas_validadas: set[str] = set()
+	if facturas_enlazadas:
+		facturas_validadas = set(
+			frappe.get_all(
+				"Purchase Invoice",
+				filters={"name": ["in", facturas_enlazadas], "docstatus": 1},
+				pluck="name",
+				limit_page_length=0,
+			)
+		)
+	contabilizados_sin_factura_valida = sum(
+		1
+		for fila in contabilizados
+		if not fila.factura_compra or fila.factura_compra not in facturas_validadas
+	)
+
+	contabilizados_libro = [fila for fila in contabilizados if fila.tipo_dte in TIPOS_DTE]
+	importes_libro = {
+		fila.name: {campo: Decimal(fila[campo]) for campo in CAMPOS_IMPORTES_RESUMEN}
+		for fila in contabilizados_libro
+	}
+	resumen = resumen_dte_libro(contabilizados_libro, importes_libro)
+
+	cantidad_dte_periodo = None
+	iva_credito_periodo = None
+	if nuevo_estado == ESTADO_CERRADO:
+		totales_periodo = _calcular_totales_periodo(doc.name)
+		cantidad_dte_periodo = totales_periodo["cantidad_dte"]
+		iva_credito_periodo = totales_periodo["iva_credito"]
+
+	bloqueos, avisos = evaluar_verificacion_periodo(
+		nuevo_estado,
+		recibidos=recibidos,
+		en_revision=en_revision,
+		aprobados=aprobados,
+		contabilizados_sin_clasificar=contabilizados_sin_clasificar,
+		contabilizados_sin_factura_valida=contabilizados_sin_factura_valida,
+		fuera_de_periodo=fuera_de_periodo,
+		descartados=descartados,
+		cantidad_dte_libro=resumen["cantidad_dte"],
+		iva_credito_libro=resumen["iva_credito"],
+		cantidad_dte_periodo=cantidad_dte_periodo,
+		iva_credito_periodo=iva_credito_periodo,
+	)
+	return {"bloqueos": bloqueos, "avisos": avisos, "resumen": resumen}
+
+
+def verificar_periodo(periodo: str, nuevo_estado: str) -> dict:
+	"""Verifica bloqueos, avisos y resumen del libro definitivo antes de declarar o cerrar el período."""
+	doc = _cargar_periodo_autorizado(periodo)
+	return _verificar_periodo_interno(doc, nuevo_estado, bloquear_dte=False)
+
+
+def proteger_libro_congelado_al_eliminar(doc, method: str | None = None) -> None:
+	"""Impide eliminar el libro de compras congelado adjunto a un período (incluye Administrator)."""
+	if doc.get("attached_to_doctype") == DOCTYPE_PERIODO and es_nombre_libro_congelado(doc.get("file_name")):
+		frappe.throw(
+			_("El libro de compras congelado de un período no se puede eliminar."),
+			title=_("Eliminación no permitida"),
+		)
 
 
 def _nombre_ap_erpnext(company: str, anio: int, mes: int) -> tuple[str, str]:
@@ -342,7 +485,36 @@ def _desactivar_bloqueo_erpnext(doc) -> None:
 			ap.save(ignore_permissions=True)
 
 
-def cambiar_estado_periodo(periodo: str, nuevo_estado: str, motivo: str = "") -> dict:
+def _eliminar_archivo_huerfano(ruta: str | None, file_url: str | None, periodo: str) -> None:
+	"""Borra en disco el archivo recién creado si la transición falla tras insertarlo.
+
+	Nunca oculta la excepción original; si el archivo sigue referenciado por otro ``File``
+	en la base (tras el rollback), no se elimina.
+	"""
+	if not ruta:
+		return
+	try:
+		if file_url and frappe.db.exists("File", {"file_url": file_url}):
+			return
+		path = Path(ruta)
+		if path.is_file():
+			path.unlink()
+	except Exception:
+		try:
+			frappe.log_error(
+				title=f"Error al eliminar archivo huérfano de período ({periodo})"[:140],
+				message=frappe.get_traceback(),
+			)
+		except Exception:
+			pass
+
+
+def cambiar_estado_periodo(
+	periodo: str,
+	nuevo_estado: str,
+	motivo: str = "",
+	confirmacion: str = "",
+) -> dict:
 	"""Ejecuta una transición de estado del período, registra la bitácora y sincroniza ERPNext."""
 	try:
 		doc = _cargar_periodo_autorizado(periodo, for_update=True)
@@ -371,17 +543,92 @@ def cambiar_estado_periodo(periodo: str, nuevo_estado: str, motivo: str = "") ->
 	except ErrorTransicion as exc:
 		frappe.throw(str(exc), title=_("Transición no permitida"))
 
+	if nuevo_estado in (ESTADO_DECLARADO, ESTADO_CERRADO):
+		try:
+			verificacion = _verificar_periodo_interno(doc, nuevo_estado, bloquear_dte=True)
+		except frappe.QueryDeadlockError:
+			frappe.db.rollback()
+			frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))
+		if verificacion["bloqueos"]:
+			titulo_bloqueo = (
+				_("No se puede cerrar el período")
+				if nuevo_estado == ESTADO_CERRADO
+				else _("No se puede declarar el período")
+			)
+			frappe.throw(
+				formatear_lista_problemas_html(verificacion["bloqueos"]),
+				title=titulo_bloqueo,
+			)
+		if not confirmacion_coincide(confirmacion, doc.titulo):
+			if nuevo_estado == ESTADO_CERRADO:
+				frappe.throw(
+					_("Para cerrar el período escriba su nombre exacto: «{0}».").format(doc.titulo),
+					title=_("Confirmación requerida"),
+				)
+			frappe.throw(
+				_("Para declarar el período escriba su nombre exacto: «{0}».").format(doc.titulo),
+				title=_("Confirmación requerida"),
+			)
+
 	ahora = now_datetime()
+	motivo_bitacora = motivo_limpio
 	punto_guardado = "kf_periodo_transicion"
+	ruta_archivo_creado: str | None = None
+	url_archivo_creado: str | None = None
 	frappe.db.savepoint(punto_guardado)
 	try:
+		archivo_por_crear: tuple[str, bytes] | None = None
 		if nuevo_estado == ESTADO_CERRADO:
 			totales = _calcular_totales_periodo(doc.name)
 			doc.update(totales)
 			doc.congelado_en = ahora
 			_activar_bloqueo_erpnext(doc)
+			nombre_archivo, contenido_xlsx, filas_libro = generar_libro_compras(
+				doc.company,
+				doc.name,
+				MODO_DEFINITIVO,
+				permitir_vacio=True,
+				congelado=True,
+				incluir_conteo=True,
+			)
+			cantidad_totales = int(totales["cantidad_dte"])
+			if filas_libro != cantidad_totales:
+				frappe.throw(
+					_(
+						"El libro de compras generado ({0} filas) no coincide con los totales del período "
+						"({1} DTE). No se puede cerrar."
+					).format(filas_libro, cantidad_totales),
+					title=_("No se puede cerrar el período"),
+				)
+			sha256 = hashlib.sha256(contenido_xlsx).hexdigest()
+			doc.libro_compras_sha256 = sha256
+			doc.libro_compras_congelado_en = ahora
+			doc.libro_compras_filas = filas_libro
+			archivo_por_crear = (nombre_archivo, contenido_xlsx)
 		elif estado_anterior == ESTADO_CERRADO and nuevo_estado == ESTADO_EN_REVISION:
 			_desactivar_bloqueo_erpnext(doc)
+			if doc.libro_compras_archivo and doc.libro_compras_sha256:
+				nombre_anterior = (
+					frappe.db.get_value(
+						"File",
+						{
+							"file_url": doc.libro_compras_archivo,
+							"attached_to_doctype": DOCTYPE_PERIODO,
+							"attached_to_name": doc.name,
+						},
+						"file_name",
+					)
+					or Path(doc.libro_compras_archivo).name
+				)
+				motivo_bitacora = _("{0} · Libro congelado anterior: {1} (SHA-256 {2})").format(
+					motivo_limpio,
+					nombre_anterior,
+					doc.libro_compras_sha256[:12],
+				)
+			doc.libro_compras_archivo = None
+			doc.libro_compras_sha256 = None
+			doc.libro_compras_congelado_en = None
+			doc.libro_compras_filas = 0
 
 		doc.estado = nuevo_estado
 		doc.append(
@@ -391,15 +638,34 @@ def cambiar_estado_periodo(periodo: str, nuevo_estado: str, motivo: str = "") ->
 				"usuario": usuario,
 				"estado_anterior": estado_anterior,
 				"estado_nuevo": nuevo_estado,
-				"motivo": motivo_limpio,
+				"motivo": motivo_bitacora,
 			},
 		)
+		if archivo_por_crear is not None:
+			nombre_archivo, contenido_xlsx = archivo_por_crear
+			archivo = frappe.get_doc(
+				{
+					"doctype": "File",
+					"file_name": nombre_archivo,
+					"attached_to_doctype": DOCTYPE_PERIODO,
+					"attached_to_name": doc.name,
+					"attached_to_field": "libro_compras_archivo",
+					"is_private": 1,
+					"content": contenido_xlsx,
+				}
+			)
+			archivo.flags.ignore_duplicate_entry_error = True
+			archivo.insert(ignore_permissions=True)
+			ruta_archivo_creado = archivo.get_full_path()
+			url_archivo_creado = archivo.file_url
+			doc.libro_compras_archivo = archivo.file_url
 		doc.flags.transicion_autorizada = True
 		doc.save(ignore_permissions=True)
 	except frappe.QueryDeadlockError:
 		# Con innodb_snapshot_isolation = ON (error 1020) o interbloqueo (1213), el motor ya
 		# revirtió toda la transacción (savepoint incluido); no se intenta rollback al savepoint.
 		frappe.db.rollback()
+		_eliminar_archivo_huerfano(ruta_archivo_creado, url_archivo_creado, doc.name)
 		frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))
 	except Exception:
 		try:
@@ -409,6 +675,7 @@ def cambiar_estado_periodo(periodo: str, nuevo_estado: str, motivo: str = "") ->
 				title=f"Error al revertir savepoint de período ({doc.name})"[:140],
 				message=frappe.get_traceback(),
 			)
+		_eliminar_archivo_huerfano(ruta_archivo_creado, url_archivo_creado, doc.name)
 		raise
 
 	return {

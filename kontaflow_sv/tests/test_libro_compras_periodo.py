@@ -157,12 +157,14 @@ class TestLibroComprasPeriodoPuro(unittest.TestCase):
 			},
 		}
 		with (
-			patch.object(vp, "consultar_borradores", return_value=registros),
+			patch.object(vp, "consultar_dte_libro", return_value=registros),
 			patch.object(vp, "_importes_exactos", return_value=importes),
 			patch.object(vp, "_documentos_relacionados", return_value={}),
 			patch.object(frappe, "get_cached_value", return_value="USD"),
 		):
-			columnas, filas, mensaje = reporte.execute({"company": "Empresa A", "periodo": "EA-2025-04"})
+			columnas, filas, mensaje = reporte.execute(
+				{"company": "Empresa A", "periodo": "EA-2025-04", "modo": "Borrador"}
+			)
 
 		self.assertEqual(columnas[1]["fieldname"], "fecha_emision")
 		self.assertEqual(columnas[2]["fieldname"], "fuera_de_periodo")
@@ -175,7 +177,9 @@ class TestLibroComprasPeriodoPuro(unittest.TestCase):
 
 	def test_reporte_periodo_vacio_usa_mensaje_de_periodo(self):
 		with patch.object(reporte, "vista_previa", return_value={"filas": [], "totales": {}}):
-			_, filas, mensaje = reporte.execute({"company": "Empresa A", "periodo": "EA-2025-04"})
+			_, filas, mensaje = reporte.execute(
+				{"company": "Empresa A", "periodo": "EA-2025-04", "modo": "Borrador"}
+			)
 		self.assertEqual(filas, [])
 		self.assertEqual(
 			mensaje,
@@ -218,12 +222,13 @@ class TestLibroComprasPeriodoPuro(unittest.TestCase):
 
 		def get_value(dt, name, campos, *, as_dict=False):
 			if dt == consulta.DOCTYPE_PERIODO:
-				return (2025, 4)
+				return frappe._dict(company="Empresa A", anio=2025, mes=4, estado="Abierto")
 			return ("Empresa A, S.A. de C.V.", "0614-010101-101-1")
 
 		db = SimpleNamespace(get_value=get_value)
 		with (
-			patch.object(exportacion, "consultar_borradores", return_value=[borrador]),
+			patch.object(exportacion, "consultar_dte_libro", return_value=[borrador]),
+			patch.object(exportacion, "_tiene_acceso", return_value=True),
 			patch.object(frappe, "has_permission"),
 			patch.object(exportacion, "_leer_importes", return_value=(importes, "200002")),
 			patch.object(exportacion, "_documentos_relacionados", return_value={}),
@@ -233,7 +238,7 @@ class TestLibroComprasPeriodoPuro(unittest.TestCase):
 
 		self.assertEqual(nombre, "Empresa A_Libro de compras_2025-04_borradores.xlsx")
 		hoja = load_workbook(BytesIO(contenido)).active
-		self.assertEqual(hoja.max_column, 31)
+		self.assertEqual(hoja.max_column, 35)  # A:AE + Q, R, S y T (AF:AI) de KF-04.4
 		self.assertEqual(hoja["B3"].value, "ABRIL")
 		self.assertEqual(hoja["E3"].value, 2025)
 		self.assertEqual(hoja["B8"].value, datetime.datetime(2025, 3, 28))
@@ -248,5 +253,5 @@ class TestLibroComprasPeriodoPuro(unittest.TestCase):
 		self.assertIn('set_filter_value("periodo", "")', script)
 		self.assertIn("get_query()", script)
 		self.assertIn("Indique la empresa y el período para exportar el libro de compras.", script)
-		self.assertIn("new URLSearchParams({ company, periodo })", script)
+		self.assertIn("new URLSearchParams({ company, periodo, modo:", script)
 		self.assertIsNone(re.search(r'fieldname:\s*"mes"', script))

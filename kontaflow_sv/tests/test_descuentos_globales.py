@@ -228,6 +228,7 @@ class TestNeteoDescuentos(UnitTestCase):
 			patch.object(frappe, "db", db),
 			patch.object(frappe, "has_permission"),
 			patch.object(consulta, "_tiene_acceso", return_value=True),
+			patch.object(exportacion, "_tiene_acceso", return_value=True),
 			patch.object(frappe, "get_list", return_value=borradores),
 			patch.object(vp, "aplicar_signo", side_effect=rastrear_signo),
 			patch.object(exportacion, "aplicar_signo", side_effect=rastrear_signo),

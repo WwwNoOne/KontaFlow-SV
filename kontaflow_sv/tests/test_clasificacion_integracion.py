@@ -31,10 +31,15 @@ from kontaflow_sv.factura_compra import lote as modulo_lote
 from kontaflow_sv.factura_compra.reglas import RESULTADO_OMITIDO
 from kontaflow_sv.ingesta import servicio as ingesta_servicio
 from kontaflow_sv.partida.reglas import MENSAJE_GASTO_POR_CLASIFICAR
-from kontaflow_sv.periodo.reglas import ESTADO_DECLARADO, ESTADO_EN_REVISION
-from kontaflow_sv.periodo.servicio import cambiar_estado_periodo, mensaje_conflicto_concurrente
+from kontaflow_sv.periodo.reglas import ESTADO_DECLARADO
+from kontaflow_sv.periodo.servicio import mensaje_conflicto_concurrente
 from kontaflow_sv.proveedores.servicio import instalar_campos_proveedor
-from kontaflow_sv.tests.fixtures import FixturesDePrueba, ccf_con_importes, fse_con_importes
+from kontaflow_sv.tests.fixtures import (
+	FixturesDePrueba,
+	ccf_con_importes,
+	forzar_estado_periodo,
+	fse_con_importes,
+)
 
 NIT_EMP_1 = "06149000000501"
 NIT_EMP_2 = "06149000000502"
@@ -318,8 +323,7 @@ class TestClasificacionIntegracion(IntegrationTestCase):
 
 		dte_decl = self._ingestar_ccf(508, empresa=self.emp1.name, fecha="2026-08-10")
 		periodo_decl = frappe.db.get_value("KontaFlow DTE Compra", dte_decl, "periodo")
-		cambiar_estado_periodo(periodo_decl, ESTADO_EN_REVISION)
-		cambiar_estado_periodo(periodo_decl, ESTADO_DECLARADO)
+		forzar_estado_periodo(periodo_decl, ESTADO_DECLARADO)
 
 		with self.assertRaises(frappe.ValidationError) as ctx_decl:
 			api.clasificar_dte_compra(dte_decl, *CLASIF_GASTO_VENTA)

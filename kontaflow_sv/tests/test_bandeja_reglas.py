@@ -311,6 +311,7 @@ class TestManejoConflictosServicio(unittest.TestCase):
 		doc.company = "Empresa Prueba"
 		doc.anio = 2025
 		doc.mes = 4
+		doc.titulo = "Abril 2025"
 		doc.estado = ESTADO_DECLARADO
 		doc.congelado_en = None
 		doc.flags = SimpleNamespace()
@@ -325,6 +326,11 @@ class TestManejoConflictosServicio(unittest.TestCase):
 			patch.object(periodo_servicio, "_cargar_periodo_autorizado", return_value=doc),
 			patch.object(
 				periodo_servicio,
+				"_verificar_periodo_interno",
+				return_value={"bloqueos": [], "avisos": [], "resumen": {}},
+			),
+			patch.object(
+				periodo_servicio,
 				"_calcular_totales_periodo",
 				side_effect=frappe.QueryDeadlockError("1020 Record has changed"),
 			),
@@ -337,7 +343,9 @@ class TestManejoConflictosServicio(unittest.TestCase):
 			patch.object(frappe, "throw", side_effect=self._throw_falso),
 		):
 			with self.assertRaises(frappe.ValidationError) as cm:
-				periodo_servicio.cambiar_estado_periodo("EMP-2025-04", ESTADO_CERRADO)
+				periodo_servicio.cambiar_estado_periodo(
+					"EMP-2025-04", ESTADO_CERRADO, confirmacion="Abril 2025"
+				)
 
 		self.assertIn(MENSAJE_CONFLICTO_CONCURRENTE, str(cm.exception))
 		mock_db.savepoint.assert_called_once_with("kf_periodo_transicion")
@@ -353,6 +361,11 @@ class TestManejoConflictosServicio(unittest.TestCase):
 			patch.object(periodo_servicio, "_cargar_periodo_autorizado", return_value=doc),
 			patch.object(
 				periodo_servicio,
+				"_verificar_periodo_interno",
+				return_value={"bloqueos": [], "avisos": [], "resumen": {}},
+			),
+			patch.object(
+				periodo_servicio,
 				"_calcular_totales_periodo",
 				side_effect=RuntimeError("fallo original del cierre"),
 			),
@@ -365,7 +378,9 @@ class TestManejoConflictosServicio(unittest.TestCase):
 			patch.object(frappe, "throw", side_effect=self._throw_falso),
 		):
 			with self.assertRaises(RuntimeError) as cm:
-				periodo_servicio.cambiar_estado_periodo("EMP-2025-04", ESTADO_CERRADO)
+				periodo_servicio.cambiar_estado_periodo(
+					"EMP-2025-04", ESTADO_CERRADO, confirmacion="Abril 2025"
+				)
 
 		self.assertEqual(str(cm.exception), "fallo original del cierre")
 		mock_db.rollback.assert_called_once_with(save_point="kf_periodo_transicion")

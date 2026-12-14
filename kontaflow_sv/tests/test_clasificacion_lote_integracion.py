@@ -34,10 +34,9 @@ from kontaflow_sv.factura_compra.reglas import (
 	RESULTADO_OMITIDO,
 )
 from kontaflow_sv.ingesta import servicio as ingesta_servicio
-from kontaflow_sv.periodo.reglas import ESTADO_DECLARADO, ESTADO_EN_REVISION
-from kontaflow_sv.periodo.servicio import cambiar_estado_periodo
+from kontaflow_sv.periodo.reglas import ESTADO_DECLARADO
 from kontaflow_sv.proveedores.servicio import instalar_campos_proveedor
-from kontaflow_sv.tests.fixtures import FixturesDePrueba, ccf_con_importes
+from kontaflow_sv.tests.fixtures import FixturesDePrueba, ccf_con_importes, forzar_estado_periodo
 from kontaflow_sv.tests.limpieza import (
 	borrar_accounting_periods,
 	borrar_dte,
@@ -182,8 +181,7 @@ class TestClasificacionLoteIntegracion(IntegrationTestCase):
 		# 4. De un período declarado -> omitido
 		dte_4 = self._ingestar_ccf(604, fecha="2026-08-10")
 		periodo_decl = frappe.db.get_value(DOCTYPE_DTE, dte_4, "periodo")
-		cambiar_estado_periodo(periodo_decl, ESTADO_EN_REVISION)
-		cambiar_estado_periodo(periodo_decl, ESTADO_DECLARADO)
+		forzar_estado_periodo(periodo_decl, ESTADO_DECLARADO)
 		frappe.db.commit()
 
 		entrada = [dte_1, dte_2, dte_3, dte_4]

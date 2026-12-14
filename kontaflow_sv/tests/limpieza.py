@@ -1,6 +1,7 @@
 """Limpieza acotada para las pruebas que dejan datos en la base de datos."""
 
 from collections.abc import Iterable
+from unittest.mock import patch
 
 import frappe
 
@@ -48,7 +49,7 @@ def borrar_dte(empresas: list[str], nombres: list[str] | None = None) -> int:
 
 
 def borrar_periodos(empresas: list[str], nombres: list[str] | None = None) -> int:
-	"""Borra los períodos contables (y su bitácora) de las ``empresas`` de prueba indicadas."""
+	"""Borra los períodos contables (su bitácora y archivos adjuntos) de las ``empresas`` indicadas."""
 	if not empresas or not all(isinstance(e, str) and e for e in empresas):
 		raise ValueError("borrar_periodos exige indicar las empresas de prueba; no borra sin alcance")
 	filtros = {"company": ["in", list(empresas)]}
@@ -57,6 +58,17 @@ def borrar_periodos(empresas: list[str], nombres: list[str] | None = None) -> in
 	registros = frappe.get_all(DOCTYPE_PERIODO, filters=filtros, pluck="name")
 	if not registros:
 		return 0
+	archivos = frappe.get_all(
+		"File",
+		filters={"attached_to_doctype": DOCTYPE_PERIODO, "attached_to_name": ["in", registros]},
+		pluck="name",
+		limit_page_length=0,
+	)
+	if archivos:
+		with patch("kontaflow_sv.periodo.servicio.proteger_libro_congelado_al_eliminar"):
+			for nombre_archivo in archivos:
+				if frappe.db.exists("File", nombre_archivo):
+					frappe.delete_doc("File", nombre_archivo, force=True, ignore_permissions=True)
 	frappe.db.delete(HIJA_PERIODO, {"parent": ["in", registros], "parenttype": DOCTYPE_PERIODO})
 	frappe.db.delete(DOCTYPE_PERIODO, {"name": ["in", registros]})
 	return len(registros)

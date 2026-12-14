@@ -8,6 +8,7 @@ incluidos ``Accounting Period``, ``Journal Entry`` y ``Fiscal Year`` propios si 
 from __future__ import annotations
 
 from decimal import Decimal
+from pathlib import Path
 from unittest.mock import patch
 
 import frappe
@@ -20,8 +21,18 @@ from kontaflow_sv.ingesta import servicio as ingesta_servicio
 from kontaflow_sv.kontaflow_sv.doctype.kontaflow_periodo.kontaflow_periodo import KontaFlowPeriodo
 from kontaflow_sv.patches import v0_kf25_1_periodo_en_dte_compra
 from kontaflow_sv.periodo import servicio as periodo_servicio
-from kontaflow_sv.tests.fixtures import FixturesDePrueba, ccf_con_importes, nc_con_importes
-from kontaflow_sv.tests.limpieza import borrar_accounting_periods, borrar_dte, borrar_periodos
+from kontaflow_sv.tests.fixtures import (
+	FixturesDePrueba,
+	ccf_con_importes,
+	marcar_dte_contabilizado_para_prueba,
+	nc_con_importes,
+)
+from kontaflow_sv.tests.limpieza import (
+	borrar_accounting_periods,
+	borrar_dte,
+	borrar_facturas_compra,
+	borrar_periodos,
+)
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B
 
 DOCTYPE_DTE = "KontaFlow DTE Compra"
@@ -82,6 +93,7 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 				frappe.delete_doc("Journal Entry", nombre_je, force=True, ignore_permissions=True)
 		self._asientos_creados.clear()
 		empresas = self.fx.nombres_de_empresas()
+		borrar_facturas_compra(empresas)
 		borrar_dte(empresas)
 		borrar_periodos(empresas)
 		borrar_accounting_periods(empresas)
@@ -122,9 +134,10 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 		return je
 
 	def _cerrar_periodo(self, periodo_nombre: str):
+		titulo = frappe.db.get_value(DOCTYPE_PERIODO, periodo_nombre, "titulo")
 		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "En revisión")
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Declarado")
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Cerrado")
+		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Declarado", confirmacion=titulo)
+		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Cerrado", confirmacion=titulo)
 
 	# 1. La ingesta crea el período y asigna periodo
 	def test_ingesta_crea_periodo_y_asigna_dte(self):
@@ -160,20 +173,33 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 	# 3. Recorrido completo de estados con bitácora y totales conservados al reabrir
 	def test_recorrido_completo_estados_y_bitacora(self):
 		periodo_nombre = periodo_servicio.periodo_de(self.empresa_a, 2025, 4)["name"]
-		ingesta_servicio.ingestar_dte_compra(
+		dte = ingesta_servicio.ingestar_dte_compra(
 			self.empresa_a, ccf_con_importes(3, "2025-04-05", gravada="100.00")
-		)
+		)["name"]
+		marcar_dte_contabilizado_para_prueba(dte)
 
 		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Abierto")
 		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "En revisión")
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Declarado")
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Cerrado")
+		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Declarado", confirmacion="Abril 2025")
+		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Cerrado", confirmacion="Abril 2025")
 
 		cerrado = frappe.get_doc(DOCTYPE_PERIODO, periodo_nombre)
 		self.assertEqual(cerrado.estado, "Cerrado")
 		congelado_previo = cerrado.congelado_en
 		total_previo = D(str(cerrado.total_gravado))
+		sha_previo = cerrado.libro_compras_sha256
+		nombre_archivo_previo = frappe.db.get_value(
+			"File",
+			{
+				"file_url": cerrado.libro_compras_archivo,
+				"attached_to_doctype": DOCTYPE_PERIODO,
+				"attached_to_name": periodo_nombre,
+			},
+			"file_name",
+		)
+		self.assertTrue(nombre_archivo_previo)
+		self.assertTrue(sha_previo)
 		self.assertIsNotNone(congelado_previo)
 		self.assertEqual(total_previo, D("100"))
 
@@ -197,17 +223,20 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 				("Cerrado", "En revisión"),
 			],
 		)
-		self.assertEqual(reabierto.bitacora[-1].motivo, "Falta un CCF")
+		self.assertEqual(
+			reabierto.bitacora[-1].motivo,
+			f"Falta un CCF · Libro congelado anterior: {nombre_archivo_previo} (SHA-256 {sha_previo[:12]})",
+		)
 		self.assertEqual(reabierto.bitacora[-1].usuario, "Administrator")
 		self.assertIsNotNone(reabierto.bitacora[-1].fecha)
 
 	# 4. El cierre congela totales por período, con nota de crédito que resta
 	def test_cierre_congela_totales_con_nota_de_credito_que_resta(self):
-		ingesta_servicio.ingestar_dte_compra(
+		dte_ccf = ingesta_servicio.ingestar_dte_compra(
 			self.empresa_a,
 			ccf_con_importes(10, "2025-05-05", gravada="200.00", exenta="20.00", no_suj="10.00"),
-		)
-		ingesta_servicio.ingestar_dte_compra(
+		)["name"]
+		dte_nc = ingesta_servicio.ingestar_dte_compra(
 			self.empresa_a,
 			nc_con_importes(
 				11,
@@ -217,7 +246,9 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 				percibido="0.50",
 				retenido="1.00",
 			),
-		)
+		)["name"]
+		marcar_dte_contabilizado_para_prueba(dte_ccf)
+		marcar_dte_contabilizado_para_prueba(dte_nc)
 		mayo = f"{self.abbr_a}-2025-05"
 		self._cerrar_periodo(mayo)
 
@@ -264,10 +295,10 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 
 		junio = periodo_servicio.periodo_de(self.empresa_a, 2025, 6)["name"]
 		periodo_servicio.cambiar_estado_periodo(junio, "En revisión")
-		periodo_servicio.cambiar_estado_periodo(junio, "Declarado")
+		periodo_servicio.cambiar_estado_periodo(junio, "Declarado", confirmacion="Junio 2025")
 
 		with self.assertRaises(frappe.ValidationError) as cm:
-			periodo_servicio.cambiar_estado_periodo(junio, "Cerrado")
+			periodo_servicio.cambiar_estado_periodo(junio, "Cerrado", confirmacion="Junio 2025")
 		self.assertIn(ap_ajeno.name, str(cm.exception))
 
 		# El período no cambió a Cerrado y el Accounting Period ajeno quedó intacto
@@ -309,7 +340,7 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 
 		frappe.set_user("Administrator")
 		periodo_servicio.cambiar_estado_periodo(agosto, "En revisión")
-		periodo_servicio.cambiar_estado_periodo(agosto, "Declarado")
+		periodo_servicio.cambiar_estado_periodo(agosto, "Declarado", confirmacion="Agosto 2025")
 
 		frappe.set_user(self.usuario_user_a)
 		with self.assertRaises(frappe.PermissionError):
@@ -404,9 +435,10 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 
 	# 14. Protección de totales congelados, congelado_en y bitácora (System Manager)
 	def test_system_manager_no_puede_alterar_congelados_ni_bitacora_pero_si_notas(self):
-		ingesta_servicio.ingestar_dte_compra(
+		dte = ingesta_servicio.ingestar_dte_compra(
 			self.empresa_a, ccf_con_importes(40, "2025-05-08", gravada="100.00")
-		)
+		)["name"]
+		marcar_dte_contabilizado_para_prueba(dte)
 		mayo = f"{self.abbr_a}-2025-05"
 		self._cerrar_periodo(mayo)
 
@@ -527,26 +559,54 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 			"Escritura previa intacta",
 		)
 
-	# 16. Atomicidad del cierre: si falla el guardado del período, se revierte el Accounting Period
+	# 16. Atomicidad del cierre: si falla el guardado del período, se revierte el Accounting Period y no queda archivo huérfano
 	def test_cierre_atomico_revierte_accounting_period_si_falla_guardado(self):
+		"""Mutación que detecta: no revertir el savepoint (dejar Accounting Period o File) o dejar el .xlsx huérfano en disco."""
 		abril = periodo_servicio.periodo_de(self.empresa_a, 2025, 4)["name"]
 		periodo_servicio.cambiar_estado_periodo(abril, "En revisión")
-		periodo_servicio.cambiar_estado_periodo(abril, "Declarado")
+		periodo_servicio.cambiar_estado_periodo(abril, "Declarado", confirmacion="Abril 2025")
 
 		nombre_ap = f"KontaFlow 2025-04 - {self.abbr_a}"
 		self.assertFalse(frappe.db.exists(DOCTYPE_AP, nombre_ap))
 
+		carpeta_privada = Path(frappe.get_site_path("private", "files"))
+		definitivos_antes = (
+			{p.name for p in carpeta_privada.glob("*_definitivo*.xlsx")}
+			if carpeta_privada.is_dir()
+			else set()
+		)
+
 		ap_creado_antes_del_fallo = False
+		file_creado_antes_del_fallo = False
 
 		def fallar_guardado(_self, *args, **kwargs):
-			nonlocal ap_creado_antes_del_fallo
+			nonlocal ap_creado_antes_del_fallo, file_creado_antes_del_fallo
 			ap_creado_antes_del_fallo = bool(frappe.db.exists(DOCTYPE_AP, nombre_ap))
+			file_creado_antes_del_fallo = bool(
+				frappe.db.exists(
+					"File",
+					{"attached_to_doctype": DOCTYPE_PERIODO, "attached_to_name": abril},
+				)
+			)
 			raise RuntimeError("Fallo simulado al guardar el período")
 
 		with patch.object(KontaFlowPeriodo, "save", fallar_guardado):
 			with self.assertRaises(RuntimeError):
-				periodo_servicio.cambiar_estado_periodo(abril, "Cerrado")
+				periodo_servicio.cambiar_estado_periodo(abril, "Cerrado", confirmacion="Abril 2025")
 
 		self.assertTrue(ap_creado_antes_del_fallo)
+		self.assertTrue(file_creado_antes_del_fallo)
 		self.assertFalse(frappe.db.exists(DOCTYPE_AP, nombre_ap))
+		self.assertFalse(
+			frappe.db.exists(
+				"File",
+				{"attached_to_doctype": DOCTYPE_PERIODO, "attached_to_name": abril},
+			)
+		)
+		definitivos_despues = (
+			{p.name for p in carpeta_privada.glob("*_definitivo*.xlsx")}
+			if carpeta_privada.is_dir()
+			else set()
+		)
+		self.assertEqual(definitivos_despues - definitivos_antes, set())
 		self.assertEqual(frappe.db.get_value(DOCTYPE_PERIODO, abril, "estado"), "Declarado")

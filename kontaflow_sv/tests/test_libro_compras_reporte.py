@@ -16,6 +16,7 @@ from kontaflow_sv.periodo import servicio as periodo_servicio
 from kontaflow_sv.tests.fixtures import (
 	FixturesDePrueba,
 	ccf_con_importes,
+	forzar_estado_periodo,
 	fse_con_importes,
 	nc_con_importes,
 	nd_con_importes,
@@ -46,12 +47,10 @@ class TestLibroComprasReporte(IntegrationTestCase):
 		borrar_periodos(empresas)
 		borrar_accounting_periods(empresas)
 		self.periodo = periodo_servicio.periodo_de(self.empresa_a, 2026, 9)["name"]
-		self.filtros = {"company": self.empresa_a, "periodo": self.periodo}
+		self.filtros = {"company": self.empresa_a, "periodo": self.periodo, "modo": "Borrador"}
 
 	def _cerrar_periodo(self, periodo_nombre: str) -> None:
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "En revisión")
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Declarado")
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Cerrado")
+		forzar_estado_periodo(periodo_nombre, "Cerrado")
 
 	def _ingestar(self, n, fecha="2026-09-15", *, empresa=None, **importes):
 		empresa = empresa or self.empresa_a
@@ -93,6 +92,10 @@ class TestLibroComprasReporte(IntegrationTestCase):
 				"IVA del DTE con signo",
 				"Compras a sujetos excluidos",
 				"Retención de renta",
+				"Tipo de operación (Q)",
+				"Clasificación (R)",
+				"Sector (S)",
+				"Tipo de costo o gasto (T)",
 				"Advertencias",
 			],
 		)
@@ -134,13 +137,18 @@ class TestLibroComprasReporte(IntegrationTestCase):
 			r'[^}]*options:\s*"KontaFlow Periodo"[^}]*reqd:\s*1\b',
 		)
 		self.assertIn("get_query()", script)
+		self.assertRegex(
+			script,
+			r'fieldname:\s*"modo"[^}]*label:\s*__\("Modo"\)[^}]*fieldtype:\s*"Select"'
+			r'[^}]*options:\s*"Definitivo\\nBorrador"[^}]*default:\s*"Definitivo"[^}]*reqd:\s*1\b',
+		)
 
 	def test_boton_de_exportacion_en_desk(self):
 		script = get_script(REPORTE)["script"]
 		self.assertIn('add_inner_button(__("Exportar libro de compras (Excel)")', script)
 		self.assertIn('fetch("/api/method/kontaflow_sv.api.exportar_libro_compras"', script)
 		self.assertIn('method: "POST"', script)
-		self.assertIn("new URLSearchParams({ company, periodo })", script)
+		self.assertIn('new URLSearchParams({ company, periodo, modo: modo || "Definitivo" })', script)
 		self.assertIn("Indique la empresa y el período para exportar el libro de compras.", script)
 
 	def test_detalle_y_un_total_de_v3_y_v4(self):

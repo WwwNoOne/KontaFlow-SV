@@ -22,8 +22,18 @@ from kontaflow_sv.libro_compras import exportacion as libro_exportacion
 from kontaflow_sv.libro_compras import vista_previa as libro_vista_previa
 from kontaflow_sv.patches import v0_kf27_1_estado_recibido_dte_compra
 from kontaflow_sv.periodo import servicio as periodo_servicio
-from kontaflow_sv.tests.fixtures import FixturesDePrueba, ccf_con_importes
-from kontaflow_sv.tests.limpieza import borrar_accounting_periods, borrar_dte, borrar_periodos
+from kontaflow_sv.tests.fixtures import (
+	FixturesDePrueba,
+	ccf_con_importes,
+	forzar_estado_periodo,
+	marcar_dte_contabilizado_para_prueba,
+)
+from kontaflow_sv.tests.limpieza import (
+	borrar_accounting_periods,
+	borrar_dte,
+	borrar_facturas_compra,
+	borrar_periodos,
+)
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B, codigo
 
 DOCTYPE_DTE = "KontaFlow DTE Compra"
@@ -42,6 +52,7 @@ class TestBandejaIntegracion(IntegrationTestCase):
 		b = cls.fx.empresa("BB", NIT_EMPRESA_B)
 		cls.empresa_a, cls.abbr_a = a.name, a.abbr
 		cls.empresa_b, cls.abbr_b = b.name, b.abbr
+		cls.fx.asegurar_anio_fiscal(2025, cls.empresa_a)
 		cls.manager_a = cls.fx.usuario("bma", cls.empresa_a, "Accounts Manager")
 		cls.user_a = cls.fx.usuario("bua", cls.empresa_a, "Accounts User")
 		cls.sys_a = cls.fx.usuario("bsm", cls.empresa_a, "System Manager")
@@ -56,6 +67,7 @@ class TestBandejaIntegracion(IntegrationTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
 		empresas = self.fx.nombres_de_empresas()
+		borrar_facturas_compra(empresas)
 		borrar_dte(empresas)
 		borrar_periodos(empresas)
 		borrar_accounting_periods(empresas)
@@ -70,9 +82,7 @@ class TestBandejaIntegracion(IntegrationTestCase):
 		return ingesta_servicio.ingestar_dte_compra(empresa, texto)["name"]
 
 	def _cerrar_periodo(self, periodo_nombre: str) -> None:
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "En revisión")
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Declarado")
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Cerrado")
+		forzar_estado_periodo(periodo_nombre, "Cerrado")
 
 	# 1a. Recorrido de estados con su bitácora
 	def test_recorrido_de_estados_registra_bitacora(self):
@@ -164,8 +174,7 @@ class TestBandejaIntegracion(IntegrationTestCase):
 		abril = periodo_servicio.periodo_de(self.empresa_a, 2025, 4)["name"]
 
 		# Declarado bloquea
-		periodo_servicio.cambiar_estado_periodo(marzo, "En revisión")
-		periodo_servicio.cambiar_estado_periodo(marzo, "Declarado")
+		forzar_estado_periodo(marzo, "Declarado")
 
 		frappe.set_user(self.manager_a)
 		with self.assertRaises(frappe.ValidationError) as cm_decl:
@@ -180,7 +189,7 @@ class TestBandejaIntegracion(IntegrationTestCase):
 
 		# Cerrado bloquea
 		frappe.set_user("Administrator")
-		periodo_servicio.cambiar_estado_periodo(marzo, "Cerrado")
+		forzar_estado_periodo(marzo, "Cerrado")
 
 		frappe.set_user(self.manager_a)
 		with self.assertRaises(frappe.ValidationError) as cm_cerr:
@@ -448,8 +457,12 @@ class TestBandejaIntegracion(IntegrationTestCase):
 		self.assertEqual(items["dte_descartados"]["valor"], 1)
 		self.assertEqual(items["dte_descartados"]["estado"], "ok")
 
-		# Al cerrar el período, los totales congelados excluyen el descartado
-		self._cerrar_periodo(mayo)
+		# Al cerrar el período con los no descartados contabilizados, los totales congelados excluyen el descartado
+		marcar_dte_contabilizado_para_prueba(dte_recibido)
+		marcar_dte_contabilizado_para_prueba(dte_en_revision)
+		periodo_servicio.cambiar_estado_periodo(mayo, "En revisión")
+		periodo_servicio.cambiar_estado_periodo(mayo, "Declarado", confirmacion="Mayo 2025")
+		periodo_servicio.cambiar_estado_periodo(mayo, "Cerrado", confirmacion="Mayo 2025")
 		periodo_doc = frappe.get_doc(DOCTYPE_PERIODO, mayo)
 		self.assertEqual(periodo_doc.cantidad_dte, 2)
 		self.assertEqual(D(str(periodo_doc.total_gravado)), D("150"))

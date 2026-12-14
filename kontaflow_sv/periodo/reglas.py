@@ -3,12 +3,23 @@
 from __future__ import annotations
 
 import calendar
+import re
 from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
+import frappe
+
 from kontaflow_sv.libro_compras.signos import aplicar_signo, importes_netos
+
+
+def _(texto: str) -> str:
+	"""Traduce con Frappe cuando hay sitio inicializado; en pruebas puras devuelve el literal."""
+	if getattr(frappe, "cache", None) is not None:
+		return frappe._(texto)
+	return texto
+
 
 ESTADO_ABIERTO = "Abierto"
 ESTADO_EN_REVISION = "En revisión"
@@ -235,3 +246,183 @@ def calcular_totales_dte(filas: Iterable[dict]) -> dict[str, int | Decimal]:
 		totales["iva_retenido"] += montos["iva_retenido"]
 		totales["monto_total_operacion"] += montos["monto_total_operacion"]
 	return {"cantidad_dte": cantidad, **totales}
+
+
+_PATRON_LIBRO_DEFINITIVO = re.compile(r"_definitivo(?:[a-f0-9]+)?\.xlsx$", re.IGNORECASE)
+
+
+def es_nombre_libro_congelado(file_name: str | None) -> bool:
+	"""``True`` si el nombre corresponde a un libro de compras definitivo congelado."""
+	if not isinstance(file_name, str) or not file_name.strip():
+		return False
+	return bool(_PATRON_LIBRO_DEFINITIVO.search(file_name.strip()))
+
+
+def confirmacion_coincide(confirmacion: str | None, titulo: str) -> bool:
+	"""Compara la confirmación escrita con el título del período (sin mayúsculas ni espacios extremos)."""
+	if not isinstance(confirmacion, str) or not isinstance(titulo, str):
+		return False
+	titulo_limpio = titulo.strip()
+	if not titulo_limpio:
+		return False
+	return confirmacion.strip().casefold() == titulo_limpio.casefold()
+
+
+def evaluar_verificacion_periodo(
+	nuevo_estado: str,
+	*,
+	recibidos: int = 0,
+	en_revision: int = 0,
+	aprobados: int = 0,
+	contabilizados_sin_clasificar: int = 0,
+	contabilizados_sin_factura_valida: int = 0,
+	fuera_de_periodo: int = 0,
+	descartados: int = 0,
+	cantidad_dte_libro: int = 0,
+	iva_credito_libro: Decimal = _CERO,
+	cantidad_dte_periodo: int | None = None,
+	iva_credito_periodo: Decimal | None = None,
+) -> tuple[list[str], list[str]]:
+	"""Evalúa las reglas puras de bloqueos y avisos para declarar o cerrar un período."""
+	if nuevo_estado not in (ESTADO_DECLARADO, ESTADO_CERRADO):
+		return [], []
+
+	es_cierre = nuevo_estado == ESTADO_CERRADO
+	bloqueos: list[str] = []
+	avisos: list[str] = []
+
+	sin_contabilizar = recibidos + en_revision + aprobados
+	if sin_contabilizar > 0:
+		partes: list[str] = []
+		if recibidos == 1:
+			partes.append(_("1 recibido"))
+		elif recibidos > 1:
+			partes.append(_("{0} recibidos").format(recibidos))
+		if en_revision == 1:
+			partes.append(_("1 en revisión"))
+		elif en_revision > 1:
+			partes.append(_("{0} en revisión").format(en_revision))
+		if aprobados == 1:
+			partes.append(_("1 aprobado"))
+		elif aprobados > 1:
+			partes.append(_("{0} aprobados").format(aprobados))
+		detalle = ", ".join(partes)
+		if sin_contabilizar == 1:
+			if es_cierre:
+				bloqueos.append(
+					_(
+						"Hay 1 DTE sin contabilizar en el período ({0}). "
+						"Contabilícelo o descártelo antes de cerrar el período."
+					).format(detalle)
+				)
+			else:
+				bloqueos.append(
+					_(
+						"Hay 1 DTE sin contabilizar en el período ({0}). "
+						"Contabilícelo o descártelo antes de declarar el período."
+					).format(detalle)
+				)
+		else:
+			if es_cierre:
+				bloqueos.append(
+					_(
+						"Hay {0} DTE sin contabilizar en el período ({1}). "
+						"Contabilícelos o descártelos antes de cerrar el período."
+					).format(sin_contabilizar, detalle)
+				)
+			else:
+				bloqueos.append(
+					_(
+						"Hay {0} DTE sin contabilizar en el período ({1}). "
+						"Contabilícelos o descártelos antes de declarar el período."
+					).format(sin_contabilizar, detalle)
+				)
+
+	if contabilizados_sin_clasificar == 1:
+		if es_cierre:
+			bloqueos.append(
+				_(
+					"Hay 1 DTE contabilizado sin clasificar para los anexos. "
+					"Clasifíquelo antes de cerrar el período."
+				)
+			)
+		else:
+			bloqueos.append(
+				_(
+					"Hay 1 DTE contabilizado sin clasificar para los anexos. "
+					"Clasifíquelo antes de declarar el período."
+				)
+			)
+	elif contabilizados_sin_clasificar > 1:
+		if es_cierre:
+			bloqueos.append(
+				_(
+					"Hay {0} DTE contabilizados sin clasificar para los anexos. "
+					"Clasifíquelos antes de cerrar el período."
+				).format(contabilizados_sin_clasificar)
+			)
+		else:
+			bloqueos.append(
+				_(
+					"Hay {0} DTE contabilizados sin clasificar para los anexos. "
+					"Clasifíquelos antes de declarar el período."
+				).format(contabilizados_sin_clasificar)
+			)
+
+	if contabilizados_sin_factura_valida == 1:
+		if es_cierre:
+			bloqueos.append(
+				_(
+					"Hay 1 DTE contabilizado sin factura de compra validada; "
+					"revíselo antes de cerrar el período."
+				)
+			)
+		else:
+			bloqueos.append(
+				_(
+					"Hay 1 DTE contabilizado sin factura de compra validada; "
+					"revíselo antes de declarar el período."
+				)
+			)
+	elif contabilizados_sin_factura_valida > 1:
+		if es_cierre:
+			bloqueos.append(
+				_(
+					"Hay {0} DTE contabilizados sin factura de compra validada; "
+					"revíselos antes de cerrar el período."
+				).format(contabilizados_sin_factura_valida)
+			)
+		else:
+			bloqueos.append(
+				_(
+					"Hay {0} DTE contabilizados sin factura de compra validada; "
+					"revíselos antes de declarar el período."
+				).format(contabilizados_sin_factura_valida)
+			)
+
+	if es_cierre and cantidad_dte_periodo is not None and iva_credito_periodo is not None:
+		if cantidad_dte_libro != cantidad_dte_periodo or iva_credito_libro != iva_credito_periodo:
+			bloqueos.append(
+				_(
+					"El libro de compras ({0} DTE, IVA {1}) no coincide con los totales del período "
+					"({2} DTE, IVA {3}). No se puede cerrar."
+				).format(
+					cantidad_dte_libro,
+					f"{iva_credito_libro:.2f}",
+					cantidad_dte_periodo,
+					f"{iva_credito_periodo:.2f}",
+				)
+			)
+
+	if fuera_de_periodo > 0:
+		avisos.append(_("{0} DTE fuera de período").format(fuera_de_periodo))
+
+	if descartados == 1:
+		avisos.append(_("1 DTE descartado no aparece en el libro"))
+	elif descartados > 1:
+		avisos.append(_("{0} DTE descartados no aparecen en el libro").format(descartados))
+
+	if cantidad_dte_libro == 0:
+		avisos.append(_("El libro de compras del período está vacío"))
+
+	return bloqueos, avisos

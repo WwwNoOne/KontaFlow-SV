@@ -84,7 +84,7 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-25 | Gemini (ejecutor) | **KF-25.1 hecha (`9fa8e6a`); KF-25.2 hecha y publicada (`ec7319d`)** (2026-12-08; ver «KF-25.2 · Entrega y revisión»; ver «KF-25.1 · Entrega y revisión»; encargo [`KF-25.md`](encargos/KF-25.md)). Decisiones del 2026-12-08: un DTE de un mes declarado o cerrado entra al primer período posterior abierto, marcado «fuera de período»; al cerrar se bloquea ERPNext con su `Accounting Period`. KF-25.2 (libro por período) va después | **Período contable**: `KontaFlow Período` (empresa + año + mes, único) con estados Abierto → En revisión → Declarado → Cerrado, checklist calculado (compras revisadas, ventas cargadas, libros y anexos generados), totales congelados al cerrar y reapertura con motivo y bitácora. Un período cerrado no admite documentos nuevos; un DTE atrasado entra marcado «fuera de período». La bandeja, los libros y el F-07 se eligen por período en lugar de escribir `AAAA-MM`. |
 | KF-27 | Gemini (ejecutor) | **Hecha: KF-27.1 (`72b9783`); KF-27.2 publicada (`5f9089e`)** (2026-12-08; ver «KF-27.2 · Entrega y revisión»; ver «KF-27.1 · Entrega y revisión»; encargo [`KF-27.md`](encargos/KF-27.md)). Decisiones del 2026-12-08: mover un DTE solo entre su mes de emisión y tres meses después (pendiente de confirmar con el auditor, art. 64 de la Ley de IVA); descartar y restaurar solo Accounts Manager; el original se descarga desde el registro, sin adjunto. KF-27.2 (interfaz) va después | **Bandeja de compras**: estados del DTE recibido (Recibido · En revisión · Aprobado · Contabilizado · Descartado) sin tocar la inmutabilidad del contenido; acciones (descartar con motivo, ver el original, descargar el JSON); el JSON original también como **archivo adjunto** (conservación de 10 años); filtros por período y advertencias; importes de los ítems en `Currency` en lugar de `Float`. La subida web (KF-11) es su acción principal y la revisión es en dos paneles (DTE ∣ partida) cuando exista KF-10.1. |
 | KF-M2 | Gemini (ejecutor) | **Hecha y publicada** (`b5b7014`) (2026-12-08; encargo [`KF-M2.md`](encargos/KF-M2.md); ver «KF-M2 · Entrega y revisión») | Menores de KF-25, KF-11 y KF-27: la ingesta bloquea el período frente al cierre (deuda de KF-25.1 y KF-27.1), `_server_messages` legibles, lectura local fallida en la subida, mensajes traducibles, `set_only_once` en el período y `tipo_dte` como lista. |
-| KF-04.4 | Claude (planifica) | Pendiente, sin encargo (fase 1) | **Libro de compras definitivo**: sale de lo **contabilizado**, no de borradores; se genera por período con las columnas Q, R, S y T de KF-05-6 y se congela al cerrar el período. La vista previa actual queda como modo «borrador». Hallazgo de la auditoría: un libro sacado de borradores no se puede defender en una fiscalización. |
+| KF-04.4 | Gemini (ejecutor) | **KF-04.4.1 hecha** (2026-12-14; pendiente de commit; encargo [`KF-04.4.md`](encargos/KF-04.4.md)). Dos iteraciones, doble revisión aprobada con menores, suite completa en verde y recorrido en el navegador; ver «KF-04.4.1 · Entrega y revisión». **Orden decidido el 2026-12-14:** encargo intermedio de menores (KF-M3) → KF-04.4.2. Hasta KF-04.4.2, los botones «Marcar como declarado» y «Cerrar período» del formulario fallan siempre (piden la confirmación escrita que la interfaz aún no envía): **no desplegar en `demo.localhost` sin KF-04.4.2**. Decisiones del 2026-12-14: libro definitivo solo de DTE «Contabilizado»; no se declara ni se cierra con DTE sin contabilizar o contabilizados sin clasificar; un solo reporte con filtro «Modo»; congelado = el libro del período ya no puede modificarse, con muchas alertas y varios pasos de verificación y confirmación | **Libro de compras definitivo**: sale de lo **contabilizado**, no de borradores; se genera por período con las columnas Q, R, S y T de KF-05-6 y se congela al cerrar el período. La vista previa actual queda como modo «borrador». Hallazgo de la auditoría: un libro sacado de borradores no se puede defender en una fiscalización. |
 | KF-14.1 | Claude (planifica) | Pendiente, sin encargo (fase 3) | **Sala de impuestos del período**: resumen del F-07 (débito, crédito, percibido, retenido, IVA a pagar) y **anexos 1, 2, 3 y 5** en CSV sin encabezados con el formato de los archivos del auditor; validación antes de descargar y estado de cada anexo (Vacío · Con errores · Válido · Descargado). La app **prepara el archivo y guarda el acuse**; no presenta la declaración. |
 | KF-14.2 | Claude (planifica) | Pendiente; espera al auditor | Anexos restantes del F-07 (7 y siguientes), F-930 y F-14. **Confirmar antes con el auditor el «anexo 7»**: según la auditoría, en el F-07 es la retención del 1 % efectuada al declarante, y las retenciones de renta van en el F-14, no en el F-07. |
 | KF-26 | Claude (planifica) | Pendiente, sin encargo (fase 4) | **Panel del despacho** (inicio del workspace): una fila por empresa con el estado de su período y contadores (DTE por revisar, con advertencias, facturas sin contabilizar, IVA del mes, anexos listos), cada uno con enlace a su pantalla. Sustituye el «Inicio» provisional de KF-23. |
@@ -269,6 +269,44 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
 
+### KF-04.4.1 · Entrega y revisión · 2026-12-14
+
+**Ejecutor:** Gemini (`gemini-4-neon-medium`), dos iteraciones. Encargo: sección KF-04.4.1 de [KF-04.4](encargos/KF-04.4.md).
+
+**Entrega.**
+- `consultar_dte_libro(company, periodo, modo)`: «Definitivo» solo lee DTE «Contabilizado» y «Borrador» queda como antes. `vista_previa`, `generar_libro_compras`, el reporte (filtro «Modo», por defecto «Definitivo») y `exportar_libro_compras` reciben el modo.
+- Columnas Q, R, S y T en el reporte (texto) y en el Excel (AF a AI, código entero, fuera de totales y control).
+- A1 y nombre del archivo según modo y estado: `_borradores`, `_preliminar` o `_definitivo`.
+- `verificar_periodo` y bloqueos al declarar y al cerrar: DTE sin contabilizar, contabilizados sin clasificar, contabilizados sin factura validada y, al cerrar, cuadre del libro con los totales. Se evalúan después de bloquear el período, con `FOR UPDATE` sobre los DTE.
+- Confirmación escrita (`confirmacion` = título del período) para «Declarado» y «Cerrado».
+- Al cerrar se guarda el Excel definitivo como `File` privado con su SHA-256. La descarga de un período cerrado entrega ese archivo y comprueba la huella. El archivo no se puede borrar (también Administrator). Al reabrir se conserva como histórico y la bitácora lo anota.
+- `_calcular_totales_periodo` cuenta ahora solo los DTE «Contabilizado» (coherente con el bloqueo).
+- Iteración 2 (por la revisión): el archivo se borra del disco si el cierre falla después de crearlo. El libro congelado se lee sin permisos de usuario (`get_all`) y el cierre falla si sus filas no coinciden con los totales. Pruebas añadidas y siete pruebas de otros módulos adaptadas (`forzar_estado_periodo` donde la transición no es lo probado).
+
+**Ajustes del orquestador (solo pruebas).** UOM «Nos» en `marcar_dte_contabilizado_para_prueba`; `test_libro_compras_periodo.py` adaptado al modo; parche de `exportacion._tiene_acceso` en `test_libro_compras_exportacion.py`; el doble de `get_list` de la prueba 12 solo vacía las lecturas con permisos (`get_all` delega en `get_list`).
+
+**Doble revisión.** Iteración 1: Sonnet y Gemini low **aprueban con menores**; los dos mayores de Sonnet (archivo huérfano y libro dependiente de permisos) se corrigieron en la iteración 2, que Sonnet **aprueba con menores**.
+
+**Verificación del orquestador.**
+- `migrate` OK. Suite completa: 152 unitarias, 375 de integración y 428 sin categoría, todo OK.
+- Mutaciones detectadas (6 de 6): sin filtro «Contabilizado»; sin bloqueo de DTE sin contabilizar; la descarga de un cerrado regenera; sin comprobar la huella; el congelado lee con permisos; sin borrar el archivo huérfano.
+- Sin restos: empresas, DTE, facturas, períodos, `Accounting Period`, `File` y archivos `_definitivo` en disco. Los 20 `Error Log` son del 10 de noviembre.
+- Navegador (`kf.localhost`, datos ficticios creados y borrados; junio de 2025 con dos DTE contabilizados y uno recibido):
+  - «Definitivo» muestra 2 filas y «Borrador» 3, con las columnas Q a T; el filtro muestra «Junio 2025».
+  - Descargas: `…_preliminar.xlsx` (A1 «PRELIMINAR (período «En revisión»…»), `…_borradores.xlsx` (A1 «BORRADOR…», tercera fila con AF:AI vacías) y, tras cerrar, `…_definitivo.xlsx` (A1 «LIBRO DE COMPRAS», huella igual a la guardada). AF:AI: `1 2 2 2` y `1 1 1 6`.
+  - «Marcar como declarado» con el DTE recibido: «Hay 1 DTE sin contabilizar en el período (1 recibido)…». Tras descartarlo, sin confirmación: «Para declarar el período escriba su nombre exacto: «Junio 2025».»; con «  junio 2025 » declara.
+  - Cerrado: mensaje «Libro congelado el … · SHA-256 4f16544c28a8.», campos de solo lectura llenos, `File` privado.
+  - Reapertura: campos vacíos, `File` conservado y bitácora «… · Libro congelado anterior: …_definitivo.xlsx (SHA-256 4f16544c28a8)». Borrarlo, también como Administrator: «El libro de compras congelado de un período no se puede eliminar.» (con el período cerrado, Frappe lo impide antes por estar en el campo Attach).
+
+**Pendientes (menores, al encargo intermedio KF-M3 antes de KF-04.4.2).**
+1. `periodo/reglas.py` importa `frappe` y define su propio `_`; ya no es puro.
+2. La prueba del cuadre (bloqueo 4) parchea `_calcular_totales_periodo`; no hay prueba de una diferencia real.
+3. `test_bloqueos_al_declarar_pendiente_sin_clasificar_y_factura_cancelada` encadena tres bloqueos en una prueba.
+4. La prueba de alteración en disco tiene dos ramas (archivo real o `get_content` parcheado) y no dice cuál corrió.
+5. Falta una prueba directa de `_eliminar_archivo_huerfano` (otro `File` con la misma URL, error al borrar). El listado de `private/files` de la prueba atómica podría dar falsos fallos con escrituras en paralelo.
+6. El `File` privado se puede bajar por `/private/files/` con permiso de lectura sobre el período, sin `export` ni verificación de huella; comprobar que las User Permissions por empresa lo cubren.
+7. Decisión 8: Frappe no permite un título visible distinto del `name` del reporte; el menú ya dice «Libro de compras».
+
 ### KF-05-6.2 · Entrega y revisión · 2026-12-14
 
 **Entrega (Gemini, una iteración).** Base `8d7d3b4`.
@@ -304,7 +342,7 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 4. Falta una prueba del recálculo con origen «Proveedor». Sigue el mismo camino que «Empresa», que sí está probado.
 5. Texto previo de KF-10.3/6.1: la confirmación de «Aprobar y contabilizar» dice «los 1 DTE seleccionados» y repite «clasificados»/«clasificado» (anexos y gasto). Revisar en KF-M3.
 
-Van a KF-M3, junto con los menores de KF-09 a KF-10.3.
+Van a KF-M3, junto con los menores de KF-09 a KF-10.3 y de KF-04.4.1 (encargo intermedio antes de KF-04.4.2, decisión del 2026-12-14).
 
 ### KF-05-6.1 · Entrega y revisión · 2026-12-14
 

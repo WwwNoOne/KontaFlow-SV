@@ -9,7 +9,13 @@ from frappe.tests import IntegrationTestCase
 from kontaflow_sv.ingesta import servicio
 from kontaflow_sv.libro_compras import vista_previa as vp
 from kontaflow_sv.periodo import servicio as periodo_servicio
-from kontaflow_sv.tests.fixtures import FixturesDePrueba, ccf_con_importes, nc_con_importes, nd_con_importes
+from kontaflow_sv.tests.fixtures import (
+	FixturesDePrueba,
+	ccf_con_importes,
+	forzar_estado_periodo,
+	nc_con_importes,
+	nd_con_importes,
+)
 from kontaflow_sv.tests.limpieza import borrar_accounting_periods, borrar_dte, borrar_periodos
 from kontaflow_sv.tests.utilidades import ELIMINAR, NIT_EMPRESA_A, NIT_EMPRESA_B, a_json, codigo
 
@@ -44,9 +50,7 @@ class TestVistaPrevia(IntegrationTestCase):
 		return periodo_servicio.periodo_de(empresa or self.empresa_a, anio, mes)["name"]
 
 	def _cerrar_periodo(self, periodo_nombre: str) -> None:
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "En revisión")
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Declarado")
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Cerrado")
+		forzar_estado_periodo(periodo_nombre, "Cerrado")
 
 	def _ingestar(self, n, fecha="2026-09-15", empresa=None, **importes) -> str:
 		empresa = empresa or self.empresa_a
@@ -87,6 +91,10 @@ class TestVistaPrevia(IntegrationTestCase):
 				"iva",
 				"compras_sujetos_excluidos",
 				"retencion_renta",
+				"clasif_tipo_operacion",
+				"clasif_clasificacion",
+				"clasif_sector",
+				"clasif_tipo_costo_gasto",
 				"advertencias",
 			),
 		)

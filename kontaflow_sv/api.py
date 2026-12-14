@@ -62,6 +62,7 @@ from kontaflow_sv.factura_compra.servicio import (
 )
 from kontaflow_sv.ingesta.lote import ingestar_lote_dte_compra as _ingestar_lote_dte_compra
 from kontaflow_sv.ingesta.servicio import ingestar_dte_compra as _ingestar_dte_compra
+from kontaflow_sv.libro_compras.consulta import MODO_DEFINITIVO
 from kontaflow_sv.libro_compras.exportacion import generar_libro_compras
 from kontaflow_sv.partida.servicio import (
 	vista_previa_partida_compra as _vista_previa_partida_compra,
@@ -96,9 +97,10 @@ def ingestar_lote_dte_compra(company: str, archivos: list | str) -> list[dict]:
 
 
 @frappe.whitelist(methods=["POST"])
-def exportar_libro_compras(company: str = "", periodo: str = "") -> None:
-	"""Descarga los borradores de los tipos 03, 05, 06 y 14 del período en un libro de Excel."""
-	nombre, contenido = generar_libro_compras(company, periodo)
+def exportar_libro_compras(company: str = "", periodo: str = "", modo: str = "") -> None:
+	"""Descarga los DTE de los tipos 03, 05, 06 y 14 del período en un libro de Excel."""
+	modo_efectivo = modo or MODO_DEFINITIVO
+	nombre, contenido = generar_libro_compras(company, periodo, modo_efectivo)
 	frappe.response.update(
 		type="download",
 		filename=nombre,
@@ -208,9 +210,19 @@ def aplicar_cuentas_operativas(
 
 
 @frappe.whitelist(methods=["POST"])
-def cambiar_estado_periodo(periodo: str, nuevo_estado: str, motivo: str = "") -> dict:
+def cambiar_estado_periodo(
+	periodo: str,
+	nuevo_estado: str,
+	motivo: str = "",
+	confirmacion: str = "",
+) -> dict:
 	"""Cambia el estado de un período contable aplicando las reglas de transición y permisos."""
-	return _cambiar_estado_periodo(periodo=periodo, nuevo_estado=nuevo_estado, motivo=motivo)
+	return _cambiar_estado_periodo(
+		periodo=periodo,
+		nuevo_estado=nuevo_estado,
+		motivo=motivo,
+		confirmacion=confirmacion,
+	)
 
 
 @frappe.whitelist()

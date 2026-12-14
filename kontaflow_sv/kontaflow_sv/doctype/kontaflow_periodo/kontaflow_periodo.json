@@ -25,6 +25,12 @@
   "iva_retenido",
   "monto_total_operacion",
   "congelado_en",
+  "sb_libro_congelado",
+  "libro_compras_archivo",
+  "libro_compras_sha256",
+  "cb_libro_congelado",
+  "libro_compras_congelado_en",
+  "libro_compras_filas",
   "sb_notas",
   "notas",
   "sb_bitacora",
@@ -190,6 +196,43 @@
    "read_only": 1
   },
   {
+   "fieldname": "sb_libro_congelado",
+   "fieldtype": "Section Break",
+   "label": "Libro de compras congelado"
+  },
+  {
+   "fieldname": "libro_compras_archivo",
+   "fieldtype": "Attach",
+   "label": "Archivo del libro de compras",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "libro_compras_sha256",
+   "fieldtype": "Data",
+   "label": "Huella SHA-256",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_libro_congelado",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "libro_compras_congelado_en",
+   "fieldtype": "Datetime",
+   "label": "Libro congelado en",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "libro_compras_filas",
+   "fieldtype": "Int",
+   "label": "Filas del libro",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "sb_notas",
    "fieldtype": "Section Break",
    "label": "Notas"
@@ -214,7 +257,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-08 14:45:00.000000",
+ "modified": "2026-12-14 12:30:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow Periodo",

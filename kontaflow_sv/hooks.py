@@ -235,6 +235,9 @@ doc_events = {
 		"on_cancel": "kontaflow_sv.factura_compra.servicio.sincronizar_dte_al_cancelar",
 		"on_trash": "kontaflow_sv.factura_compra.servicio.sincronizar_dte_al_eliminar",
 	},
+	"File": {
+		"on_trash": "kontaflow_sv.periodo.servicio.proteger_libro_congelado_al_eliminar",
+	},
 }
 
 # Scheduled Tasks

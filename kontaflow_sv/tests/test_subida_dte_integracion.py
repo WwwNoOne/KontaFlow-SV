@@ -15,7 +15,7 @@ from frappe.tests import IntegrationTestCase
 
 from kontaflow_sv import api
 from kontaflow_sv.ingesta import lote as modulo_lote
-from kontaflow_sv.tests.fixtures import FixturesDePrueba
+from kontaflow_sv.tests.fixtures import FixturesDePrueba, forzar_estado_periodo
 from kontaflow_sv.tests.limpieza import (
 	borrar_accounting_periods,
 	borrar_dte,
@@ -76,6 +76,7 @@ class TestSubidaDTEIntegracion(IntegrationTestCase):
 
 	def setUp(self):
 		frappe.set_user("Administrator")
+		frappe.local.message_log = []
 		self._limpiar_datos()
 		frappe.db.commit()
 
@@ -191,9 +192,7 @@ class TestSubidaDTEIntegracion(IntegrationTestCase):
 
 	def test_dte_de_mes_cerrado_queda_fuera_de_periodo_en_mes_siguiente(self):
 		periodo_marzo = api.periodo_de(self.empresa_a.name, 2025, 3)
-		api.cambiar_estado_periodo(periodo_marzo["name"], "En revisión")
-		api.cambiar_estado_periodo(periodo_marzo["name"], "Declarado")
-		api.cambiar_estado_periodo(periodo_marzo["name"], "Cerrado")
+		forzar_estado_periodo(periodo_marzo["name"], "Cerrado")
 		frappe.db.commit()
 
 		dte_marzo = construir_ccf(

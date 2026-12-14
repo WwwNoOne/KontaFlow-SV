@@ -29,6 +29,88 @@ class FixtureYaExiste(RuntimeError):
 	"""El nombre reservado para un fixture ya está en uso: no se toca lo preexistente."""
 
 
+def forzar_estado_periodo(periodo: str, estado: str) -> None:
+	"""Fija el estado de un ``KontaFlow Periodo`` directo en BD, solo para preparar pruebas.
+
+	No registra bitácora, no ejecuta verificaciones ni sincroniza ERPNext. Úsela únicamente
+	cuando la transición del período no sea lo que se está probando.
+	"""
+	frappe.db.set_value("KontaFlow Periodo", periodo, "estado", estado, update_modified=False)
+
+
+def marcar_dte_contabilizado_para_prueba(
+	dte_name: str,
+	*,
+	clasificacion: tuple[str, str, str, str] = (
+		"1 - Gravada",
+		"2 - Gasto",
+		"2 - Comercio",
+		"2 - Gastos de administración sin donación",
+	),
+) -> str:
+	"""Prepara un DTE como ``Contabilizado``, clasificado y con ``Purchase Invoice`` validada (solo pruebas)."""
+	dte = frappe.db.get_value(
+		"KontaFlow DTE Compra",
+		dte_name,
+		["company", "proveedor", "fecha_emision"],
+		as_dict=True,
+	)
+	company = dte.company
+	credit_to = frappe.db.get_value(
+		"Account",
+		{"company": company, "root_type": "Liability", "account_type": "Payable", "is_group": 0},
+		"name",
+	)
+	expense_account = frappe.db.get_value(
+		"Account",
+		{"company": company, "root_type": "Expense", "is_group": 0},
+		"name",
+	)
+	cost_center = frappe.db.get_value("Company", company, "cost_center") or frappe.db.get_value(
+		"Cost Center", {"company": company, "is_group": 0}, "name"
+	)
+	pi = frappe.get_doc(
+		{
+			"doctype": "Purchase Invoice",
+			"company": company,
+			"supplier": dte.proveedor,
+			"posting_date": dte.fecha_emision,
+			"set_posting_time": 1,
+			"credit_to": credit_to,
+			"update_stock": 0,
+			"ignore_pricing_rule": 1,
+			"items": [
+				{
+					"item_name": "Compra de prueba",
+					"uom": "Nos",
+					"qty": 1,
+					"rate": 10,
+					"expense_account": expense_account,
+					"cost_center": cost_center,
+				}
+			],
+		}
+	)
+	pi.insert(ignore_permissions=True)
+	pi.submit()
+	q, r, s, t = clasificacion
+	frappe.db.set_value(
+		"KontaFlow DTE Compra",
+		dte_name,
+		{
+			"estado": "Contabilizado",
+			"factura_compra": pi.name,
+			"clasif_origen": "Manual",
+			"clasif_tipo_operacion": q,
+			"clasif_clasificacion": r,
+			"clasif_sector": s,
+			"clasif_tipo_costo_gasto": t,
+		},
+		update_modified=False,
+	)
+	return pi.name
+
+
 @dataclass(frozen=True)
 class Empresa:
 	name: str

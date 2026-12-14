@@ -6,7 +6,13 @@ from frappe.tests import IntegrationTestCase
 from kontaflow_sv.ingesta import servicio
 from kontaflow_sv.libro_compras import consulta
 from kontaflow_sv.periodo import servicio as periodo_servicio
-from kontaflow_sv.tests.fixtures import FixturesDePrueba, fse_con_importes, nc_con_importes, nd_con_importes
+from kontaflow_sv.tests.fixtures import (
+	FixturesDePrueba,
+	forzar_estado_periodo,
+	fse_con_importes,
+	nc_con_importes,
+	nd_con_importes,
+)
 from kontaflow_sv.tests.limpieza import borrar_accounting_periods, borrar_dte, borrar_periodos
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B, construir_ccf
 
@@ -52,9 +58,7 @@ class TestConsultaDeBorradores(IntegrationTestCase):
 		return frappe.db.get_value(DOCTYPE, nombre, "periodo")
 
 	def _cerrar_periodo(self, periodo_nombre: str) -> None:
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "En revisión")
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Declarado")
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Cerrado")
+		forzar_estado_periodo(periodo_nombre, "Cerrado")
 
 	def _nombres(self, empresa, periodo) -> list[str]:
 		return [f.name for f in consulta.consultar_borradores(empresa, periodo)]

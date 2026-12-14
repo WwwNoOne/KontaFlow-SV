@@ -23,6 +23,10 @@ CAMPOS_TOTALES_CONGELADOS: tuple[str, ...] = (
 	"iva_retenido",
 	"monto_total_operacion",
 )
+CAMPOS_LIBRO_CONGELADO_TEXTO: tuple[str, ...] = (
+	"libro_compras_archivo",
+	"libro_compras_sha256",
+)
 _CERO = Decimal("0")
 
 
@@ -123,9 +127,15 @@ class KontaFlowPeriodo(Document):
 			if (
 				any(_normalizar_numero(self.get(campo)) != _CERO for campo in CAMPOS_TOTALES_CONGELADOS)
 				or _normalizar_dt(self.congelado_en) is not None
+				or any(bool((self.get(campo) or "").strip()) for campo in CAMPOS_LIBRO_CONGELADO_TEXTO)
+				or _normalizar_dt(self.get("libro_compras_congelado_en")) is not None
+				or _normalizar_numero(self.get("libro_compras_filas")) != _CERO
 			):
 				frappe.throw(
-					_("Un período nuevo no puede crearse con totales congelados ni fecha de congelación."),
+					_(
+						"Un período nuevo no puede crearse con totales congelados, fecha de congelación "
+						"ni libro de compras congelado."
+					),
 					title=_("Datos congelados no permitidos"),
 				)
 			if self.get("bitacora"):
@@ -139,14 +149,24 @@ class KontaFlowPeriodo(Document):
 		if antes is None:
 			return
 
-		if any(
-			_normalizar_numero(antes.get(campo)) != _normalizar_numero(self.get(campo))
-			for campo in CAMPOS_TOTALES_CONGELADOS
-		) or _normalizar_dt(antes.congelado_en) != _normalizar_dt(self.congelado_en):
+		if (
+			any(
+				_normalizar_numero(antes.get(campo)) != _normalizar_numero(self.get(campo))
+				for campo in CAMPOS_TOTALES_CONGELADOS
+			)
+			or _normalizar_dt(antes.congelado_en) != _normalizar_dt(self.congelado_en)
+			or any(
+				(antes.get(campo) or "") != (self.get(campo) or "") for campo in CAMPOS_LIBRO_CONGELADO_TEXTO
+			)
+			or _normalizar_dt(antes.get("libro_compras_congelado_en"))
+			!= _normalizar_dt(self.get("libro_compras_congelado_en"))
+			or _normalizar_numero(antes.get("libro_compras_filas"))
+			!= _normalizar_numero(self.get("libro_compras_filas"))
+		):
 			frappe.throw(
 				_(
-					"No puede modificar manualmente los totales congelados ni la fecha de congelación "
-					"del período."
+					"No puede modificar manualmente los totales congelados, la fecha de congelación "
+					"ni el libro de compras congelado del período."
 				),
 				title=_("Cambio no permitido"),
 			)

@@ -18,13 +18,19 @@ from decimal import Decimal
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from kontaflow_sv.bandeja import servicio as bandeja_servicio
 from kontaflow_sv.bandeja.reglas import MENSAJE_CONFLICTO_CONCURRENTE
 from kontaflow_sv.ingesta import servicio as ingesta_servicio
 from kontaflow_sv.periodo import servicio as periodo_servicio
-from kontaflow_sv.tests.fixtures import FixturesDePrueba, ccf_con_importes
+from kontaflow_sv.tests.fixtures import (
+	FixturesDePrueba,
+	ccf_con_importes,
+	marcar_dte_contabilizado_para_prueba,
+)
 from kontaflow_sv.tests.limpieza import (
 	borrar_accounting_periods,
 	borrar_dte,
+	borrar_facturas_compra,
 	borrar_periodos,
 	borrar_proveedores_creados,
 )
@@ -58,6 +64,7 @@ class TestBandejaConcurrente(IntegrationTestCase):
 		emp = cls.fx.empresa("BC", NIT_EMPRESA_CONC)
 		cls.empresa = emp.name
 		cls.abbr = emp.abbr
+		cls.fx.asegurar_anio_fiscal(2025, cls.empresa)
 		cls.manager = cls.fx.usuario("bcm", cls.empresa, "Accounts Manager")
 		frappe.db.commit()
 
@@ -72,6 +79,7 @@ class TestBandejaConcurrente(IntegrationTestCase):
 	def _limpiar_datos(self):
 		empresas = self.fx.nombres_de_empresas()
 		self.fx.registrar_proveedores_de_empresas()
+		borrar_facturas_compra(empresas)
 		borrar_dte(empresas)
 		borrar_periodos(empresas)
 		borrar_accounting_periods(empresas)
@@ -131,18 +139,19 @@ class TestBandejaConcurrente(IntegrationTestCase):
 		frappe.db.rollback()
 		return resultados
 
-	def test_cierre_concurrente_rechaza_descarte_de_dte_del_periodo(self):
-		"""Escenario (a) con descarte.
+	def test_cierre_concurrente_rechaza_restaurar_dte_del_periodo(self):
+		"""Escenario (a) con restauración concurrente.
 
 		Mutación que detecta: no bloquear el período con FOR UPDATE en cambiar_estado_dte antes
-		de validar su estado (permitiría descartar un DTE en un período que acaba de cerrarse).
+		de validar su estado (permitiría restaurar un DTE descartado en un período que acaba de cerrarse).
 		"""
 		dte = self._ingestar(1, "2025-03-10", gravada="100.00")
 		marzo = f"{self.abbr}-2025-03"
+		bandeja_servicio.cambiar_estado_dte(dte, "Descartado", motivo="Descartado previo al cierre")
 		periodo_servicio.cambiar_estado_periodo(marzo, "En revisión")
 		frappe.db.commit()
 
-		res_cierre, res_descarte = self._lanzar(
+		res_cierre, res_cambio = self._lanzar(
 			[
 				{
 					"accion": "cerrar_periodo",
@@ -153,7 +162,7 @@ class TestBandejaConcurrente(IntegrationTestCase):
 					"espera_antes_commit": 2.0,
 				},
 				{
-					"accion": "descartar_dte",
+					"accion": "restaurar_dte",
 					"usuario": self.manager,
 					"dte": dte,
 					"motivo": "Intento durante cierre",
@@ -165,18 +174,18 @@ class TestBandejaConcurrente(IntegrationTestCase):
 		self.assertEqual(res_cierre["estado"], "ok", res_cierre)
 		snapshot_on = _snapshot_isolation_activo()
 		if snapshot_on is False:
-			self.assertEqual(res_descarte["estado"], "validacion", res_descarte)
-			self.assertIn("Cerrado", res_descarte["mensaje"])
+			self.assertEqual(res_cambio["estado"], "validacion", res_cambio)
+			self.assertIn("Cerrado", res_cambio["mensaje"])
 		else:
-			self.assertIn(res_descarte["estado"], ("validacion", "conflicto"), res_descarte)
-			if res_descarte["estado"] == "validacion":
-				self.assertIn("Cerrado", res_descarte["mensaje"])
+			self.assertIn(res_cambio["estado"], ("validacion", "conflicto"), res_cambio)
+			if res_cambio["estado"] == "validacion":
+				self.assertIn("Cerrado", res_cambio["mensaje"])
 			else:
-				self.assertIn(MENSAJE_CONFLICTO_CONCURRENTE, res_descarte["mensaje"])
+				self.assertIn(MENSAJE_CONFLICTO_CONCURRENTE, res_cambio["mensaje"])
 
 		self.assertEqual(frappe.db.get_value(DOCTYPE_PERIODO, marzo, "estado"), "Cerrado")
-		self.assertEqual(frappe.db.get_value(DOCTYPE_DTE, dte, "estado"), "Recibido")
-		self.assertEqual(frappe.db.get_value(DOCTYPE_PERIODO, marzo, "cantidad_dte"), 1)
+		self.assertEqual(frappe.db.get_value(DOCTYPE_DTE, dte, "estado"), "Descartado")
+		self.assertEqual(frappe.db.get_value(DOCTYPE_PERIODO, marzo, "cantidad_dte"), 0)
 
 	def test_cierre_concurrente_rechaza_traslado_de_dte_hacia_ese_periodo(self):
 		"""Escenario (a) con traslado.
@@ -234,7 +243,8 @@ class TestBandejaConcurrente(IntegrationTestCase):
 		Mutación que detecta: congelar totales con SELECT sin FOR UPDATE (leería la instantánea
 		previa e incluiría el DTE descartado) o no bloquear el período desde la bandeja.
 		"""
-		self._ingestar(3, "2025-04-10", gravada="100.00")
+		dte_cont = self._ingestar(3, "2025-04-10", gravada="100.00")
+		marcar_dte_contabilizado_para_prueba(dte_cont)
 		dte_descartado = self._ingestar(4, "2025-04-12", gravada="200.00")
 		abril = f"{self.abbr}-2025-04"
 		periodo_servicio.cambiar_estado_periodo(abril, "En revisión")
@@ -283,8 +293,8 @@ class TestBandejaConcurrente(IntegrationTestCase):
 			self.assertFalse(periodo_doc.congelado_en)
 			self.assertEqual(periodo_doc.cantidad_dte or 0, 0)
 			frappe.set_user(self.manager)
-			periodo_servicio.cambiar_estado_periodo(abril, "Declarado")
-			periodo_servicio.cambiar_estado_periodo(abril, "Cerrado")
+			periodo_servicio.cambiar_estado_periodo(abril, "Declarado", confirmacion="Abril 2025")
+			periodo_servicio.cambiar_estado_periodo(abril, "Cerrado", confirmacion="Abril 2025")
 			periodo_doc = frappe.get_doc(DOCTYPE_PERIODO, abril)
 			self.assertEqual(periodo_doc.estado, "Cerrado")
 			self.assertEqual(periodo_doc.cantidad_dte, 1)
@@ -298,7 +308,8 @@ class TestBandejaConcurrente(IntegrationTestCase):
 		asignar_periodo_para_dte (permitiría insertar el nuevo DTE en mayo ya cerrado, fuera
 		de sus totales congelados).
 		"""
-		self._ingestar(5, "2025-05-10", gravada="100.00")
+		dte_mayo = self._ingestar(5, "2025-05-10", gravada="100.00")
+		marcar_dte_contabilizado_para_prueba(dte_mayo)
 		mayo = f"{self.abbr}-2025-05"
 		junio = f"{self.abbr}-2025-06"
 		periodo_servicio.cambiar_estado_periodo(mayo, "En revisión")

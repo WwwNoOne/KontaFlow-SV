@@ -461,9 +461,9 @@ class TestFacturaCompraLoteIntegracion(IntegrationTestCase):
 		self.assertEqual(resultados[0]["resultado"], RESULTADO_CONTABILIZADO)
 		self.assertEqual(frappe.db.count(DOCTYPE_PI, {"kf_dte_compra": dte_name}), 1)
 
-	def test_checklist_cuenta_aprobados_sin_contabilizar_y_no_bloquea_declarar(self):
-		"""Mutación que detecta: no contar los DTE en «Aprobado» en el checklist o bloquear declarar el período."""
-		# Mes terminado (septiembre 2026) para comprobar también que declarar no se bloquea.
+	def test_checklist_cuenta_aprobados_sin_contabilizar_y_bloquea_declarar(self):
+		"""Mutación que detecta: no contar los DTE en «Aprobado» en el checklist o permitir declarar con DTE sin contabilizar."""
+		# Mes terminado (septiembre 2026) para comprobar que el bloqueo viene de los DTE sin contabilizar.
 		dte_1 = self._ingestar_ccf(470, fecha="2026-09-10", gravada="100.00")
 		dte_2 = self._ingestar_ccf(471, fecha="2026-09-12", gravada="100.00")
 		periodo = frappe.db.get_value(DOCTYPE_DTE, dte_1, "periodo")
@@ -482,9 +482,15 @@ class TestFacturaCompraLoteIntegracion(IntegrationTestCase):
 		self.assertEqual(items_despues["dte_aprobados_sin_contabilizar"]["valor"], 1)
 		self.assertEqual(items_despues["dte_aprobados_sin_contabilizar"]["estado"], "aviso")
 
-		# Es solo un aviso: no bloquea pasar el período a En revisión -> Declarado.
+		# Con DTE sin contabilizar (1 recibido, 1 aprobado), declarar se bloquea con el mensaje de la decisión 4.
 		api.cambiar_estado_periodo(periodo, "En revisión")
-		res_declarado = api.cambiar_estado_periodo(periodo, "Declarado")
-		self.assertEqual(res_declarado["estado"], "Declarado")
+		with self.assertRaises(frappe.ValidationError) as ctx:
+			api.cambiar_estado_periodo(periodo, "Declarado", confirmacion="Septiembre 2026")
+		self.assertIn(
+			"Hay 2 DTE sin contabilizar en el período (1 recibido, 1 aprobado). "
+			"Contabilícelos o descártelos antes de declarar el período.",
+			str(ctx.exception),
+		)
+		self.assertEqual(frappe.db.get_value("KontaFlow Periodo", periodo, "estado"), "En revisión")
 		# Comprobamos también que dte_2 sigue en Recibido sin afectar el conteo de Aprobado.
 		self.assertEqual(frappe.db.get_value(DOCTYPE_DTE, dte_2, "estado"), ESTADO_RECIBIDO)

@@ -1,5 +1,8 @@
-"""Genera el Libro de Compras de los borradores autorizados, sin modificar el sitio."""
+"""Genera el Libro de Compras de los DTE autorizados, sin modificar el sitio."""
 
+from __future__ import annotations
+
+import hashlib
 import re
 from copy import copy
 from decimal import Decimal
@@ -16,10 +19,22 @@ from openpyxl.styles.differential import DifferentialStyle
 from openpyxl.utils.cell import column_index_from_string
 from openpyxl.worksheet.cell_range import CellRange
 
+from kontaflow_sv.clasificacion.reglas import codigo_clasificacion
 from kontaflow_sv.ingesta.dte_compra import TIPO_FSE
-from kontaflow_sv.libro_compras.consulta import DOCTYPE, DOCTYPE_PERIODO, consultar_borradores
+from kontaflow_sv.ingesta.servicio import _tiene_acceso
+from kontaflow_sv.libro_compras.consulta import (
+	DOCTYPE,
+	DOCTYPE_PERIODO,
+	MODO_BORRADOR,
+	MODO_DEFINITIVO,
+	_leer_dte_libro_sin_permisos,
+	_verificar_periodo_de_empresa,
+	consultar_dte_libro,
+	validar_modo_libro,
+)
 from kontaflow_sv.libro_compras.signos import aplicar_signo, importes_netos
 from kontaflow_sv.libro_compras.vista_previa import CAMPOS_IMPORTES, _documentos_relacionados
+from kontaflow_sv.periodo.reglas import ESTADO_CERRADO
 
 _PLANTILLA = Path(__file__).with_name("plantilla_libro_compras.xlsx")
 _PRIMER_DETALLE = 8
@@ -42,7 +57,14 @@ _MESES = (
 _TRIBUTOS = {"D1": "fovial", "C8": "cotrans"}
 _CERO = Decimal(0)
 
-# Columnas de A a AE. None identifica las celdas sin dato para estos tipos de DTE.
+_COLUMNAS_CLASIFICACION_EXCEL = (
+	("AF", "clasif_tipo_operacion", "Tipo de operación (Q)"),
+	("AG", "clasif_clasificacion", "Clasificación (R)"),
+	("AH", "clasif_sector", "Sector (S)"),
+	("AI", "clasif_tipo_costo_gasto", "Tipo de costo o gasto (T)"),
+)
+
+# Columnas de A a AI. None identifica las celdas sin dato para estos tipos de DTE.
 COLUMNAS = (
 	"correlativo",  # A
 	"fecha_emision",  # B
@@ -75,6 +97,10 @@ COLUMNAS = (
 	"monto_total_operacion",  # AC
 	"documento_relacionado",  # AD
 	"emisor_tipo_documento",  # AE
+	"clasif_tipo_operacion",  # AF
+	"clasif_clasificacion",  # AG
+	"clasif_sector",  # AH
+	"clasif_tipo_costo_gasto",  # AI
 )
 IMPORTES_DTE = (
 	*CAMPOS_IMPORTES,
@@ -85,47 +111,196 @@ IMPORTES_DTE = (
 _COLUMNAS_TOTALES = (*"GHIJKLMNOPQ", "Y", "Z", "AA", "AB")
 _TOLERANCIA_CONTROL = "0.005"
 
+MENSAJE_HUELLA_CONGELADO = (
+	"El libro congelado del período no coincide con su huella; avise a la administración del despacho."
+)
 
-def generar_libro_compras(company: str, periodo: str) -> tuple[str, bytes]:
-	borradores = consultar_borradores(company, periodo)
-	frappe.has_permission(DOCTYPE, "export", throw=True)
-	if not borradores:
-		frappe.throw(_("No hay borradores del Libro de Compras para la empresa y el período indicados"))
 
-	importes, nrc = _leer_importes([borrador.name for borrador in borradores])
-	relacionados = _documentos_relacionados([b.name for b in borradores if b.tipo_dte in ("05", "06")])
+def encabezado_libro_compras(
+	modo: str,
+	estado_periodo: str | None = None,
+	*,
+	congelado: bool = False,
+) -> str:
+	"""Texto de la celda A1 del Excel según el modo de generación y el estado del período."""
+	if congelado:
+		return "LIBRO DE COMPRAS"
+	if modo == MODO_BORRADOR:
+		return "LIBRO DE COMPRAS — BORRADOR (incluye DTE sin contabilizar; no válido para declarar)"
+	if modo == MODO_DEFINITIVO:
+		if estado_periodo == ESTADO_CERRADO:
+			return "LIBRO DE COMPRAS"
+		estado = estado_periodo or ""
+		return f"LIBRO DE COMPRAS — PRELIMINAR (período «{estado}»; puede cambiar hasta el cierre)"
+	raise ValueError(f"Modo de libro no válido: {modo}")
+
+
+def sufijo_archivo_libro(
+	modo: str,
+	estado_periodo: str | None = None,
+	*,
+	congelado: bool = False,
+) -> str:
+	"""Sufijo del nombre del archivo Excel: ``borradores``, ``preliminar`` o ``definitivo``."""
+	if congelado:
+		return "definitivo"
+	if modo == MODO_BORRADOR:
+		return "borradores"
+	if modo == MODO_DEFINITIVO:
+		if estado_periodo == ESTADO_CERRADO:
+			return "definitivo"
+		return "preliminar"
+	raise ValueError(f"Modo de libro no válido: {modo}")
+
+
+def _codigo_entero(valor) -> int | None:
+	codigo = codigo_clasificacion(valor)
+	return int(codigo) if codigo is not None else None
+
+
+def _lanzar_error_huella() -> None:
+	frappe.throw(
+		_(
+			"El libro congelado del período no coincide con su huella; "
+			"avise a la administración del despacho."
+		),
+		title=_("Integridad del libro congelado"),
+	)
+
+
+def _leer_libro_congelado(
+	periodo: str,
+	file_url: str | None,
+	sha256_esperado: str | None,
+) -> tuple[str, bytes]:
+	"""Lee el archivo congelado del período y verifica su huella SHA-256."""
+	if not file_url or not sha256_esperado:
+		_lanzar_error_huella()
+
+	archivo_nombre = frappe.db.get_value(
+		"File",
+		{
+			"file_url": file_url,
+			"attached_to_doctype": DOCTYPE_PERIODO,
+			"attached_to_name": periodo,
+		},
+		"name",
+	)
+	if not archivo_nombre:
+		_lanzar_error_huella()
+
+	try:
+		archivo_doc = frappe.get_doc("File", archivo_nombre)
+		contenido = archivo_doc.get_content()
+	except Exception:
+		_lanzar_error_huella()
+
+	if isinstance(contenido, str):
+		contenido = contenido.encode("utf-8")
+	if not isinstance(contenido, (bytes, bytearray)):
+		_lanzar_error_huella()
+
+	contenido_bytes = bytes(contenido)
+	if hashlib.sha256(contenido_bytes).hexdigest() != sha256_esperado:
+		_lanzar_error_huella()
+
+	return archivo_doc.file_name, contenido_bytes
+
+
+def generar_libro_compras(
+	company: str,
+	periodo: str,
+	modo: str = MODO_BORRADOR,
+	*,
+	permitir_vacio: bool = False,
+	congelado: bool = False,
+	incluir_conteo: bool = False,
+) -> tuple[str, bytes] | tuple[str, bytes, int]:
+	"""Genera el Excel del Libro de Compras o devuelve el congelado si el período está cerrado.
+
+	``congelado=True`` es de uso exclusivo interno desde el cierre del período
+	(``periodo.servicio.cambiar_estado_periodo``) y no debe exponerse por la API: omite las
+	comprobaciones de acceso/permiso (ya autorizadas por la transición) y lee los DTE con
+	``_leer_dte_libro_sin_permisos`` (``get_all``) para no depender de ``User Permissions``.
+	"""
+	if not company or not isinstance(company, str):
+		frappe.throw(_("Indique la empresa."), title=_("Empresa obligatoria"))
+	if not isinstance(periodo, str) or not periodo.strip():
+		frappe.throw(_("Indique el período contable."), title=_("Período obligatorio"))
+	validar_modo_libro(modo)
+	if not congelado:
+		if not _tiene_acceso(company):
+			frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
+		frappe.has_permission(DOCTYPE, "read", throw=True)
+		frappe.has_permission(DOCTYPE, "export", throw=True)
+	datos_periodo = _verificar_periodo_de_empresa(company, periodo)
+	estado_periodo = datos_periodo.get("estado")
+
+	if not congelado and modo == MODO_DEFINITIVO and estado_periodo == ESTADO_CERRADO:
+		return _leer_libro_congelado(
+			periodo,
+			datos_periodo.get("libro_compras_archivo"),
+			datos_periodo.get("libro_compras_sha256"),
+		)
+
+	if congelado:
+		borradores = _leer_dte_libro_sin_permisos(company, periodo, modo)
+	else:
+		borradores = consultar_dte_libro(company, periodo, modo)
+	if not borradores and not permitir_vacio:
+		if modo == MODO_BORRADOR:
+			frappe.throw(_("No hay borradores del Libro de Compras para la empresa y el período indicados"))
+		frappe.throw(
+			_("No hay DTE contabilizados del Libro de Compras para la empresa y el período indicados.")
+		)
+
 	filas = []
-	for borrador in borradores:
-		montos = aplicar_signo(borrador.tipo_dte, importes_netos(importes[borrador.name]))
-		nit = str(borrador.emisor_nit) if borrador.emisor_nit is not None else None
-		fila = {**borrador, "emisor_nit": nit}
-		if borrador.tipo_dte == TIPO_FSE:
-			fila.update(
-				compras_sujetos_excluidos=montos["sub_total"],
-				retencion_renta=montos["retencion_renta"],
-				monto_total_operacion=montos["sub_total"],
-			)
-		else:
-			fila.update(
-				montos,
-				nit_proveedor=nit,
-				exentas_y_no_sujetas=montos["total_exenta"] + montos["total_no_suj"],
-				documento_relacionado="; ".join(relacionados.get(borrador.name, ())) or None,
-			)
-		filas.append(fila)
+	nrc = None
+	if borradores:
+		importes, nrc = _leer_importes([borrador.name for borrador in borradores])
+		relacionados = _documentos_relacionados([b.name for b in borradores if b.tipo_dte in ("05", "06")])
+		for borrador in borradores:
+			montos = aplicar_signo(borrador.tipo_dte, importes_netos(importes[borrador.name]))
+			nit = str(borrador.emisor_nit) if borrador.emisor_nit is not None else None
+			fila = {
+				**borrador,
+				"emisor_nit": nit,
+				"clasif_tipo_operacion": _codigo_entero(borrador.get("clasif_tipo_operacion")),
+				"clasif_clasificacion": _codigo_entero(borrador.get("clasif_clasificacion")),
+				"clasif_sector": _codigo_entero(borrador.get("clasif_sector")),
+				"clasif_tipo_costo_gasto": _codigo_entero(borrador.get("clasif_tipo_costo_gasto")),
+			}
+			if borrador.tipo_dte == TIPO_FSE:
+				fila.update(
+					compras_sujetos_excluidos=montos["sub_total"],
+					retencion_renta=montos["retencion_renta"],
+					monto_total_operacion=montos["sub_total"],
+				)
+			else:
+				fila.update(
+					montos,
+					nit_proveedor=nit,
+					exentas_y_no_sujetas=montos["total_exenta"] + montos["total_no_suj"],
+					documento_relacionado="; ".join(relacionados.get(borrador.name, ())) or None,
+				)
+			filas.append(fila)
 
-	anio, mes_num = frappe.db.get_value(DOCTYPE_PERIODO, periodo, ["anio", "mes"])
-	anio_int, mes_int = int(anio), int(mes_num)
+	anio_int, mes_int = int(datos_periodo.anio), int(datos_periodo.mes)
 	mes_codigo = f"{anio_int:04d}-{mes_int:02d}"
 	nombre_empresa, nit = frappe.db.get_value("Company", company, ["company_name", "tax_id"])
 	cabecera = {
+		"A1": encabezado_libro_compras(modo, estado_periodo, congelado=congelado),
 		"C2": nombre_empresa,
 		"B3": _MESES[mes_int - 1],
 		"E3": anio_int,
 		"B4": nit,
 		"E4": nrc,
 	}
-	return _nombre_archivo(company, mes_codigo), _crear_xlsx(cabecera, filas)
+	nombre = _nombre_archivo(company, mes_codigo, modo, estado_periodo, congelado=congelado)
+	contenido = _crear_xlsx(cabecera, filas)
+	if incluir_conteo:
+		return nombre, contenido, len(filas)
+	return nombre, contenido
 
 
 def _leer_importes(nombres: list[str]) -> tuple[dict[str, dict[str, Decimal]], str | None]:
@@ -160,11 +335,19 @@ def _leer_importes(nombres: list[str]) -> tuple[dict[str, dict[str, Decimal]], s
 	return importes, nrcs.pop() if len(nrcs) == 1 else None
 
 
-def _nombre_archivo(company: str, mes: str) -> str:
+def _nombre_archivo(
+	company: str,
+	mes: str,
+	modo: str = MODO_BORRADOR,
+	estado_periodo: str | None = None,
+	*,
+	congelado: bool = False,
+) -> str:
 	# La respuesta estándar de Frappe trata el nombre como ASCII con escapes.
 	empresa = normalize("NFKD", company).encode("ascii", "ignore").decode("ascii")
 	empresa = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]', "_", empresa).strip(" .") or "Empresa"
-	return f"{empresa}_Libro de compras_{mes}_borradores.xlsx"
+	sufijo = sufijo_archivo_libro(modo, estado_periodo, congelado=congelado)
+	return f"{empresa}_Libro de compras_{mes}_{sufijo}.xlsx"
 
 
 def _escribir_celda(celda, valor) -> None:
@@ -178,24 +361,47 @@ def _escribir_celda(celda, valor) -> None:
 			celda.data_type = "s"  # Conserva el texto del DTE incluso si empieza con "=".
 
 
+def _preparar_columnas_clasificacion(hoja):
+	"""Copia encabezados y ancho de columna de AE hacia AF..AI y devuelve el estilo de detalle de AE."""
+	ancho_ae = hoja.column_dimensions["AE"].width
+	estilo_enc6 = copy(hoja["AE6"]._style)
+	estilo_enc7 = copy(hoja["AE7"]._style)
+	estilo_detalle = copy(hoja["AE8"]._style)
+	fila_titulo = 7 if hoja["AE7"].value is not None else 6
+
+	for letra, _campo, titulo in _COLUMNAS_CLASIFICACION_EXCEL:
+		hoja.column_dimensions[letra].width = ancho_ae
+		hoja[f"{letra}6"]._style = copy(estilo_enc6)
+		hoja[f"{letra}7"]._style = copy(estilo_enc7)
+		hoja[f"{letra}{fila_titulo}"].value = titulo
+	return estilo_detalle
+
+
 def _crear_xlsx(cabecera: dict, filas: list[dict]) -> bytes:
 	libro = load_workbook(_PLANTILLA)
 	libro.calculation.fullCalcOnLoad = True
 	hoja = libro["LibroCompras"]
+	estilo_detalle_ae = _preparar_columnas_clasificacion(hoja)
 	for coordenada, valor in cabecera.items():
 		_escribir_celda(hoja[coordenada], valor)
 
 	numero_total = _PRIMER_DETALLE + len(filas)
 	_ajustar_detalle(hoja, len(filas))
-	# Colores de la regla duplicateValues de la plantilla anterior.
-	estilo_duplicados = DifferentialStyle(font=Font(color="FF9C0006"), fill=PatternFill(bgColor="FFFFC7CE"))
-	hoja.conditional_formatting.add(
-		f"C{_PRIMER_DETALLE}:C{numero_total - 1}", Rule(type="duplicateValues", dxf=estilo_duplicados)
-	)
+	if filas:
+		# Colores de la regla duplicateValues de la plantilla anterior.
+		estilo_duplicados = DifferentialStyle(
+			font=Font(color="FF9C0006"), fill=PatternFill(bgColor="FFFFC7CE")
+		)
+		hoja.conditional_formatting.add(
+			f"C{_PRIMER_DETALLE}:C{numero_total - 1}", Rule(type="duplicateValues", dxf=estilo_duplicados)
+		)
 
 	for numero, fila in enumerate(filas, start=_PRIMER_DETALLE):
 		for columna, campo in enumerate(COLUMNAS, start=1):
-			_escribir_celda(hoja.cell(numero, columna), fila.get(campo))
+			celda = hoja.cell(numero, columna)
+			if columna > 31:
+				celda._style = copy(estilo_detalle_ae)
+			_escribir_celda(celda, fila.get(campo))
 		hoja[f"A{numero}"] = f'=IF(C{numero}="","",COUNTA($C${_PRIMER_DETALLE}:C{numero}))'
 		rango_importes = f"G{numero}:N{numero}"
 		hoja[f"O{numero}"] = (
@@ -257,7 +463,10 @@ def _escribir_totales(hoja, numero_total: int, filas: list[dict]) -> None:
 	fuente = Font(name="Arial", size=9, color="FF666666", italic=True)
 	for columna in _COLUMNAS_TOTALES:
 		celda_total = f"{columna}{numero_total}"
-		hoja[celda_total] = f"=ROUND(SUM({columna}{_PRIMER_DETALLE}:{columna}{numero_total - 1}),2)"
+		if filas:
+			hoja[celda_total] = f"=ROUND(SUM({columna}{_PRIMER_DETALLE}:{columna}{numero_total - 1}),2)"
+		else:
+			_escribir_celda(hoja[celda_total], _CERO)
 		columnas = COLUMNAS[6:14] if columna == "O" else (COLUMNAS[column_index_from_string(columna) - 1],)
 		total = sum((fila.get(campo, _CERO) for fila in filas for campo in columnas), _CERO)
 		celda_control = hoja[f"{columna}{control}"]

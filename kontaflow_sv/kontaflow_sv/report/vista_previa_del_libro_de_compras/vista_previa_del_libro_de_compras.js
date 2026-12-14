@@ -25,6 +25,14 @@ frappe.query_reports["Vista previa del Libro de Compras"] = {
 				};
 			},
 		},
+		{
+			fieldname: "modo",
+			label: __("Modo"),
+			fieldtype: "Select",
+			options: "Definitivo\nBorrador",
+			default: "Definitivo",
+			reqd: 1,
+		},
 	],
 	onload(report) {
 		let exportando = false;
@@ -32,7 +40,7 @@ frappe.query_reports["Vista previa del Libro de Compras"] = {
 			if (exportando) {
 				return;
 			}
-			const { company, periodo } = report.get_filter_values();
+			const { company, periodo, modo } = report.get_filter_values();
 			if (!company || !periodo) {
 				frappe.msgprint(__("Indique la empresa y el período para exportar el libro de compras."));
 				return;
@@ -44,7 +52,7 @@ frappe.query_reports["Vista previa del Libro de Compras"] = {
 				const respuesta = await fetch("/api/method/kontaflow_sv.api.exportar_libro_compras", {
 					method: "POST",
 					headers: { "X-Frappe-CSRF-Token": frappe.csrf_token },
-					body: new URLSearchParams({ company, periodo }),
+					body: new URLSearchParams({ company, periodo, modo: modo || "Definitivo" }),
 				});
 				if (!respuesta.ok) {
 					const error = await respuesta.json().catch(() => ({}));

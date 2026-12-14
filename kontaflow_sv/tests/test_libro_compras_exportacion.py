@@ -29,6 +29,7 @@ from kontaflow_sv.periodo import servicio as periodo_servicio
 from kontaflow_sv.tests.fixtures import (
 	FixturesDePrueba,
 	ccf_con_importes,
+	forzar_estado_periodo,
 	fse_con_importes,
 	nc_con_importes,
 	nd_con_importes,
@@ -104,12 +105,22 @@ FSE = fse_con_importes(4, fecha="2026-09-30", sello="SELLO FICTICIO")
 
 
 class _ComprobacionesXlsx:
-	def _comprobar_cabecera(self, hoja, empresa, nrc):
+	def _comprobar_cabecera(self, hoja, empresa, nrc, *, encabezado=None):
 		referencia = load_workbook(PLANTILLA)["LibroCompras"]
-		cabecera = {"C2": empresa, "B3": "SEPTIEMBRE", "E3": 2026, "B4": NIT_EMPRESA_A, "E4": nrc}
-		self.assertEqual(hoja.max_column, 31)
+		encabezado_esperado = (
+			encabezado if encabezado is not None else exportacion.encabezado_libro_compras("Borrador")
+		)
+		cabecera = {
+			"A1": encabezado_esperado,
+			"C2": empresa,
+			"B3": "SEPTIEMBRE",
+			"E3": 2026,
+			"B4": NIT_EMPRESA_A,
+			"E4": nrc,
+		}
+		self.assertEqual(hoja.max_column, 35)
 		self.assertEqual(hoja.freeze_panes, "A8")
-		self.assertEqual(hoja["A1"].value, "LIBRO DE COMPRAS")
+		self.assertEqual(hoja["A1"].value, encabezado_esperado)
 		for fila in referencia.iter_rows(max_row=7):
 			for celda in fila:
 				actual = hoja[celda.coordinate]
@@ -140,7 +151,8 @@ class _ComprobacionesXlsx:
 				modelo.row_dimensions[44 + desfase].height,
 			)
 			self.assertEqual(
-				[c._style for c in hoja[fila_total + desfase]], [c._style for c in modelo[44 + desfase]]
+				[c._style for c in hoja[fila_total + desfase][:31]],
+				[c._style for c in modelo[44 + desfase]],
 			)
 		for letra, desfase in (("A", 2), ("G", 2), ("A", 3)):
 			self.assertEqual(
@@ -370,6 +382,7 @@ class TestExportacionPura(_ComprobacionesXlsx, UnitTestCase):
 			patch.object(frappe, "db", db),
 			patch.object(frappe, "has_permission"),
 			patch.object(consulta, "_tiene_acceso", return_value=True),
+			patch.object(exportacion, "_tiene_acceso", return_value=True),
 			patch.object(frappe, "get_list", side_effect=listar),
 		):
 			_, contenido = exportacion.generar_libro_compras("Empresa ficticia", "EF-2026-09")
@@ -527,12 +540,10 @@ class TestDescargaLibroCompras(_ComprobacionesXlsx, IntegrationTestCase):
 		borrar_periodos(empresas)
 		borrar_accounting_periods(empresas)
 		self.periodo = periodo_servicio.periodo_de(self.empresa_a, 2026, 9)["name"]
-		self.filtros = {"company": self.empresa_a, "periodo": self.periodo}
+		self.filtros = {"company": self.empresa_a, "periodo": self.periodo, "modo": "Borrador"}
 
 	def _cerrar_periodo(self, periodo_nombre: str) -> None:
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "En revisión")
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Declarado")
-		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Cerrado")
+		forzar_estado_periodo(periodo_nombre, "Cerrado")
 
 	def _ingestar(self, n, fecha="2026-09-15", *, empresa=None, **importes):
 		empresa = empresa or self.empresa_a
@@ -685,15 +696,15 @@ class TestDescargaLibroCompras(_ComprobacionesXlsx, IntegrationTestCase):
 			frappe.ValidationError,
 			"No hay borradores del Libro de Compras para la empresa y el período indicados",
 		):
-			self._descargar({"company": self.empresa_a, "periodo": marzo})
+			self._descargar({"company": self.empresa_a, "periodo": marzo, "modo": "Borrador"})
 
-		respuesta = self._descargar({"company": self.empresa_a, "periodo": abril})
+		respuesta = self._descargar({"company": self.empresa_a, "periodo": abril, "modo": "Borrador"})
 		self.assertIn(
 			f"{self.empresa_a}_Libro de compras_2025-04_borradores.xlsx",
 			respuesta.headers["Content-Disposition"],
 		)
 		hoja = load_workbook(BytesIO(respuesta.data)).active
-		self.assertEqual(hoja.max_column, 31)
+		self.assertEqual(hoja.max_column, 35)
 		self.assertEqual(hoja["B3"].value, "ABRIL")
 		self.assertEqual(hoja["E3"].value, 2025)
 		self.assertEqual(hoja["B8"].value, datetime(2025, 3, 15))
