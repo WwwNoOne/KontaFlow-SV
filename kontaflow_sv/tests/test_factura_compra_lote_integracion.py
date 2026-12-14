@@ -487,7 +487,8 @@ class TestFacturaCompraLoteIntegracion(IntegrationTestCase):
 		api.crear_factura_compra(dte_1)
 		items_despues = {item["clave"]: item for item in api.checklist_periodo(periodo)}
 		self.assertEqual(items_despues["dte_aprobados_sin_contabilizar"]["valor"], 1)
-		self.assertEqual(items_despues["dte_aprobados_sin_contabilizar"]["estado"], "aviso")
+		# Desde KF-04.4.2 este punto bloquea declarar y cerrar (estado «bloquea»).
+		self.assertEqual(items_despues["dte_aprobados_sin_contabilizar"]["estado"], "bloquea")
 
 		# Con DTE sin contabilizar (1 recibido, 1 aprobado), declarar se bloquea con el mensaje de la decisión 4.
 		api.cambiar_estado_periodo(periodo, "En revisión")

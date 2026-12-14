@@ -417,3 +417,20 @@ def evaluar_verificacion_periodo(
 		avisos.append(_("El libro de compras del período está vacío"))
 
 	return bloqueos, avisos
+
+
+def serializar_resumen_verificacion(resumen: dict) -> dict:
+	"""Convierte el resumen del libro definitivo para la API: importes como texto decimal de 2 decimales."""
+	if not resumen:
+		return {}
+	salida: dict = {}
+	for clave, valor in resumen.items():
+		if clave == "cantidad_dte":
+			salida[clave] = int(valor)
+		elif clave == "por_tipo":
+			salida[clave] = {str(tipo): int(cantidad) for tipo, cantidad in (valor or {}).items()}
+		elif isinstance(valor, Decimal):
+			salida[clave] = f"{valor:.2f}"
+		else:
+			salida[clave] = valor
+	return salida

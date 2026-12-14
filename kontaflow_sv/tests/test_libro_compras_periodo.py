@@ -253,5 +253,6 @@ class TestLibroComprasPeriodoPuro(unittest.TestCase):
 		self.assertIn('set_filter_value("periodo", "")', script)
 		self.assertIn("get_query()", script)
 		self.assertIn("Indique la empresa y el período para exportar el libro de compras.", script)
-		self.assertIn("new URLSearchParams({ company, periodo, modo:", script)
+		# Desde KF-04.4.2 el reporte delega la descarga en kontaflow.descargar_libro_compras.
+		self.assertRegex(script, r"kontaflow\.descargar_libro_compras\(\{\s*company,\s*periodo,\s*modo:")
 		self.assertIsNone(re.search(r'fieldname:\s*"mes"', script))

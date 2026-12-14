@@ -284,6 +284,26 @@ def _calcular_totales_periodo(periodo: str) -> dict:
 	return calcular_totales_dte(filas)
 
 
+def _contar_contabilizados_sin_factura_valida(contabilizados: list[dict]) -> int:
+	"""Cuenta los DTE «Contabilizado» sin ``factura_compra`` o cuya factura no tiene ``docstatus = 1``."""
+	facturas_enlazadas = sorted({fila.factura_compra for fila in contabilizados if fila.factura_compra})
+	facturas_validadas: set[str] = set()
+	if facturas_enlazadas:
+		facturas_validadas = set(
+			frappe.get_all(
+				"Purchase Invoice",
+				filters={"name": ["in", facturas_enlazadas], "docstatus": 1},
+				pluck="name",
+				limit_page_length=0,
+			)
+		)
+	return sum(
+		1
+		for fila in contabilizados
+		if not fila.factura_compra or fila.factura_compra not in facturas_validadas
+	)
+
+
 def _verificar_periodo_interno(doc, nuevo_estado: str, *, bloquear_dte: bool = False) -> dict:
 	"""Ejecuta las comprobaciones previas a «Declarado» o «Cerrado» y arma el resumen definitivo."""
 	if nuevo_estado not in (ESTADO_DECLARADO, ESTADO_CERRADO):
@@ -348,22 +368,7 @@ def _verificar_periodo_interno(doc, nuevo_estado: str, *, bloquear_dte: bool = F
 		)
 	)
 
-	facturas_enlazadas = sorted({fila.factura_compra for fila in contabilizados if fila.factura_compra})
-	facturas_validadas: set[str] = set()
-	if facturas_enlazadas:
-		facturas_validadas = set(
-			frappe.get_all(
-				"Purchase Invoice",
-				filters={"name": ["in", facturas_enlazadas], "docstatus": 1},
-				pluck="name",
-				limit_page_length=0,
-			)
-		)
-	contabilizados_sin_factura_valida = sum(
-		1
-		for fila in contabilizados
-		if not fila.factura_compra or fila.factura_compra not in facturas_validadas
-	)
+	contabilizados_sin_factura_valida = _contar_contabilizados_sin_factura_valida(contabilizados)
 
 	contabilizados_libro = [fila for fila in contabilizados if fila.tipo_dte in TIPOS_DTE]
 	importes_libro = {
@@ -714,7 +719,7 @@ def _verificar_dte_por_revisar(periodo: str) -> dict:
 		"clave": "dte_por_revisar",
 		"etiqueta": "DTE por revisar",
 		"valor": cantidad,
-		"estado": "aviso" if cantidad > 0 else "ok",
+		"estado": "bloquea" if cantidad > 0 else "ok",
 	}
 
 
@@ -727,7 +732,7 @@ def _verificar_dte_aprobados_sin_contabilizar(periodo: str) -> dict:
 		"clave": "dte_aprobados_sin_contabilizar",
 		"etiqueta": "DTE aprobados sin contabilizar",
 		"valor": cantidad,
-		"estado": "aviso" if cantidad > 0 else "ok",
+		"estado": "bloquea" if cantidad > 0 else "ok",
 	}
 
 
@@ -760,7 +765,23 @@ def _verificar_dte_sin_clasificar(periodo: str) -> dict:
 		"clave": "dte_sin_clasificar",
 		"etiqueta": "DTE sin clasificar para los anexos",
 		"valor": int(cantidad),
-		"estado": "aviso" if cantidad > 0 else "ok",
+		"estado": "bloquea" if cantidad > 0 else "ok",
+	}
+
+
+def _verificar_dte_contabilizados_sin_factura_valida(periodo: str) -> dict:
+	contabilizados = frappe.get_all(
+		DOCTYPE_DTE_COMPRA,
+		filters={"periodo": periodo, "estado": ESTADO_CONTABILIZADO},
+		fields=["factura_compra"],
+		limit_page_length=0,
+	)
+	cantidad = _contar_contabilizados_sin_factura_valida(contabilizados)
+	return {
+		"clave": "dte_contabilizados_sin_factura_valida",
+		"etiqueta": "DTE contabilizados sin factura de compra validada",
+		"valor": cantidad,
+		"estado": "bloquea" if cantidad > 0 else "ok",
 	}
 
 
@@ -796,6 +817,7 @@ VERIFICADORES_CHECKLIST: list[Callable[[str], dict]] = [
 	_verificar_dte_aprobados_sin_contabilizar,
 	_verificar_dte_con_advertencias,
 	_verificar_dte_sin_clasificar,
+	_verificar_dte_contabilizados_sin_factura_valida,
 	_verificar_dte_fuera_de_periodo,
 	_verificar_dte_descartados,
 ]

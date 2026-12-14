@@ -47,38 +47,12 @@ frappe.query_reports["Vista previa del Libro de Compras"] = {
 			}
 
 			exportando = true;
-			const mensajeError = __("No se pudo exportar el libro de compras.");
 			try {
-				const respuesta = await fetch("/api/method/kontaflow_sv.api.exportar_libro_compras", {
-					method: "POST",
-					headers: { "X-Frappe-CSRF-Token": frappe.csrf_token },
-					body: new URLSearchParams({ company, periodo, modo: modo || "Definitivo" }),
+				await kontaflow.descargar_libro_compras({
+					company,
+					periodo,
+					modo: modo || "Definitivo",
 				});
-				if (!respuesta.ok) {
-					const error = await respuesta.json().catch(() => ({}));
-					const aviso =
-						respuesta.status === 403
-							? __("No tiene permiso para exportar el libro de compras.")
-							: mensajeError;
-					kontaflow.mostrar_mensajes_servidor(error, aviso);
-					return;
-				}
-
-				const disposicion = respuesta.headers.get("Content-Disposition");
-				const nombre = disposicion?.match(/;\s*filename\s*=\s*(?:"([^"]+)"|([^;]+))/i);
-				if (!nombre) {
-					frappe.msgprint(mensajeError);
-					return;
-				}
-
-				const url = URL.createObjectURL(await respuesta.blob());
-				const enlace = document.createElement("a");
-				enlace.href = url;
-				enlace.download = nombre[1] ?? nombre[2].trim();
-				enlace.click();
-				setTimeout(() => URL.revokeObjectURL(url), 1000);
-			} catch {
-				frappe.msgprint(mensajeError);
 			} finally {
 				exportando = false;
 			}

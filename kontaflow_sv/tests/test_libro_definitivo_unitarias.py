@@ -6,6 +6,7 @@ import unittest
 from copy import copy
 from decimal import Decimal
 from io import BytesIO
+from pathlib import Path
 
 from openpyxl import load_workbook
 
@@ -25,9 +26,11 @@ from kontaflow_sv.periodo.reglas import (
 	confirmacion_coincide,
 	es_nombre_libro_congelado,
 	evaluar_verificacion_periodo,
+	serializar_resumen_verificacion,
 )
 
 D = Decimal
+RAIZ_APP = Path(__file__).resolve().parents[1]
 
 
 class TestVerificacionPeriodoReglas(unittest.TestCase):
@@ -407,3 +410,84 @@ class TestEncabezadoNombreYExcelPuro(unittest.TestCase):
 		self.assertEqual(res["iva_percibido"], D("1.00"))
 		self.assertEqual(res["iva_retenido"], D("-0.50"))
 		self.assertEqual(res["total_compras"], D("100.40"))
+
+
+class TestInterfazYSerializacionKF0442(unittest.TestCase):
+	"""Pruebas unitarias y estructurales de KF-04.4.2 (serialización API y contrato JS)."""
+
+	def test_serializar_resumen_verificacion_convierte_importes_a_texto_y_respeta_vacio(self):
+		"""Mutación que detecta: devolver float en api.verificar_periodo o no devolver {} con resumen vacío."""
+		self.assertEqual(serializar_resumen_verificacion({}), {})
+
+		resumen = {
+			"cantidad_dte": 2,
+			"por_tipo": {"03": 1, "14": 1},
+			"total_gravado": D("100"),
+			"total_exento": D("0"),
+			"total_no_sujeto": D("0.00"),
+			"iva_credito": D("13"),
+			"compras_sujetos_excluidos": D("50.5"),
+			"iva_percibido": D("0.00"),
+			"iva_retenido": D("-0.5"),
+			"total_compras": D("113.00"),
+		}
+		salida = serializar_resumen_verificacion(resumen)
+		self.assertEqual(salida["cantidad_dte"], 2)
+		self.assertIsInstance(salida["cantidad_dte"], int)
+		self.assertEqual(salida["por_tipo"], {"03": 1, "14": 1})
+		esperados = {
+			"total_gravado": "100.00",
+			"total_exento": "0.00",
+			"total_no_sujeto": "0.00",
+			"iva_credito": "13.00",
+			"compras_sujetos_excluidos": "50.50",
+			"iva_percibido": "0.00",
+			"iva_retenido": "-0.50",
+			"total_compras": "113.00",
+		}
+		for clave, esperado in esperados.items():
+			self.assertIsInstance(salida[clave], str, f"{clave} debe serializarse como str, no float")
+			self.assertNotIsInstance(salida[clave], float)
+			self.assertEqual(salida[clave], esperado)
+
+	def test_libro_compras_js_en_app_include_js_y_reporte_usa_funcion_compartida(self):
+		"""Mutación que detecta: omitir libro_compras.js en app_include_js o dejar que el reporte haga fetch directo."""
+		hooks: dict = {}
+		exec((RAIZ_APP / "hooks.py").read_text(encoding="utf-8"), hooks)
+		incluidos = hooks["app_include_js"]
+		self.assertIn("/assets/kontaflow_sv/js/libro_compras.js", incluidos)
+
+		compartido = (RAIZ_APP / "public" / "js" / "libro_compras.js").read_text(encoding="utf-8")
+		self.assertIn("kontaflow.descargar_libro_compras", compartido)
+		self.assertIn("X-Frappe-CSRF-Token", compartido)
+		self.assertIn("Content-Disposition", compartido)
+		self.assertIn("kontaflow.mostrar_mensajes_servidor", compartido)
+		self.assertIn("403", compartido)
+
+		reporte_js = (
+			RAIZ_APP
+			/ "kontaflow_sv"
+			/ "report"
+			/ "vista_previa_del_libro_de_compras"
+			/ "vista_previa_del_libro_de_compras.js"
+		).read_text(encoding="utf-8")
+		self.assertIn("kontaflow.descargar_libro_compras(", reporte_js)
+		self.assertNotIn("fetch(", reporte_js)
+
+	def test_formulario_periodo_no_llama_ejecutar_transicion_para_declarado_ni_cerrado(self):
+		"""Mutación que detecta: llamar ejecutar_transicion directo al declarar/cerrar o quitar el estado bloquea del checklist."""
+		form_js = (
+			RAIZ_APP / "kontaflow_sv" / "doctype" / "kontaflow_periodo" / "kontaflow_periodo.js"
+		).read_text(encoding="utf-8")
+		self.assertNotIn('ejecutar_transicion(frm, "Declarado"', form_js)
+		self.assertNotIn('ejecutar_transicion(frm, "Cerrado"', form_js)
+		self.assertIn('abrir_dialogo_verificacion(frm, "Declarado")', form_js)
+		self.assertIn('abrir_dialogo_verificacion(frm, "Cerrado")', form_js)
+		self.assertIn("kontaflow_sv.api.verificar_periodo", form_js)
+		self.assertIn("kontaflow.descargar_libro_compras", form_js)
+		self.assertIn('bloquea: "red"', form_js)
+		self.assertIn('bloquea: "Bloquea declarar y cerrar"', form_js)
+		self.assertIn(
+			"Mientras haya puntos en rojo no se puede declarar ni cerrar el período.",
+			form_js,
+		)

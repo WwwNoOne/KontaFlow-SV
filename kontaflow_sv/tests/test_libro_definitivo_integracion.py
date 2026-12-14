@@ -27,6 +27,7 @@ from kontaflow_sv.tests.fixtures import (
 	FixturesDePrueba,
 	ccf_con_importes,
 	forzar_estado_periodo,
+	fse_con_importes,
 	marcar_dte_contabilizado_para_prueba,
 )
 from kontaflow_sv.tests.limpieza import (
@@ -596,3 +597,99 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 		self.assertFalse(frappe.has_permission("File", "read", doc=archivo_doc, user=self.manager_b))
 		frappe.set_user(self.manager_b)
 		self.assertFalse(archivo_doc.is_downloadable())
+
+	# 18. API verificar_periodo: importes como texto exacto, por_tipo, resumen vacío y permiso
+	def test_api_verificar_periodo_importes_texto_por_tipo_vacio_y_permisos(self):
+		"""Mutación que detecta: devolver float en api.verificar_periodo, omitir por_tipo, llenar resumen en otros estados o no exigir acceso."""
+		self.assertIn(api.verificar_periodo, frappe.whitelisted)
+
+		dte_ccf = self._ingestar(97, "2025-07-05", gravada="100.00")
+		self.fx.registrar_documentos_proveedor("970000981")
+		fse_json = fse_con_importes(
+			98,
+			emisor_nit=NIT_EMPRESA_A,
+			fecha="2025-07-10",
+			compra="50.00",
+			descuento_item="0.00",
+			descu="0.00",
+			renta="5.00",
+			tipo_documento="13",
+			num_documento="97000098-1",
+		)
+		dte_fse = ingesta_servicio.ingestar_dte_compra(self.empresa_a, fse_json)["name"]
+		julio = f"{self.abbr_a}-2025-07"
+		marcar_dte_contabilizado_para_prueba(dte_ccf, clasificacion=CLASIF_GASTO)
+		marcar_dte_contabilizado_para_prueba(dte_fse, clasificacion=CLASIF_GASTO)
+
+		res = api.verificar_periodo(julio, "Declarado")
+		self.assertEqual(res["bloqueos"], [])
+		self.assertEqual(res["avisos"], [])
+		resumen = res["resumen"]
+		self.assertEqual(resumen["cantidad_dte"], 2)
+		self.assertIsInstance(resumen["cantidad_dte"], int)
+		self.assertEqual(resumen["por_tipo"], {"03": 1, "14": 1})
+
+		esperados_texto = {
+			"total_gravado": "100.00",
+			"total_exento": "0.00",
+			"total_no_sujeto": "0.00",
+			"iva_credito": "13.00",
+			"compras_sujetos_excluidos": "50.00",
+			"iva_percibido": "0.00",
+			"iva_retenido": "0.00",
+			"total_compras": "113.00",
+		}
+		for clave, esperado in esperados_texto.items():
+			self.assertIsInstance(resumen[clave], str, f"{clave} debe ser str, no float")
+			self.assertNotIsInstance(resumen[clave], float)
+			self.assertEqual(resumen[clave], esperado)
+
+		for otro_estado in ("Abierto", "En revisión"):
+			with self.subTest(estado=otro_estado):
+				res_otro = api.verificar_periodo(julio, otro_estado)
+				self.assertEqual(res_otro, {"bloqueos": [], "avisos": [], "resumen": {}})
+
+		frappe.set_user(self.manager_b)
+		with self.assertRaises(frappe.PermissionError) as ctx:
+			api.verificar_periodo(julio, "Declarado")
+		self.assertIn("No tiene acceso al período indicado.", str(ctx.exception))
+
+	# 19. Lista de comprobación: 4 puntos en bloquea con cantidad > 0 y ok con 0, incluida factura cancelada
+	def test_checklist_cuatro_puntos_bloquea_con_pendientes_y_ok_en_cero(self):
+		"""Mutación que detecta: dejar en aviso un punto bloqueante o devolver siempre ok en el verificador de factura validada."""
+		junio = periodo_servicio.periodo_de(self.empresa_a, 2025, 6)["name"]
+		claves_bloqueantes = (
+			"dte_por_revisar",
+			"dte_aprobados_sin_contabilizar",
+			"dte_sin_clasificar",
+			"dte_contabilizados_sin_factura_valida",
+		)
+
+		items_cero = {item["clave"]: item for item in api.checklist_periodo(junio)}
+		for clave in claves_bloqueantes:
+			with self.subTest(fase="cero", clave=clave):
+				self.assertEqual(items_cero[clave]["valor"], 0)
+				self.assertEqual(items_cero[clave]["estado"], "ok")
+
+		# 1) Recibido y sin clasificar -> dispara dte_por_revisar y dte_sin_clasificar
+		self._ingestar(99, "2025-06-05", gravada="100.00")
+
+		# 2) Aprobado y clasificado -> dispara dte_aprobados_sin_contabilizar
+		dte_aprob = self._ingestar(100, "2025-06-06", gravada="80.00")
+		api.clasificar_dte_compra(dte_aprob, *CLASIF_GASTO)
+		frappe.db.set_value(DOCTYPE_DTE, dte_aprob, "estado", "Aprobado", update_modified=False)
+
+		# 3) Contabilizado clasificado con factura cancelada -> dispara dte_contabilizados_sin_factura_valida
+		dte_cancel = self._ingestar(101, "2025-06-07", gravada="60.00")
+		pi_name = marcar_dte_contabilizado_para_prueba(dte_cancel, clasificacion=CLASIF_GASTO)
+		frappe.get_doc("Purchase Invoice", pi_name).cancel()
+
+		items_bloquea = {item["clave"]: item for item in api.checklist_periodo(junio)}
+		self.assertEqual(
+			items_bloquea["dte_contabilizados_sin_factura_valida"]["etiqueta"],
+			"DTE contabilizados sin factura de compra validada",
+		)
+		for clave in claves_bloqueantes:
+			with self.subTest(fase="con_pendientes", clave=clave):
+				self.assertEqual(items_bloquea[clave]["valor"], 1)
+				self.assertEqual(items_bloquea[clave]["estado"], "bloquea")

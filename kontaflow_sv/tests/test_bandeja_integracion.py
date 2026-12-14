@@ -445,12 +445,12 @@ class TestBandejaIntegracion(IntegrationTestCase):
 		self.assertTrue(nombre_xlsx.endswith(".xlsx"))
 		self.assertGreater(len(contenido_xlsx), 0)
 
-		# Checklist: todos los conteos excluyen Descartado; dte_por_revisar = 2 (aviso); dte_descartados = 1 (ok)
+		# Checklist: todos los conteos excluyen Descartado; dte_por_revisar = 2 (bloquea); dte_descartados = 1 (ok)
 		items = {item["clave"]: item for item in periodo_servicio.checklist_periodo(mayo)}
 		self.assertEqual(items["dte_compra_cargados"]["valor"], 2)
 		self.assertEqual(items["dte_compra_cargados"]["estado"], "ok")
 		self.assertEqual(items["dte_por_revisar"]["valor"], 2)
-		self.assertEqual(items["dte_por_revisar"]["estado"], "aviso")
+		self.assertEqual(items["dte_por_revisar"]["estado"], "bloquea")
 		# La advertencia pertenecía solo al descartado, así que queda en 0 (ok)
 		self.assertEqual(items["dte_con_advertencias"]["valor"], 0)
 		self.assertEqual(items["dte_con_advertencias"]["estado"], "ok")

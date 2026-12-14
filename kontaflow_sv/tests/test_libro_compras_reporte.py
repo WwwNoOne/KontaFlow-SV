@@ -2,6 +2,7 @@
 
 import json
 from decimal import Decimal
+from pathlib import Path
 from unittest.mock import patch
 
 import frappe
@@ -146,9 +147,17 @@ class TestLibroComprasReporte(IntegrationTestCase):
 	def test_boton_de_exportacion_en_desk(self):
 		script = get_script(REPORTE)["script"]
 		self.assertIn('add_inner_button(__("Exportar libro de compras (Excel)")', script)
-		self.assertIn('fetch("/api/method/kontaflow_sv.api.exportar_libro_compras"', script)
-		self.assertIn('method: "POST"', script)
-		self.assertIn('new URLSearchParams({ company, periodo, modo: modo || "Definitivo" })', script)
+		# Desde KF-04.4.2 la descarga vive en el JS compartido public/js/libro_compras.js.
+		self.assertRegex(
+			script,
+			r"kontaflow\.descargar_libro_compras\(\{\s*company,\s*periodo,\s*modo: modo \|\| \"Definitivo\"",
+		)
+		compartido = (Path(frappe.get_app_path("kontaflow_sv")) / "public/js/libro_compras.js").read_text(
+			encoding="utf-8"
+		)
+		self.assertIn('fetch("/api/method/kontaflow_sv.api.exportar_libro_compras"', compartido)
+		self.assertIn('method: "POST"', compartido)
+		self.assertIn('new URLSearchParams({ company, periodo, modo: modo || "Definitivo" })', compartido)
 		self.assertIn("Indique la empresa y el período para exportar el libro de compras.", script)
 
 	def test_detalle_y_un_total_de_v3_y_v4(self):

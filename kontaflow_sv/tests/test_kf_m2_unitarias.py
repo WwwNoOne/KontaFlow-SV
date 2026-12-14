@@ -317,11 +317,7 @@ class TestFrontendMensajesYSubidaUnitarias(unittest.TestCase):
 
 		for ruta in (
 			RAIZ_APP / "kontaflow_sv" / "doctype" / "kontaflow_dte_compra" / "kontaflow_dte_compra.js",
-			RAIZ_APP
-			/ "kontaflow_sv"
-			/ "report"
-			/ "vista_previa_del_libro_de_compras"
-			/ "vista_previa_del_libro_de_compras.js",
+			RAIZ_APP / "public" / "js" / "libro_compras.js",
 		):
 			texto = ruta.read_text(encoding="utf-8")
 			self.assertIn("kontaflow.mostrar_mensajes_servidor(", texto, f"Falta usar helper en {ruta}")

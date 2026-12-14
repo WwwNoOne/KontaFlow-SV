@@ -84,7 +84,7 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-25 | Gemini (ejecutor) | **KF-25.1 hecha (`9fa8e6a`); KF-25.2 hecha y publicada (`ec7319d`)** (2026-12-08; ver «KF-25.2 · Entrega y revisión»; ver «KF-25.1 · Entrega y revisión»; encargo [`KF-25.md`](encargos/KF-25.md)). Decisiones del 2026-12-08: un DTE de un mes declarado o cerrado entra al primer período posterior abierto, marcado «fuera de período»; al cerrar se bloquea ERPNext con su `Accounting Period`. KF-25.2 (libro por período) va después | **Período contable**: `KontaFlow Período` (empresa + año + mes, único) con estados Abierto → En revisión → Declarado → Cerrado, checklist calculado (compras revisadas, ventas cargadas, libros y anexos generados), totales congelados al cerrar y reapertura con motivo y bitácora. Un período cerrado no admite documentos nuevos; un DTE atrasado entra marcado «fuera de período». La bandeja, los libros y el F-07 se eligen por período en lugar de escribir `AAAA-MM`. |
 | KF-27 | Gemini (ejecutor) | **Hecha: KF-27.1 (`72b9783`); KF-27.2 publicada (`5f9089e`)** (2026-12-08; ver «KF-27.2 · Entrega y revisión»; ver «KF-27.1 · Entrega y revisión»; encargo [`KF-27.md`](encargos/KF-27.md)). Decisiones del 2026-12-08: mover un DTE solo entre su mes de emisión y tres meses después (pendiente de confirmar con el auditor, art. 64 de la Ley de IVA); descartar y restaurar solo Accounts Manager; el original se descarga desde el registro, sin adjunto. KF-27.2 (interfaz) va después | **Bandeja de compras**: estados del DTE recibido (Recibido · En revisión · Aprobado · Contabilizado · Descartado) sin tocar la inmutabilidad del contenido; acciones (descartar con motivo, ver el original, descargar el JSON); el JSON original también como **archivo adjunto** (conservación de 10 años); filtros por período y advertencias; importes de los ítems en `Currency` en lugar de `Float`. La subida web (KF-11) es su acción principal y la revisión es en dos paneles (DTE ∣ partida) cuando exista KF-10.1. |
 | KF-M2 | Gemini (ejecutor) | **Hecha y publicada** (`b5b7014`) (2026-12-08; encargo [`KF-M2.md`](encargos/KF-M2.md); ver «KF-M2 · Entrega y revisión») | Menores de KF-25, KF-11 y KF-27: la ingesta bloquea el período frente al cierre (deuda de KF-25.1 y KF-27.1), `_server_messages` legibles, lectura local fallida en la subida, mensajes traducibles, `set_only_once` en el período y `tipo_dte` como lista. |
-| KF-04.4 | Gemini (ejecutor) | **KF-04.4.1 hecha y publicada** (`9c4e5f7`, 2026-12-14; encargo [`KF-04.4.md`](encargos/KF-04.4.md)). Dos iteraciones, doble revisión aprobada con menores, suite completa en verde y recorrido en el navegador; ver «KF-04.4.1 · Entrega y revisión». **Orden decidido el 2026-12-14:** encargo intermedio de menores (KF-M3) → KF-04.4.2. Hasta KF-04.4.2, los botones «Marcar como declarado» y «Cerrar período» del formulario fallan siempre (piden la confirmación escrita que la interfaz aún no envía): **no desplegar en `demo.localhost` sin KF-04.4.2**. Decisiones del 2026-12-14: libro definitivo solo de DTE «Contabilizado»; no se declara ni se cierra con DTE sin contabilizar o contabilizados sin clasificar; un solo reporte con filtro «Modo»; congelado = el libro del período ya no puede modificarse, con muchas alertas y varios pasos de verificación y confirmación | **Libro de compras definitivo**: sale de lo **contabilizado**, no de borradores; se genera por período con las columnas Q, R, S y T de KF-05-6 y se congela al cerrar el período. La vista previa actual queda como modo «borrador». Hallazgo de la auditoría: un libro sacado de borradores no se puede defender en una fiscalización. |
+| KF-04.4 | Gemini (ejecutor) | **KF-04.4.2 hecha** (2026-12-14, pendiente de commit; interfaz de verificación y confirmación; ver «KF-04.4.2 · Entrega y revisión»). **KF-04.4.1 hecha y publicada** (`9c4e5f7`, 2026-12-14; encargo [`KF-04.4.md`](encargos/KF-04.4.md)). Dos iteraciones, doble revisión aprobada con menores, suite completa en verde y recorrido en el navegador; ver «KF-04.4.1 · Entrega y revisión». **Orden decidido el 2026-12-14:** encargo intermedio de menores (KF-M3) → KF-04.4.2. Con KF-04.4.2, los botones «Marcar como declarado» y «Cerrar período» abren el diálogo de verificación y confirmación: la fase 1 queda completa y ya se puede desplegar en `demo.localhost` (copia de seguridad antes). Decisiones del 2026-12-14: libro definitivo solo de DTE «Contabilizado»; no se declara ni se cierra con DTE sin contabilizar o contabilizados sin clasificar; un solo reporte con filtro «Modo»; congelado = el libro del período ya no puede modificarse, con muchas alertas y varios pasos de verificación y confirmación | **Libro de compras definitivo**: sale de lo **contabilizado**, no de borradores; se genera por período con las columnas Q, R, S y T de KF-05-6 y se congela al cerrar el período. La vista previa actual queda como modo «borrador». Hallazgo de la auditoría: un libro sacado de borradores no se puede defender en una fiscalización. |
 | KF-14.1 | Claude (planifica) | Pendiente, sin encargo (fase 3) | **Sala de impuestos del período**: resumen del F-07 (débito, crédito, percibido, retenido, IVA a pagar) y **anexos 1, 2, 3 y 5** en CSV sin encabezados con el formato de los archivos del auditor; validación antes de descargar y estado de cada anexo (Vacío · Con errores · Válido · Descargado). La app **prepara el archivo y guarda el acuse**; no presenta la declaración. |
 | KF-14.2 | Claude (planifica) | Pendiente; espera al auditor | Anexos restantes del F-07 (7 y siguientes), F-930 y F-14. **Confirmar antes con el auditor el «anexo 7»**: según la auditoría, en el F-07 es la retención del 1 % efectuada al declarante, y las retenciones de renta van en el F-14, no en el F-07. |
 | KF-26 | Claude (planifica) | Pendiente, sin encargo (fase 4) | **Panel del despacho** (inicio del workspace): una fila por empresa con el estado de su período y contadores (DTE por revisar, con advertencias, facturas sin contabilizar, IVA del mes, anexos listos), cada uno con enlace a su pantalla. Sustituye el «Inicio» provisional de KF-23. |
@@ -268,6 +268,48 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
+
+### KF-04.4.2 · Entrega y revisión · 2026-12-14
+
+**Entrega (Gemini, una iteración, sin dudas).**
+- API `verificar_periodo`: importes como texto con dos decimales.
+- JS compartido `public/js/libro_compras.js` (`kontaflow.descargar_libro_compras`), que usan el reporte y el diálogo.
+- Diálogo de verificación al declarar y al cerrar: bloqueos, avisos, resumen y aviso de congelado. Para confirmar pide tres pasos: descargar el libro preliminar, marcar la casilla y escribir el nombre del período.
+- Reapertura con avisos: desde «Cerrado» exige una casilla.
+- Estado «bloquea», en rojo, en cuatro puntos de la lista de comprobación, con un verificador nuevo de DTE contabilizados sin factura validada.
+
+**Ajustes del orquestador.**
+- Tres pruebas antiguas adaptadas: dos estructurales del reporte, que buscaban el `fetch` en el JS del reporte, y una del lote, que esperaba `aviso`.
+- Ayuda del campo de confirmación escapada.
+- `secondary_action` en el diálogo con bloqueos: sin ella, Frappe deja oculto el pie y el botón «Cerrar» no aparecía, cosa que se vio en el navegador.
+
+**Revisión.**
+- Sonnet: aprobado con menores. Gemini low: aprobado.
+- Menores aplicados: la ayuda sin escapar y el botón «Cerrar».
+- Menores descartados:
+  - el título del diálogo es correcto, porque Frappe lo pinta con `.html()`;
+  - `flt` solo se usa para mostrar;
+  - el serializador acepta valores no Decimal, que hoy no llegan.
+
+**Verificación.**
+- Suite completa: 152 / 384 / 445 en verde con un solo fallo, el de la prueba del lote que esperaba `aviso`; ajustada y repetida en verde.
+- Mutaciones 3 de 3: la API devuelve `float`, el verificador nuevo siempre `ok` y el reporte sin la función compartida.
+- Sin restos.
+
+**Navegador** (empresa ficticia RP2, datos borrados al terminar).
+- Lista de comprobación con dos puntos en rojo y la frase debajo.
+- Diálogo con bloqueos: sin botón de confirmar y con «Cerrar».
+- Sin bloqueos:
+  - el botón se activa solo con los tres pasos; Enter no los salta, el nombre mal escrito tampoco, y se aceptan mayúsculas y espacios;
+  - la descarga se llama `…_preliminar.xlsx`;
+  - con un error simulado del servidor, el diálogo sigue abierto;
+  - declarar y cerrar funcionan, y el cierre muestra el aviso.
+- Reapertura desde «Cerrado»: exige la casilla, y Ctrl+Enter no la salta. Desde «Declarado»: muestra el aviso y no lleva casilla.
+- Sin errores de JS.
+
+**Notas.**
+- «DTE sin clasificar para los anexos» cuenta todos los DTE no descartados, mientras que el bloqueo del servidor cuenta solo los contabilizados. No da falsos bloqueos, porque un DTE no contabilizado ya bloquea por otro punto.
+- Las pruebas del JS son de texto, no de comportamiento. El comportamiento quedó comprobado en el navegador.
 
 ### KF-M3 · Entrega y revisión · 2026-12-14
 

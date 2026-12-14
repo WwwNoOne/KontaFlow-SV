@@ -601,4 +601,4 @@ class TestClasificacionIntegracion(IntegrationTestCase):
 		elemento = next(i for i in items if i["clave"] == "dte_sin_clasificar")
 		self.assertEqual(elemento["etiqueta"], "DTE sin clasificar para los anexos")
 		self.assertEqual(elemento["valor"], 1)
-		self.assertEqual(elemento["estado"], "aviso")
+		self.assertEqual(elemento["estado"], "bloquea")

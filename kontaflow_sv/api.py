@@ -67,6 +67,9 @@ from kontaflow_sv.libro_compras.exportacion import generar_libro_compras
 from kontaflow_sv.partida.servicio import (
 	vista_previa_partida_compra as _vista_previa_partida_compra,
 )
+from kontaflow_sv.periodo.reglas import (
+	serializar_resumen_verificacion as _serializar_resumen_verificacion,
+)
 from kontaflow_sv.periodo.servicio import (
 	cambiar_estado_periodo as _cambiar_estado_periodo,
 )
@@ -75,6 +78,9 @@ from kontaflow_sv.periodo.servicio import (
 )
 from kontaflow_sv.periodo.servicio import (
 	periodo_de as _periodo_de,
+)
+from kontaflow_sv.periodo.servicio import (
+	verificar_periodo as _verificar_periodo,
 )
 from kontaflow_sv.proveedores.servicio import (
 	cuenta_gasto_proveedor as _cuenta_gasto_proveedor,
@@ -223,6 +229,17 @@ def cambiar_estado_periodo(
 		motivo=motivo,
 		confirmacion=confirmacion,
 	)
+
+
+@frappe.whitelist()
+def verificar_periodo(periodo: str, nuevo_estado: str) -> dict:
+	"""Verifica bloqueos, avisos y resumen del libro definitivo antes de declarar o cerrar el período."""
+	resultado = _verificar_periodo(periodo=periodo, nuevo_estado=nuevo_estado)
+	return {
+		"bloqueos": list(resultado["bloqueos"]),
+		"avisos": list(resultado["avisos"]),
+		"resumen": _serializar_resumen_verificacion(resultado["resumen"]),
+	}
 
 
 @frappe.whitelist()
