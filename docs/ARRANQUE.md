@@ -22,12 +22,15 @@ Estado al cerrar la sesión del 2026-12-14. Todo publicado en `main` y `origin/m
 Antes, el 2026-12-10: KF-09 (`c4ee068`), KF-10.1 (`1b0576a`), KF-10.2 (`d5b098d`) y KF-10.3 (`7e9fe79`).
 
 **Pendiente, en orden:**
-1. **Desplegar en `demo.localhost`** cuando la persona responsable lo decida (ya no hay bloqueo). Pasos:
-   1. copia de seguridad;
-   2. `migrate`;
-   3. comprobar que los DTE existentes estén «Sin clasificar»;
-   4. definir la clasificación por defecto de la empresa;
-   5. usar «Aplicar clasificación por defecto» en la bandeja.
+1. **`demo.localhost` desplegado el 2026-12-16** (copias `20261216_093030` antes del `migrate` y `20261216_094123` antes de borrar).
+   - Por decisión de la persona responsable se eliminaron «Comercial Demo» y «Distribuidora Ensayo», con sus 28 DTE y todos sus datos.
+   - Quedan tres empresas ficticias, una por tamaño de contribuyente: Gasolinera (mediano), Tienda (otro, pequeña) y Carnitas (grande, con inventario perpetuo).
+   - Cada una tiene su propio catálogo y su clasificación por defecto Q/R/S/T. Las tres se dieron de alta desde la página «Alta de empresa SV» en el navegador (Playwright), con 7 de 7 pasos.
+   - Detalle, catálogos y capturas en `KF_Workspace/demo/` (`GUION_DEMO.md`, fuera del repo). Todavía no tienen DTE cargados.
+   - **Hallazgos del alta**, para KF-M o KF-29:
+     - (a) Con `bench serve` y sin worker, cada alta con catálogo deja unos 200 trabajos `delete_dynamic_links`. Al pasar de 600 en la cola compartida, guardar la empresa falla («Demasiados trabajos en segundo plano en cola»). En la demo hace falta un worker. `kf.localhost` acumula 450 trabajos sin procesar.
+     - (b) En el paso 3 no se proponen «IVA percibido (1 %)» ni «IVA retenido a favor (1 %)» aunque existan cuentas con esos nombres. Si no se asignan a mano, las plantillas de percepción y retención se omiten en silencio, con solo una advertencia.
+     - (c) La ficha del paso 1 muestra los códigos del catálogo (`CAT-019-47300`, `CAT-012-06`) en lugar de su descripción.
 2. **Fase 2, ventas**, sin encargo todavía. Siguiente tarea: **redactar KF-13.1**.
    - **KF-13.1:** ventas a partir de los DTE emitidos por el sistema actual del cliente, sin emisión propia.
    - **KF-13.2:** libro de ventas.
