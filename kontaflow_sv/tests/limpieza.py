@@ -12,6 +12,13 @@ HIJAS = (
 	"KontaFlow DTE Compra Relacionado",
 	"KontaFlow DTE Compra Bitacora",
 )
+DOCTYPE_VENTA = "KontaFlow DTE Venta"
+HIJAS_VENTA = (
+	"KontaFlow DTE Venta Item",
+	"KontaFlow DTE Venta Tributo",
+	"KontaFlow DTE Venta Relacionado",
+	"KontaFlow DTE Venta Bitacora",
+)
 DOCTYPE_PERIODO = "KontaFlow Periodo"
 HIJA_PERIODO = "KontaFlow Periodo Bitacora"
 DOCTYPE_ACCOUNTING_PERIOD = "Accounting Period"
@@ -45,6 +52,22 @@ def borrar_dte(empresas: list[str], nombres: list[str] | None = None) -> int:
 	for hija in HIJAS:
 		frappe.db.delete(hija, {"parent": ["in", registros], "parenttype": DOCTYPE})
 	frappe.db.delete(DOCTYPE, {"name": ["in", registros]})
+	return len(registros)
+
+
+def borrar_dte_venta(empresas: list[str], nombres: list[str] | None = None) -> int:
+	"""Borra los DTE de venta de prueba (y sus filas hijas) de las ``empresas`` indicadas."""
+	if not empresas or not all(isinstance(e, str) and e for e in empresas):
+		raise ValueError("borrar_dte_venta exige indicar las empresas de prueba; no borra sin alcance")
+	filtros = {"company": ["in", list(empresas)]}
+	if nombres is not None:
+		filtros["name"] = ["in", list(nombres)]
+	registros = frappe.get_all(DOCTYPE_VENTA, filters=filtros, pluck="name")
+	if not registros:
+		return 0
+	for hija in HIJAS_VENTA:
+		frappe.db.delete(hija, {"parent": ["in", registros], "parenttype": DOCTYPE_VENTA})
+	frappe.db.delete(DOCTYPE_VENTA, {"name": ["in", registros]})
 	return len(registros)
 
 
@@ -186,6 +209,92 @@ def borrar_proveedores_creados(
 	if not a_borrar:
 		return 0
 	return borrar_proveedores(a_borrar)
+
+
+DOCTYPE_CUSTOMER = "Customer"
+HIJAS_CUSTOMER = (
+	"Party Account",
+	"Allowed To Transact With",
+	"Company Restriction",
+	"Portal User",
+	"Sales Team",
+	"Customer Credit Limit",
+)
+
+
+def borrar_clientes(nombres: list[str]) -> int:
+	"""Borra los ``Customer`` indicados y los ``Address`` y ``Contact`` enlazados solo a ellos."""
+	if not nombres or not all(isinstance(n, str) and n for n in nombres):
+		raise ValueError("borrar_clientes exige indicar los nombres de clientes a borrar")
+	existentes = frappe.get_all(
+		DOCTYPE_CUSTOMER,
+		filters={"name": ["in", list(nombres)]},
+		pluck="name",
+		limit_page_length=0,
+	)
+	if not existentes:
+		return 0
+
+	enlaces = frappe.get_all(
+		"Dynamic Link",
+		filters={"link_doctype": DOCTYPE_CUSTOMER, "link_name": ["in", existentes]},
+		fields=["name", "parent", "parenttype"],
+		limit_page_length=0,
+	)
+	padres_afectados: dict[str, set[str]] = {"Address": set(), "Contact": set()}
+	for enlace in enlaces:
+		if enlace.parenttype in padres_afectados:
+			padres_afectados[enlace.parenttype].add(enlace.parent)
+
+	if enlaces:
+		frappe.db.delete("Dynamic Link", {"name": ["in", [e.name for e in enlaces]]})
+
+	for dt_padre, candidatos in padres_afectados.items():
+		if not candidatos:
+			continue
+		con_otros_enlaces = set(
+			frappe.get_all(
+				"Dynamic Link",
+				filters={"parenttype": dt_padre, "parent": ["in", list(candidatos)]},
+				pluck="parent",
+				limit_page_length=0,
+			)
+		)
+		huerfanos = sorted(candidatos - con_otros_enlaces)
+		if huerfanos:
+			if dt_padre == "Contact":
+				frappe.db.delete("Contact Email", {"parent": ["in", huerfanos], "parenttype": "Contact"})
+				frappe.db.delete("Contact Phone", {"parent": ["in", huerfanos], "parenttype": "Contact"})
+			frappe.db.delete(dt_padre, {"name": ["in", huerfanos]})
+
+	for hija in HIJAS_CUSTOMER:
+		frappe.db.delete(hija, {"parent": ["in", existentes], "parenttype": DOCTYPE_CUSTOMER})
+
+	frappe.db.delete(DOCTYPE_CUSTOMER, {"name": ["in", existentes]})
+	return len(existentes)
+
+
+def borrar_clientes_creados(
+	documentos: Iterable[str],
+	previos: Iterable[str] | None,
+) -> int:
+	"""Borra solo los ``Customer`` nuevos cuyo ``kf_documento_normalizado`` está en ``documentos``."""
+	lista_docs = list(documentos)
+	if not lista_docs or not all(isinstance(d, str) and d for d in lista_docs):
+		raise ValueError("borrar_clientes_creados exige documentos normalizados no vacíos")
+	if previos is None:
+		raise ValueError("borrar_clientes_creados exige la colección de clientes previos")
+	excluidos = set(previos)
+	candidatos = frappe.get_all(
+		DOCTYPE_CUSTOMER,
+		filters={"kf_documento_normalizado": ["in", sorted(set(lista_docs))]},
+		pluck="name",
+		limit_page_length=0,
+	)
+	a_borrar = [nombre for nombre in candidatos if nombre not in excluidos]
+	if not a_borrar:
+		return 0
+	return borrar_clientes(a_borrar)
 
 
 def borrar_contactos_de_usuarios(correos: Iterable[str]) -> int:

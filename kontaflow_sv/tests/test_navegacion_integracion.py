@@ -87,6 +87,11 @@ class TestNavegacionIntegracion(IntegrationTestCase):
 				f"Enlace roto en Dock: {item.link_type} -> {item.link_to}",
 			)
 
+	def test_destinos_de_ventas_existen_en_sitio(self):
+		"""Mutación: quitar la página ``subir-dte-venta`` o el DocType ``KontaFlow DTE Venta`` hace fallar esta prueba."""
+		self.assertTrue(frappe.db.exists("DocType", "KontaFlow DTE Venta"))
+		self.assertTrue(frappe.db.exists("Page", "subir-dte-venta"))
+
 	def test_get_route_kontaflow_devuelve_ruta_esperada(self):
 		self.assertEqual(get_route("kontaflow_sv"), "/desk/kontaflow-sv")
 

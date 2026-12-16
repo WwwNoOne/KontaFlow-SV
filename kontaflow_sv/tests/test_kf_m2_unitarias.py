@@ -328,8 +328,11 @@ class TestFrontendMensajesYSubidaUnitarias(unittest.TestCase):
 			)
 
 	def test_subir_dte_compra_maneja_fallo_de_lectura_local_por_archivo(self):
-		"""Mutación que detecta: dejar arrayBuffer() sin try/catch o desalinear tanda con respuesta."""
-		ruta = RAIZ_APP / "kontaflow_sv" / "page" / "subir_dte_compra" / "subir_dte_compra.js"
+		"""Mutación que detecta: dejar arrayBuffer() sin try/catch o desalinear tanda con respuesta.
+
+		Desde KF-13.1a la lógica de subida vive en el JS compartido por compras y ventas.
+		"""
+		ruta = RAIZ_APP / "public" / "js" / "subida_dte.js"
 		texto = ruta.read_text(encoding="utf-8")
 
 		self.assertIn("No se pudo leer el archivo desde su equipo.", texto)

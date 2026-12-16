@@ -1,0 +1,25 @@
+{
+ "creation": "2026-12-16 12:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Page",
+ "idx": 0,
+ "modified": "2026-12-16 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "KontaFlow SV",
+ "name": "subir-dte-venta",
+ "owner": "Administrator",
+ "page_name": "subir-dte-venta",
+ "roles": [
+  {
+   "role": "Accounts User"
+  },
+  {
+   "role": "Accounts Manager"
+  },
+  {
+   "role": "System Manager"
+  }
+ ],
+ "standard": "Yes",
+ "title": "Subir DTE de venta"
+}

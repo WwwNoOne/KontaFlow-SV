@@ -61,6 +61,7 @@ from kontaflow_sv.factura_compra.servicio import (
 	crear_factura_compra as _crear_factura_compra,
 )
 from kontaflow_sv.ingesta.lote import ingestar_lote_dte_compra as _ingestar_lote_dte_compra
+from kontaflow_sv.ingesta.lote import ingestar_lote_dte_venta as _ingestar_lote_dte_venta
 from kontaflow_sv.ingesta.servicio import ingestar_dte_compra as _ingestar_dte_compra
 from kontaflow_sv.libro_compras.consulta import MODO_DEFINITIVO
 from kontaflow_sv.libro_compras.exportacion import generar_libro_compras
@@ -100,6 +101,12 @@ def ingestar_dte_compra(company: str, dte_json: str) -> dict:
 def ingestar_lote_dte_compra(company: str, archivos: list | str) -> list[dict]:
 	"""Registra un lote de hasta 10 archivos JSON de DTE de compra para la empresa indicada."""
 	return _ingestar_lote_dte_compra(company, archivos)
+
+
+@frappe.whitelist(methods=["POST"])
+def ingestar_lote_dte_venta(company: str, archivos: list | str) -> list[dict]:
+	"""Registra un lote de hasta 10 archivos JSON de DTE de venta para la empresa indicada."""
+	return _ingestar_lote_dte_venta(company, archivos)
 
 
 @frappe.whitelist(methods=["POST"])

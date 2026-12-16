@@ -366,6 +366,64 @@ class TestArchivosNavegacion(unittest.TestCase):
 				fecha.date(), hoy, f"La página tiene {campo} adelantada: {pagina.get(campo)}"
 			)
 
+	def test_enlaces_de_ventas_aparecen_en_sidebar_y_workspace(self):
+		"""Mutación: quitar «Subir DTE de venta» o «DTE de venta» de Ventas hace fallar esta prueba."""
+		esperados = {
+			("Page", "subir-dte-venta"): "Subir DTE de venta",
+			("DocType", "KontaFlow DTE Venta"): "DTE de venta",
+			("DocType", "Sales Invoice"): "Facturas de venta",
+			("DocType", "Customer"): "Clientes",
+		}
+
+		sidebar = _cargar_json(RUTA_SIDEBAR)
+		seccion = ""
+		en_sidebar: dict[tuple[str, str], str] = {}
+		for item in sidebar.get("items", []):
+			if item.get("type") == "Section Break":
+				seccion = str(item.get("label") or "")
+			elif item.get("type") == "Link" and seccion == "Ventas":
+				en_sidebar[(str(item.get("link_type") or ""), str(item.get("link_to") or ""))] = str(
+					item.get("label") or ""
+				)
+		for destino, etiqueta in esperados.items():
+			self.assertEqual(en_sidebar.get(destino), etiqueta, f"Falta {etiqueta!r} en Ventas del Sidebar")
+
+		workspace = _cargar_json(RUTA_WORKSPACE)
+		seccion = ""
+		en_workspace: dict[tuple[str, str], str] = {}
+		for fila in workspace.get("links", []):
+			if fila.get("type") == "Card Break":
+				seccion = str(fila.get("label") or "")
+			elif fila.get("type") == "Link" and seccion == "Ventas":
+				en_workspace[(str(fila.get("link_type") or ""), str(fila.get("link_to") or ""))] = str(
+					fila.get("label") or ""
+				)
+		for destino, etiqueta in esperados.items():
+			self.assertEqual(
+				en_workspace.get(destino), etiqueta, f"Falta {etiqueta!r} en Ventas del Workspace"
+			)
+
+	def test_pagina_subir_dte_venta_tiene_json_roles_y_fechas_validas(self):
+		"""Mutación: quitar un rol o adelantar ``modified`` en ``subir_dte_venta.json`` hace fallar esta prueba."""
+		ruta_pagina = RAIZ_APP / "kontaflow_sv" / "page" / "subir_dte_venta" / "subir_dte_venta.json"
+		self.assertTrue(ruta_pagina.is_file(), f"No existe {ruta_pagina}")
+		pagina = _cargar_json(ruta_pagina)
+		self.assertEqual(pagina.get("doctype"), "Page")
+		self.assertEqual(pagina.get("name"), "subir-dte-venta")
+		self.assertEqual(pagina.get("page_name"), "subir-dte-venta")
+		self.assertEqual(pagina.get("title"), "Subir DTE de venta")
+		self.assertEqual(pagina.get("standard"), "Yes")
+
+		roles = {r.get("role") for r in pagina.get("roles", [])}
+		self.assertEqual(roles, {"Accounts User", "Accounts Manager", "System Manager"})
+
+		hoy = date.today()
+		for campo in ("modified", "creation"):
+			fecha = _parsear_fecha(str(pagina.get(campo) or ""))
+			self.assertLessEqual(
+				fecha.date(), hoy, f"La página tiene {campo} adelantada: {pagina.get(campo)}"
+			)
+
 
 class TestHooksNavegacion(unittest.TestCase):
 	def test_add_to_apps_screen_tiene_ruta_logo_y_has_permission_validos(self):
@@ -392,10 +450,14 @@ class TestHooksNavegacion(unittest.TestCase):
 
 	def test_doctype_list_js_apunta_a_archivo_existente(self):
 		self.assertIsInstance(hooks.doctype_list_js, dict)
-		ruta_rel = hooks.doctype_list_js.get("KontaFlow DTE Compra")
-		self.assertEqual(ruta_rel, "public/js/kontaflow_dte_compra_list.js")
-		ruta_js = RAIZ_APP / ruta_rel
-		self.assertTrue(ruta_js.is_file(), f"No existe el archivo {ruta_js}")
+		for doctype, esperado in (
+			("KontaFlow DTE Compra", "public/js/kontaflow_dte_compra_list.js"),
+			("KontaFlow DTE Venta", "public/js/kontaflow_dte_venta_list.js"),
+		):
+			ruta_rel = hooks.doctype_list_js.get(doctype)
+			self.assertEqual(ruta_rel, esperado)
+			ruta_js = RAIZ_APP / ruta_rel
+			self.assertTrue(ruta_js.is_file(), f"No existe el archivo {ruta_js}")
 
 
 class TestTieneAccesoAppUnitaria(unittest.TestCase):

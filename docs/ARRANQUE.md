@@ -145,7 +145,7 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-10.3 | Gemini (ejecutor) | **Hecha y publicada (2026-12-10, `7e9fe79`)**; ver «KF-10.3 · Entrega y revisión» ([`KF-10.3.md`](encargos/KF-10.3.md)); separada de KF-10.2 el 2026-12-10 (fase 1) | **Aprobación en lote** desde la bandeja (pedido de la auditoría): crear y validar las facturas de los DTE sin advertencias y con la partida cuadrada; los que no califican se saltan con su motivo. Anotado para esta tarea: que la lista de comprobación del período avise de DTE «Aprobado» sin contabilizar. |
 | KF-11 | Gemini (ejecutor) | **Hecha y publicada** (`73c7d2e`) (2026-12-08; ver «KF-11 · Entrega y revisión»; encargo [`KF-11.md`](encargos/KF-11.md)). Decisiones del 2026-12-08: solo `.json` (sin ZIP), hasta 500 por subida, enviados en tandas de 10 desde el navegador, cada DTE en su propia transacción | Subida web de JSON para contadores (varios archivos, por empresa y período, con resumen de creados, existentes, rechazados y advertencias). Es la acción principal de la bandeja (KF-27) y la entrada de los DTE emitidos de KF-13.1. Es también la entrada de lo que produzca Oculus v2. |
 | KF-12 | Claude (planifica) | Pendiente, sin encargo | DTE recibidos que faltan: 01 Factura (compra sin crédito fiscal, el IVA va al gasto) y 07 Comprobante de retención (IVA retenido por cobrar contra Clientes; alimenta el anexo 7 art. 162). |
-| KF-13 | Claude (planifica) / Gemini (ejecutor) | **KF-13.1 dividida el 2026-12-16 en 13.1a, 13.1b y 13.1c.** **13.1a lista para iniciar** (encargo [`KF-13.1a.md`](encargos/KF-13.1a.md): DTE de venta, cliente y página «Subir DTE de venta»). 13.1b (bandeja, partida, factura de venta y lote) y 13.1c (costo de venta con inventario) sin encargo. 13.2 después (fase 2). **Sin emisión propia** (2026-12-07): las ventas entran como los DTE que emite el sistema actual del cliente, subidos por KF-11 | **13.1** Ventas desde los DTE emitidos (01, 03, 05, 06, 11) como factura de venta: Debe **Clientes (CxC)**, Haber Ventas + IVA débito; si hay inventario, la partida aparte de **Costo de venta contra Inventario**. **13.2** Libro de Ventas a Contribuyentes y a Consumidor Final con el formato de los libros del despacho. |
+| KF-13 | Claude (planifica) / Gemini (ejecutor) | **KF-13.1 dividida el 2026-12-16 en 13.1a, 13.1b y 13.1c.** **13.1a hecha** (2026-12-16, pendiente de commit; ver «KF-13.1a · Entrega y revisión»; encargo [`KF-13.1a.md`](encargos/KF-13.1a.md): DTE de venta, cliente y página «Subir DTE de venta»). 13.1b (bandeja, partida, factura de venta y lote) y 13.1c (costo de venta con inventario) sin encargo. 13.2 después (fase 2). **Sin emisión propia** (2026-12-07): las ventas entran como los DTE que emite el sistema actual del cliente, subidos por KF-11 | **13.1** Ventas desde los DTE emitidos (01, 03, 05, 06, 11) como factura de venta: Debe **Clientes (CxC)**, Haber Ventas + IVA débito; si hay inventario, la partida aparte de **Costo de venta contra Inventario**. **13.2** Libro de Ventas a Contribuyentes y a Consumidor Final con el formato de los libros del despacho. |
 | KF-14 | Claude (planifica) | Dividida el 2026-12-07 en KF-14.1 (sala de impuestos y anexos 1, 2, 3 y 5, para la próxima demo) y KF-14.2 (resto, tras confirmar el anexo 7 con el auditor) | Anexos del F-07 en el **formato exacto de los archivos del auditor** (CSV/Excel sin encabezados): anexo 1 ventas a contribuyentes, consumidor final, anexo 3 compras, anexo 5 sujetos excluidos, anexo 7 retenciones art. 162 y retenciones de renta; informe F-930 según el manual de la DGII. |
 | KF-05-6 | Gemini (ejecutor) | **KF-05-6.1 hecha y publicada (`8d7d3b4`); KF-05-6.2 hecha y publicada (`2d346ba`)** (2026-12-14; ver «KF-05-6.2 · Entrega y revisión»; doble revisión «aprobado con menores», suite, mutaciones y navegador OK; ver «KF-05-6.1 · Entrega y revisión»; encargo [`KF-05-6.md`](encargos/KF-05-6.md)). Decisiones del 2026-12-14: propuesta desde el proveedor en la empresa y, si no, desde la empresa; sin clasificar **no se aprueba ni se contabiliza** (tampoco en lote); desde el DTE se puede guardar como predeterminada del proveedor en esa empresa. Anexo 5 (DTE 14) lleva las mismas columnas. KF-05-6.2 (clasificar en lote desde la bandeja) va después | Clasificación de cada compra para el anexo 3 y el libro del despacho: **tipo de operación, clasificación, sector y costo/gasto** (columnas Q, R, S y T del anexo), con los códigos del manual de anexos de la DGII (ver «Códigos del anexo 3»). Por defecto desde el proveedor, editables por compra. |
 | KF-18 | Claude (planifica) | Pendiente, sin encargo (nueva, 2026-12-01) | **Reportes contables con el formato del despacho** (modelos 2025 del auditor): 18.1 Balanza de comprobación; 18.2 Balance general y Estado de resultados comparativos; 18.3 Libro diario de partidas **por módulo** (compras, ventas, bancos, caja); 18.4 Resumen de impuestos del mes (IVA a pagar = débito − crédito − percibido − retenido; pago a cuenta 1,75 % + retenciones de renta). |
@@ -327,6 +327,58 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
+
+### KF-13.1a · Entrega y revisión · 2026-12-16
+
+**Ejecutor:** Gemini (`gemini-4-neon-medium`), dos iteraciones. Encargo [`KF-13.1a.md`](encargos/KF-13.1a.md): DTE de venta, cliente y subida.
+
+**Entrega.**
+- Parser `ingesta/dte_venta.py` para 01 v2, 03 v3 y v4, 05 y 06 v4 y 11 v3. Reutiliza los ayudantes de compras, que no cambian.
+- Ingesta `ingesta/servicio_venta.py` con el mismo contrato que compras: período antes de escribir, «existente» o conflicto, concurrencia y permisos. Mensajes cruzados de compra y venta.
+- Módulo `clientes/`: `kf_documento_normalizado` único en `Customer` con su parche de relleno; clave por tipo. En el 01 solo cuentan el NIT (36) y el DUI (13); sin ellos, «Consumidor final» único. En el 11, `EXT-{país}-{documento}`. Grupo y territorio hoja.
+- DocType `KontaFlow DTE Venta` con cuatro tablas hijas propias, permisos idénticos a compras y solo lectura.
+- Lote generalizado, API `ingestar_lote_dte_venta` y página «Subir DTE de venta». El JS de subida pasa a `public/js/subida_dte.js`, compartido con compras.
+- Navegación de Ventas.
+
+**Iteración 2** (integración y revisión de la 1):
+- **Bloqueante por error del encargo:** se pedía la raíz «All Customer Groups» como grupo del cliente, y ERPNext exige un grupo hoja. Ahora se usa un grupo hoja.
+- Parche para los `Customer` existentes (mayor, Sonnet).
+- Pruebas de los cuadres que sobrevivían a la mutación (mayor, Sonnet).
+- Pasaporte numérico tratado como DUI (menor).
+- Pruebas separadas por regla, permisos en tres casos, cliente existente con advertencia y `Customer` duplicado (menores de los dos).
+
+**Ajustes del orquestador:**
+- orden fijo (`order_by`) al elegir el primer grupo y el primer territorio hoja;
+- dos pruebas antiguas que apuntaban al lugar anterior: la pestaña fiscal de `Customer` ahora incluye `kf_documento_normalizado`, y el mensaje de lectura local está en el JS compartido.
+
+**Doble revisión.**
+- Ronda 1: Sonnet, 2 mayores y menores; Gemini low, 1 mayor (descartado, ver notas) y 1 menor.
+- Ronda 2: los dos aprueban, sin hallazgos de peso.
+
+**Verificación del orquestador.**
+- Integración: ventas 15, subida de compras 6, proveedores 19, ingesta de compras 51, navegación 4 y campos fiscales 9, todo OK.
+- Suite completa: 152, 400 y 503. Los dos únicos fallos eran las pruebas antiguas ya ajustadas, que se volvieron a correr en verde. Sin restos.
+- Mutaciones detectadas:
+  - quitar el cuadre de `totalGravada` del 11;
+  - quitar el de `montoTotalOperacion` del 01;
+  - quitar el de exenta o no sujeta del 01;
+  - aceptar un ítem de nota fuera de `documentoRelacionado`;
+  - aceptar un pasaporte como clave.
+- Navegador en `demo.localhost` (copia `20261216_125746`), con JSON ficticios emitidos por Carnitas:
+  - 6 creados (01 con y sin receptor, 03, 05, 06 y 11);
+  - rechazos: compra subida a ventas, emisor ajeno y JSON inválido, cada uno con su mensaje;
+  - los repetidos salen «Ya existía»;
+  - lista y formulario de solo lectura;
+  - la página de compras sin cambios;
+  - navegación de Ventas.
+  Después se borró todo lo creado y se vació la cola de la demo. Capturas en `KF_Workspace/demo/capturas_ventas_2026-12-16/`.
+
+**Notas que quedan:**
+- Para 13.1b: el formulario muestra códigos («Tipo de DTE: 11», «Tipo de documento: 37») en lugar de su nombre, y la ruta dice «KontaFlow DTE Venta».
+- Cuadres del 11 (`montoTotalOperacion` con flete, seguro y `totalNoOnerosas`): solo se valida `totalGravada`. Confirmar con el manual o el auditor.
+- Al corregir a mano el NIT de un cliente o de un proveedor, `kf_documento_normalizado` conserva el valor anterior: mismo diseño que KF-09. Decidir para los dos (Gemini low).
+- Nombres «proveedor» reutilizados para clientes (`normalizar_documento_proveedor`, etc.): candidatos a un módulo neutro.
+- Lectura de Excel, para más adelante.
 
 ### KF-M4 · Entrega y revisión · 2026-12-16 · publicada (`6159cf4`)
 

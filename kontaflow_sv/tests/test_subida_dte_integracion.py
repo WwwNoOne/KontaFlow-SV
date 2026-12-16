@@ -31,9 +31,7 @@ from kontaflow_sv.tests.utilidades import (
 )
 
 DOCTYPE = "KontaFlow DTE Compra"
-MENSAJE_VENTA = (
-	"Este DTE fue emitido por la empresa (es una venta). La carga de ventas aún no está disponible."
-)
+MENSAJE_VENTA = "Este DTE fue emitido por la empresa (es una venta). Súbalo en «Subir DTE de venta»."
 
 
 def _archivo(nombre: str, contenido: str | bytes) -> dict:

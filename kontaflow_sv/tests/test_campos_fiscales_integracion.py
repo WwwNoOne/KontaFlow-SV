@@ -9,6 +9,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from kontaflow_sv.catalogos.sincronizar import DOCTYPE_CATALOGO, sincronizar_catalogos
+from kontaflow_sv.clientes.reglas import CAMPOS_CLIENTE
 from kontaflow_sv.configuracion.alta_empresa import CAMPO_MARCA_CATALOGO
 from kontaflow_sv.configuracion.campos_fiscales import (
 	_CAMPOS_KF,
@@ -212,9 +213,15 @@ class TestCamposFiscalesIntegracion(IntegrationTestCase):
 			if ancla in esperados_supplier:
 				esperados_supplier.insert(esperados_supplier.index(ancla) + 1, definicion["fieldname"])
 
+		esperados_customer = list(siete_campos)
+		for definicion in CAMPOS_CLIENTE["Customer"]:
+			ancla = definicion.get("insert_after")
+			if ancla in esperados_customer:
+				esperados_customer.insert(esperados_customer.index(ancla) + 1, definicion["fieldname"])
+
 		esperados_por_doctype = {
 			"Supplier": esperados_supplier,
-			"Customer": siete_campos,
+			"Customer": esperados_customer,
 		}
 
 		for doctype in ("Supplier", "Customer"):

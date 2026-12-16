@@ -15,8 +15,11 @@ import frappe
 
 from kontaflow_sv.tests.limpieza import (
 	borrar_accounting_periods,
+	borrar_clientes,
+	borrar_clientes_creados,
 	borrar_contactos_de_usuarios,
 	borrar_dte,
+	borrar_dte_venta,
 	borrar_facturas_compra,
 	borrar_periodos,
 	borrar_proveedores,
@@ -128,12 +131,42 @@ class FixturesDePrueba:
 		self.proveedores: list[str] = []
 		self.documentos_proveedores: set[str] = set()
 		self._proveedores_previos: set[str] | None = None
+		self.clientes: list[str] = []
+		self.documentos_clientes: set[str] = set()
+		self._clientes_previos: set[str] | None = None
 		self.facturas_eliminadas: list[str] = []
 		self.anios_fiscales_creados: list[str] = []
 
 	@property
 	def proveedores_previos(self) -> frozenset[str]:
 		return frozenset(self._proveedores_previos or ())
+
+	@property
+	def clientes_previos(self) -> frozenset[str]:
+		return frozenset(self._clientes_previos or ())
+
+	def registrar_documentos_cliente(self, *documentos: str) -> None:
+		"""Registra claves normalizadas de clientes usados por la prueba para su limpieza acotada."""
+		for doc in documentos:
+			if isinstance(doc, str) and doc:
+				self.documentos_clientes.add(doc)
+
+	def registrar_clientes_de_empresas(self) -> None:
+		"""Anota los clientes nuevos enlazados a los DTE de venta actuales de las empresas del fixture."""
+		if self._clientes_previos is None:
+			return
+		previos = self._clientes_previos
+		for empresa in self.empresas:
+			enlazados = frappe.get_all(
+				"KontaFlow DTE Venta",
+				filters={"company": empresa.name, "cliente": ["is", "set"]},
+				pluck="cliente",
+				distinct=True,
+				limit_page_length=0,
+			)
+			for cliente in enlazados:
+				if cliente and cliente not in previos and cliente not in self.clientes:
+					self.clientes.append(cliente)
 
 	def registrar_documentos_proveedor(self, *documentos: str) -> None:
 		"""Registra documentos normalizados (NIT/DUI) usados por la prueba para su limpieza acotada."""
@@ -172,6 +205,8 @@ class FixturesDePrueba:
 			frappe.get_doc({"doctype": "Warehouse Type", "name": "Transit"}).insert(ignore_permissions=True)
 		if self._proveedores_previos is None:
 			self._proveedores_previos = set(frappe.get_all("Supplier", pluck="name", limit_page_length=0))
+		if self._clientes_previos is None:
+			self._clientes_previos = set(frappe.get_all("Customer", pluck="name", limit_page_length=0))
 
 	def empresa(
 		self,
@@ -281,9 +316,15 @@ class FixturesDePrueba:
 	def limpiar(self):
 		"""Elimina lo que este objeto creó, en orden inverso, y nada más. No confirma la transacción."""
 		self.registrar_proveedores_de_empresas()
+		self.registrar_clientes_de_empresas()
 		proveedores_a_borrar = (
 			[p for p in self.proveedores if p not in self._proveedores_previos]
 			if self._proveedores_previos is not None
+			else []
+		)
+		clientes_a_borrar = (
+			[c for c in self.clientes if c not in self._clientes_previos]
+			if self._clientes_previos is not None
 			else []
 		)
 
@@ -296,6 +337,7 @@ class FixturesDePrueba:
 		for empresa in reversed(self.empresas):
 			borrar_facturas_compra([empresa.name], nombres_eliminados=self.facturas_eliminadas)
 			borrar_dte([empresa.name])
+			borrar_dte_venta([empresa.name])
 			borrar_periodos([empresa.name])
 			borrar_accounting_periods([empresa.name])
 			frappe.db.delete("Fiscal Year Company", {"company": empresa.name})
@@ -308,10 +350,16 @@ class FixturesDePrueba:
 			borrar_proveedores(proveedores_a_borrar)
 		if self.documentos_proveedores and self._proveedores_previos is not None:
 			borrar_proveedores_creados(self.documentos_proveedores, self._proveedores_previos)
+		if clientes_a_borrar:
+			borrar_clientes(clientes_a_borrar)
+		if self.documentos_clientes and self._clientes_previos is not None:
+			borrar_clientes_creados(self.documentos_clientes, self._clientes_previos)
 		self.facturas_eliminadas.clear()
 		self.anios_fiscales_creados.clear()
 		self.proveedores.clear()
 		self.documentos_proveedores.clear()
+		self.clientes.clear()
+		self.documentos_clientes.clear()
 		self.usuarios.clear()
 		self.empresas.clear()
 

@@ -1,0 +1,570 @@
+{
+ "actions": [],
+ "creation": "2026-12-16 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "estado",
+  "periodo",
+  "fuera_de_periodo",
+  "sb_ident",
+  "tipo_dte",
+  "version",
+  "codigo_generacion",
+  "numero_control",
+  "condicion_operacion",
+  "cb_ident",
+  "fecha_emision",
+  "hora_emision",
+  "ambiente",
+  "moneda",
+  "sello_recibido",
+  "sb_partes",
+  "cliente",
+  "receptor_tipo_documento",
+  "receptor_documento",
+  "receptor_nrc",
+  "receptor_nombre",
+  "receptor_cod_pais",
+  "receptor_nombre_pais",
+  "cb_emisor",
+  "emisor_nit",
+  "emisor_nrc",
+  "emisor_nombre",
+  "sb_items",
+  "items",
+  "sb_relacionados",
+  "documentos_relacionados",
+  "sb_totales",
+  "total_no_suj",
+  "total_exenta",
+  "total_gravada",
+  "sub_total_ventas",
+  "total_descuentos",
+  "descu_gravada",
+  "descu_exenta",
+  "descu_no_suj",
+  "sub_total",
+  "cb_totales",
+  "iva",
+  "iva_percibido",
+  "iva_retenido",
+  "retencion_renta",
+  "flete",
+  "seguro",
+  "monto_total_operacion",
+  "total_no_gravado",
+  "total_pagar",
+  "sb_tributos",
+  "tributos",
+  "sb_origen",
+  "advertencias",
+  "dte_sha256",
+  "dte_original",
+  "sb_bitacora",
+  "bitacora"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Empresa",
+   "no_copy": 1,
+   "options": "Company",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1,
+   "set_only_once": 1
+  },
+  {
+   "default": "Recibido",
+   "fieldname": "estado",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "Estado",
+   "no_copy": 1,
+   "options": "Recibido\nEn revisión\nAprobado\nContabilizado\nDescartado",
+   "read_only": 1
+  },
+  {
+   "fieldname": "periodo",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Período contable",
+   "no_copy": 1,
+   "options": "KontaFlow Periodo",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "fuera_de_periodo",
+   "fieldtype": "Check",
+   "in_standard_filter": 1,
+   "label": "Fuera de período",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_ident",
+   "fieldtype": "Section Break",
+   "label": "Identificación del DTE"
+  },
+  {
+   "fieldname": "tipo_dte",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Tipo de DTE",
+   "no_copy": 1,
+   "options": "01\n03\n05\n06\n11",
+   "read_only": 1
+  },
+  {
+   "fieldname": "version",
+   "fieldtype": "Int",
+   "label": "Versión",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "codigo_generacion",
+   "fieldtype": "Data",
+   "label": "Código de generación",
+   "no_copy": 1,
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "numero_control",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Número de control",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "condicion_operacion",
+   "fieldtype": "Select",
+   "label": "Condición de la operación",
+   "no_copy": 1,
+   "options": "\n1 - Contado\n2 - Crédito\n3 - Otro",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_ident",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "fecha_emision",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Fecha de emisión",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "hora_emision",
+   "fieldtype": "Time",
+   "label": "Hora de emisión",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "ambiente",
+   "fieldtype": "Data",
+   "label": "Ambiente",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "moneda",
+   "fieldtype": "Data",
+   "label": "Moneda",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "description": "Opcional: no forma parte de la identidad del documento.",
+   "fieldname": "sello_recibido",
+   "fieldtype": "Data",
+   "label": "Sello de recepción",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_partes",
+   "fieldtype": "Section Break",
+   "label": "Cliente y empresa emisora"
+  },
+  {
+   "fieldname": "cliente",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Cliente",
+   "no_copy": 1,
+   "options": "Customer",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "receptor_tipo_documento",
+   "fieldtype": "Data",
+   "label": "Tipo de documento del cliente",
+   "length": 2,
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "receptor_documento",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "Documento del cliente",
+   "length": 30,
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "receptor_nrc",
+   "fieldtype": "Data",
+   "label": "NRC del cliente",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "receptor_nombre",
+   "fieldtype": "Data",
+   "label": "Nombre del cliente según el DTE",
+   "length": 250,
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.tipo_dte==\"11\"",
+   "fieldname": "receptor_cod_pais",
+   "fieldtype": "Data",
+   "label": "Código de país del cliente",
+   "length": 10,
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.tipo_dte==\"11\"",
+   "fieldname": "receptor_nombre_pais",
+   "fieldtype": "Data",
+   "label": "País del cliente",
+   "length": 100,
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_emisor",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "emisor_nit",
+   "fieldtype": "Data",
+   "label": "NIT de la empresa emisora",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "emisor_nrc",
+   "fieldtype": "Data",
+   "label": "NRC de la empresa emisora",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "emisor_nombre",
+   "fieldtype": "Data",
+   "label": "Nombre de la empresa emisora según el DTE",
+   "length": 250,
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_items",
+   "fieldtype": "Section Break",
+   "label": "Ítems"
+  },
+  {
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Ítems",
+   "no_copy": 1,
+   "options": "KontaFlow DTE Venta Item",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.tipo_dte==\"05\" || doc.tipo_dte==\"06\"",
+   "fieldname": "sb_relacionados",
+   "fieldtype": "Section Break",
+   "label": "Documentos relacionados"
+  },
+  {
+   "fieldname": "documentos_relacionados",
+   "fieldtype": "Table",
+   "label": "Documentos relacionados",
+   "no_copy": 1,
+   "options": "KontaFlow DTE Venta Relacionado",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_totales",
+   "fieldtype": "Section Break",
+   "label": "Totales"
+  },
+  {
+   "fieldname": "total_no_suj",
+   "fieldtype": "Currency",
+   "label": "Total no sujeto",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_exenta",
+   "fieldtype": "Currency",
+   "label": "Total exento",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_gravada",
+   "fieldtype": "Currency",
+   "label": "Total gravado",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sub_total_ventas",
+   "fieldtype": "Currency",
+   "label": "Subtotal de ventas",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_descuentos",
+   "fieldtype": "Currency",
+   "label": "Total de descuentos",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "descu_gravada",
+   "fieldtype": "Currency",
+   "label": "Descuento global a gravadas",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "descu_exenta",
+   "fieldtype": "Currency",
+   "label": "Descuento global a exentas",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "descu_no_suj",
+   "fieldtype": "Currency",
+   "label": "Descuento global a no sujetas",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sub_total",
+   "fieldtype": "Currency",
+   "label": "Subtotal",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_totales",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "iva",
+   "fieldtype": "Currency",
+   "label": "IVA",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "iva_percibido",
+   "fieldtype": "Currency",
+   "label": "IVA percibido",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "iva_retenido",
+   "fieldtype": "Currency",
+   "label": "IVA retenido",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "retencion_renta",
+   "fieldtype": "Currency",
+   "label": "Retención de renta",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.tipo_dte==\"11\"",
+   "fieldname": "flete",
+   "fieldtype": "Currency",
+   "label": "Flete",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.tipo_dte==\"11\"",
+   "fieldname": "seguro",
+   "fieldtype": "Currency",
+   "label": "Seguro",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "monto_total_operacion",
+   "fieldtype": "Currency",
+   "label": "Monto total de la operación",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_no_gravado",
+   "fieldtype": "Currency",
+   "label": "Total no gravado",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_pagar",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Total a pagar",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_tributos",
+   "fieldtype": "Section Break",
+   "label": "Tributos del resumen"
+  },
+  {
+   "fieldname": "tributos",
+   "fieldtype": "Table",
+   "label": "Tributos",
+   "no_copy": 1,
+   "options": "KontaFlow DTE Venta Tributo",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "sb_origen",
+   "fieldtype": "Section Break",
+   "label": "Documento recibido"
+  },
+  {
+   "description": "Cuadres u observaciones que no impiden registrar el documento.",
+   "fieldname": "advertencias",
+   "fieldtype": "Small Text",
+   "label": "Advertencias",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "dte_sha256",
+   "fieldtype": "Data",
+   "label": "Huella digital del archivo recibido",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "dte_original",
+   "fieldtype": "Code",
+   "label": "DTE original (JSON recibido)",
+   "no_copy": 1,
+   "options": "JSON",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_bitacora",
+   "fieldtype": "Section Break",
+   "label": "Bitácora de cambios"
+  },
+  {
+   "fieldname": "bitacora",
+   "fieldtype": "Table",
+   "label": "Bitácora",
+   "no_copy": 1,
+   "options": "KontaFlow DTE Venta Bitacora",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-16 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "KontaFlow SV",
+ "name": "KontaFlow DTE Venta",
+ "naming_rule": "By script",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Manager"
+  },
+  {
+   "create": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts User"
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "codigo_generacion,receptor_nombre,numero_control,cliente",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "cliente",
+ "track_changes": 1
+}

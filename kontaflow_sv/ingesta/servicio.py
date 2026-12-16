@@ -44,8 +44,7 @@ def ingestar_dte_compra(company: str, crudo) -> dict:
 		es_fse = datos["identificacion"]["tipo_dte"] == TIPO_FSE
 		if not es_fse and datos["emisor"]["nit"] == nit_empresa:
 			raise DTEInvalido(
-				"Este DTE fue emitido por la empresa (es una venta). "
-				"La carga de ventas aún no está disponible."
+				"Este DTE fue emitido por la empresa (es una venta). Súbalo en «Subir DTE de venta»."
 			)
 		if datos["receptor"]["nit"] != nit_empresa:
 			parte_empresa = "emisor" if es_fse else "receptor"

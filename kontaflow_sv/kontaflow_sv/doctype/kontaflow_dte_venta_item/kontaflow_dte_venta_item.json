@@ -1,0 +1,189 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-16 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "num_item",
+  "tipo_item",
+  "codigo",
+  "descripcion",
+  "uni_medida",
+  "cantidad",
+  "precio_uni",
+  "monto_descu",
+  "venta_no_suj",
+  "venta_exenta",
+  "venta_gravada",
+  "no_gravado",
+  "iva_item",
+  "tributos",
+  "numero_documento",
+  "iva",
+  "iva_percibido",
+  "iva_retenido"
+ ],
+ "fields": [
+  {
+   "fieldname": "num_item",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "N.º",
+   "no_copy": 1,
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "tipo_item",
+   "fieldtype": "Int",
+   "label": "Tipo de ítem",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "codigo",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Código",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "descripcion",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "label": "Descripción",
+   "no_copy": 1,
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "uni_medida",
+   "fieldtype": "Int",
+   "label": "Unidad de medida",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cantidad",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Cantidad",
+   "no_copy": 1,
+   "precision": "8",
+   "read_only": 1
+  },
+  {
+   "fieldname": "precio_uni",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Precio unitario",
+   "no_copy": 1,
+   "precision": "8",
+   "read_only": 1
+  },
+  {
+   "fieldname": "monto_descu",
+   "fieldtype": "Currency",
+   "label": "Descuento",
+   "no_copy": 1,
+   "precision": "8",
+   "read_only": 1
+  },
+  {
+   "fieldname": "venta_no_suj",
+   "fieldtype": "Currency",
+   "label": "Venta no sujeta",
+   "no_copy": 1,
+   "precision": "8",
+   "read_only": 1
+  },
+  {
+   "fieldname": "venta_exenta",
+   "fieldtype": "Currency",
+   "label": "Venta exenta",
+   "no_copy": 1,
+   "precision": "8",
+   "read_only": 1
+  },
+  {
+   "fieldname": "venta_gravada",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Venta gravada",
+   "no_copy": 1,
+   "precision": "8",
+   "read_only": 1
+  },
+  {
+   "fieldname": "no_gravado",
+   "fieldtype": "Currency",
+   "label": "No gravado",
+   "no_copy": 1,
+   "precision": "8",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:parent.tipo_dte==\"01\"",
+   "fieldname": "iva_item",
+   "fieldtype": "Currency",
+   "label": "IVA del ítem (factura)",
+   "no_copy": 1,
+   "precision": "8",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tributos",
+   "fieldtype": "Data",
+   "label": "Códigos de tributo",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "numero_documento",
+   "fieldtype": "Data",
+   "label": "Número de documento relacionado",
+   "length": 36,
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "iva",
+   "fieldtype": "Currency",
+   "label": "IVA del ítem",
+   "no_copy": 1,
+   "precision": "8",
+   "read_only": 1
+  },
+  {
+   "fieldname": "iva_percibido",
+   "fieldtype": "Currency",
+   "label": "IVA percibido del ítem",
+   "no_copy": 1,
+   "precision": "8",
+   "read_only": 1
+  },
+  {
+   "fieldname": "iva_retenido",
+   "fieldtype": "Currency",
+   "label": "IVA retenido del ítem",
+   "no_copy": 1,
+   "precision": "8",
+   "read_only": 1
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-16 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "KontaFlow SV",
+ "name": "KontaFlow DTE Venta Item",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

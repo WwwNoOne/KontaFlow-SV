@@ -436,7 +436,7 @@ class TestReglaVentaEnIngestaUnitaria(unittest.TestCase):
 
 		self.assertEqual(
 			str(ctx.exception),
-			"Este DTE fue emitido por la empresa (es una venta). La carga de ventas aún no está disponible.",
+			"Este DTE fue emitido por la empresa (es una venta). Súbalo en «Subir DTE de venta».",
 		)
 
 	def test_fse_emitido_por_la_empresa_no_dispara_regla_de_venta(self):

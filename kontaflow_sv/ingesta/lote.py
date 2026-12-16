@@ -1,16 +1,19 @@
-"""Ingesta por lote de archivos JSON de DTE de compra (hasta 10 archivos por petición)."""
+"""Ingesta por lote de archivos JSON de DTE de compra o venta (hasta 10 archivos por petición)."""
 
 from __future__ import annotations
 
 import base64
 import binascii
 import json
+from collections.abc import Callable
 
 import frappe
 from frappe import _
 
 from kontaflow_sv.ingesta.dte_compra import DTEInvalido
 from kontaflow_sv.ingesta.servicio import DOCTYPE, _tiene_acceso, ingestar_dte_compra
+from kontaflow_sv.ingesta.servicio_venta import DOCTYPE as DOCTYPE_VENTA
+from kontaflow_sv.ingesta.servicio_venta import ingestar_dte_venta
 from kontaflow_sv.util_lote import limpiar_message_log
 from kontaflow_sv.util_lote import texto_plano as _texto_plano
 
@@ -79,7 +82,7 @@ def _validar_y_decodificar_lote(archivos: list | str) -> list[tuple[str, bytes]]
 	return decodificados
 
 
-def _leer_detalle_dte(nombre_dte: str, cache_periodos: dict[str, str | None]) -> dict:
+def _leer_detalle_dte(nombre_dte: str, cache_periodos: dict[str, str | None], doctype: str = DOCTYPE) -> dict:
 	campos = [
 		"name",
 		"codigo_generacion",
@@ -89,7 +92,7 @@ def _leer_detalle_dte(nombre_dte: str, cache_periodos: dict[str, str | None]) ->
 		"fuera_de_periodo",
 		"advertencias",
 	]
-	registro = frappe.db.get_value(DOCTYPE, nombre_dte, campos, as_dict=True) or {}
+	registro = frappe.db.get_value(doctype, nombre_dte, campos, as_dict=True) or {}
 	periodo = registro.get("periodo")
 	periodo_titulo = None
 	if periodo:
@@ -145,13 +148,19 @@ def _resultado_rechazado(nombre: str, motivo: str) -> dict:
 	}
 
 
-def ingestar_lote_dte_compra(company: str, archivos: list | str) -> list[dict]:
-	"""Procesa hasta 10 archivos JSON de DTE de compra, cada uno en su propia transacción."""
+def ingestar_lote_dte(
+	company: str,
+	archivos: list | str,
+	*,
+	doctype: str,
+	funcion_ingesta: Callable[[str, bytes], dict],
+) -> list[dict]:
+	"""Procesa hasta 10 archivos JSON de DTE, cada uno en su propia transacción."""
 	if not company or not isinstance(company, str):
 		frappe.throw(_("Indique la empresa."), title=_("DTE inválido"))
 	if not _tiene_acceso(company):
 		frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
-	frappe.has_permission(DOCTYPE, "create", throw=True)
+	frappe.has_permission(doctype, "create", throw=True)
 
 	lote = _validar_y_decodificar_lote(archivos)
 	cache_periodos: dict[str, str | None] = {}
@@ -167,8 +176,8 @@ def ingestar_lote_dte_compra(company: str, archivos: list | str) -> list[dict]:
 		mensajes_antes = len(log_actual) if isinstance(log_actual, list) else 0
 
 		try:
-			res_ingesta = ingestar_dte_compra(company, contenido)
-			detalle = _leer_detalle_dte(res_ingesta["name"], cache_periodos)
+			res_ingesta = funcion_ingesta(company, contenido)
+			detalle = _leer_detalle_dte(res_ingesta["name"], cache_periodos, doctype=doctype)
 			frappe.db.commit()
 		except frappe.PermissionError:
 			frappe.db.rollback()
@@ -190,3 +199,23 @@ def ingestar_lote_dte_compra(company: str, archivos: list | str) -> list[dict]:
 			resultados.append(_resultado_exitoso(nombre, res_ingesta, detalle))
 
 	return resultados
+
+
+def ingestar_lote_dte_compra(company: str, archivos: list | str) -> list[dict]:
+	"""Procesa hasta 10 archivos JSON de DTE de compra, cada uno en su propia transacción."""
+	return ingestar_lote_dte(
+		company,
+		archivos,
+		doctype=DOCTYPE,
+		funcion_ingesta=ingestar_dte_compra,
+	)
+
+
+def ingestar_lote_dte_venta(company: str, archivos: list | str) -> list[dict]:
+	"""Procesa hasta 10 archivos JSON de DTE de venta, cada uno en su propia transacción."""
+	return ingestar_lote_dte(
+		company,
+		archivos,
+		doctype=DOCTYPE_VENTA,
+		funcion_ingesta=ingestar_dte_venta,
+	)

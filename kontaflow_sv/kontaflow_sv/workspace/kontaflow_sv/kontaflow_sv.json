@@ -74,14 +74,34 @@
    "type": "Link"
   },
   {
-   "description": "Facturas, clientes y productos. La emisión de DTE llega en la fase 2.",
+   "description": "DTE de venta emitidos, facturas y clientes.",
    "hidden": 0,
    "is_query_report": 0,
    "label": "Ventas",
-   "link_count": 3,
+   "link_count": 5,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "DTE de venta",
+   "link_count": 0,
+   "link_to": "KontaFlow DTE Venta",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Subir DTE de venta",
+   "link_count": 0,
+   "link_to": "subir-dte-venta",
+   "link_type": "Page",
+   "onboard": 0,
+   "type": "Link"
   },
   {
    "hidden": 0,
@@ -274,7 +294,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-08 12:45:00.000000",
+ "modified": "2026-12-16 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow SV",

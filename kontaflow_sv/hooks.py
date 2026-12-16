@@ -65,7 +65,10 @@ doctype_js = {
 	"Supplier": ["public/js/campos_fiscales.js", "public/js/supplier.js"],
 	"Customer": "public/js/campos_fiscales.js",
 }
-doctype_list_js = {"KontaFlow DTE Compra": "public/js/kontaflow_dte_compra_list.js"}
+doctype_list_js = {
+	"KontaFlow DTE Compra": "public/js/kontaflow_dte_compra_list.js",
+	"KontaFlow DTE Venta": "public/js/kontaflow_dte_venta_list.js",
+}
 # doctype_kanban_js = {"doctype" : "public/js/doctype_kanban.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
@@ -120,6 +123,7 @@ after_install = [
 	"kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos",
 	"kontaflow_sv.configuracion.campos_fiscales.instalar_campos_fiscales",
 	"kontaflow_sv.proveedores.servicio.instalar_campos_proveedor",
+	"kontaflow_sv.clientes.servicio.instalar_campos_cliente",
 	"kontaflow_sv.factura_compra.servicio.instalar_campos_factura_compra",
 	"kontaflow_sv.configuracion.cuentas_enlace.instalar_cuentas_enlace_campos",
 	"kontaflow_sv.configuracion.impuestos_sv.instalar_campos_plantillas_impuesto",
@@ -131,6 +135,7 @@ after_migrate = [
 	"kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos",
 	"kontaflow_sv.configuracion.campos_fiscales.instalar_campos_fiscales",
 	"kontaflow_sv.proveedores.servicio.instalar_campos_proveedor",
+	"kontaflow_sv.clientes.servicio.instalar_campos_cliente",
 	"kontaflow_sv.factura_compra.servicio.instalar_campos_factura_compra",
 	"kontaflow_sv.configuracion.cuentas_enlace.instalar_cuentas_enlace_campos",
 	"kontaflow_sv.configuracion.impuestos_sv.instalar_campos_plantillas_impuesto",
@@ -227,7 +232,10 @@ doc_events = {
 		],
 	},
 	"Customer": {
-		"validate": "kontaflow_sv.configuracion.campos_fiscales.validar_campos_fiscales_doc",
+		"validate": [
+			"kontaflow_sv.configuracion.campos_fiscales.validar_campos_fiscales_doc",
+			"kontaflow_sv.clientes.servicio.validar_cliente_doc",
+		],
 	},
 	"Purchase Invoice": {
 		"validate": "kontaflow_sv.factura_compra.servicio.validar_enlace_dte_en_factura",
