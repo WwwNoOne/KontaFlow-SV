@@ -8,7 +8,51 @@ Lee primero el [contexto actual](CONTEXTO_ACTUAL.md). Los encargos al ejecutor e
 - Los worktrees siguen en `~/.claudette/workspaces/KontaFlow-SV/`. El bench (`~/frappe-kf/kf-bench`) carga la app desde `vivid-delphinium` (rama `claudette/kf-04-2-docs-review`, mismo código que `main`) mediante un symlink y `kontaflow_sv.pth`. Para que el bench use esta carpeta hay que actualizar ambos y verificarlo con `env/bin/python -c 'import kontaflow_sv;print(kontaflow_sv.__file__)'`. Es un cambio compartido y requiere autorización.
 - Roles vigentes (los de [AGENTS.md](../AGENTS.md), aún sin commitear en `main`): Claude orquesta y planifica, Codex implementa y un revisor de solo lectura audita. KF-01 a KF-04.2 se hicieron con el esquema anterior (Claude implementaba y Codex revisaba).
 
-## Pendiente para la próxima sesión (2026-12-11)
+## Pendiente para la próxima sesión (después del 2026-12-14)
+
+Estado al cerrar la sesión del 2026-12-14. Todo publicado en `main` y `origin/main`, con el árbol de trabajo limpio. **La fase 1 del «Plan hacia la próxima demo» está completa.**
+
+**Terminado en la sesión del 2026-12-14** (cada una con encargo, Gemini, doble revisión, suite completa, mutaciones, restos y navegador):
+- KF-05-6.1, clasificación del anexo 3 por proveedor y empresa (`8d7d3b4`);
+- KF-05-6.2, clasificación en la bandeja y columnas Q, R, S y T del libro (`2d346ba`);
+- KF-04.4.1, libro de compras definitivo y cierre verificado del período (`9c4e5f7`);
+- KF-M3, menores de KF-09 a KF-10.3, KF-05-6 y KF-04.4.1 (`473b590`);
+- KF-04.4.2, diálogo de verificación y confirmación en tres pasos antes de declarar y cerrar (`6f9d4fc`).
+
+Antes, el 2026-12-10: KF-09 (`c4ee068`), KF-10.1 (`1b0576a`), KF-10.2 (`d5b098d`) y KF-10.3 (`7e9fe79`).
+
+**Pendiente, en orden:**
+1. **Desplegar en `demo.localhost`** cuando la persona responsable lo decida (ya no hay bloqueo). Pasos:
+   1. copia de seguridad;
+   2. `migrate`;
+   3. comprobar que los DTE existentes estén «Sin clasificar»;
+   4. definir la clasificación por defecto de la empresa;
+   5. usar «Aplicar clasificación por defecto» en la bandeja.
+2. **Fase 2, ventas**, sin encargo todavía. Siguiente tarea: **redactar KF-13.1**.
+   - **KF-13.1:** ventas a partir de los DTE emitidos por el sistema actual del cliente, sin emisión propia.
+   - **KF-13.2:** libro de ventas.
+3. **Fase 3: KF-14.1**, sala de impuestos con los anexos 1, 2, 3 y 5 del F-07. Hacen falta **las plantillas de los anexos**, que pasará la persona responsable.
+   - Si traen datos reales, se usan solo su estructura (columnas y formato) y se guardan fuera del repo, nunca con NIT ni nombres.
+4. **Fase 4:**
+   - KF-26, panel del despacho;
+   - KF-29, usuarios y empresas del despacho; ya tiene anotados la cuenta de gasto por empresa (los roles de Contabilidad solo leen Supplier) y que Accounts User no puede eliminar facturas de compra;
+   - KF-30, datos y ensayo de la demo.
+5. **Para KF-21.3 (traducción)**, notas de KF-M3:
+   - literales `MENSAJE_LOTE_*` duplicados;
+   - variables pasadas a `_()` en `clasificacion/servicio.py` (~280 y ~287);
+   - `MENSAJE_CLASIFICACION_MANUAL_NO_SUSTITUYE` sin traducir en `clasificacion/lote.py`;
+   - cerrar `frappe.confirm` con la X o con Escape, sin verificar;
+   - `cuenta_gasto_proveedor` sin llamada desde el JS.
+6. **KF-14.2** espera al auditor. **Preguntas para el auditor:**
+   - las cuatro de «Plan hacia la próxima demo»;
+   - el plazo de traslado de un DTE (art. 64 de la Ley de IVA; hoy, el mes de emisión y los tres siguientes, `PLAZO_MESES_TRASLADO`).
+7. **Entorno.**
+   - Al empezar, MariaDB y Valkey pueden estar caídos (`~/frappe-kf/tools/arrancar-servicios.sh`, en segundo plano).
+   - gossipcat sigue desconectado: las revisiones de diciembre no están en su panel.
+   - Gemini (`agy`) en modo sin interfaz deniega cualquier comando no permitido y termina sin cambios. El encargo debe decirle qué comandos puede usar y que liste y busque con sus herramientas de lectura.
+   - Después de cambiar un JS, ejecutar `bench --site kf.localhost clear-cache` antes de probarlo en el navegador.
+
+## Pendiente de la sesión del 2026-12-10 (histórico, superado el 2026-12-14)
 
 Estado al cerrar la sesión del 2026-12-10. Todo publicado en `main`; árbol de trabajo limpio. Publicadas el 2026-12-10:
 - KF-09, proveedor desde el DTE (`c4ee068`);
@@ -151,9 +195,9 @@ Sale de la [auditoría de módulos e interfaces](AUDITORIA_MODULOS_E_INTERFACES.
 
 | Fase | Tareas, en orden | Producto visible |
 | --- | --- | --- |
-| **0 · Coherencia** (≈ 1 semana) | KF-23 (navegación) · KF-21.2 (usted y microtexto) · KF-M1 (menores) | Se entra por KontaFlow, todo en español y con un solo tono |
-| **1 · Compras** (≈ 4 semanas) | KF-25 (período) → KF-11 (subida web) → KF-27 (bandeja) → KF-08.1b (distrito) → KF-09 (proveedor) → KF-10.1 (vista previa de la partida) → KF-10.2 (factura y aprobación) → KF-05-6 (Q/R/S/T) → KF-04.4 (libro definitivo) | «Se sube el JSON y la compra entra sola», con su partida cuadrada |
-| **2 · Ventas** (≈ 2 semanas) | KF-13.1 (factura de venta desde el DTE emitido) → KF-13.2 (libros de ventas) | Ventas sin emisión propia |
+| **0 · Coherencia** (≈ 1 semana) · **hecha** | KF-23 (navegación) · KF-21.2 (usted y microtexto) · KF-M1 (menores) | Se entra por KontaFlow, todo en español y con un solo tono |
+| **1 · Compras** (≈ 4 semanas) · **hecha el 2026-12-14** (`6f9d4fc`) | KF-25 (período) → KF-11 (subida web) → KF-27 (bandeja) → KF-08.1b (distrito) → KF-09 (proveedor) → KF-10.1 (vista previa de la partida) → KF-10.2 (factura y aprobación) → KF-05-6 (Q/R/S/T) → KF-04.4 (libro definitivo) | «Se sube el JSON y la compra entra sola», con su partida cuadrada |
+| **2 · Ventas** (≈ 2 semanas) · **siguiente** (KF-13.1 sin encargo) | KF-13.1 (factura de venta desde el DTE emitido) → KF-13.2 (libros de ventas) | Ventas sin emisión propia |
 | **3 · Impuestos** (≈ 2 semanas) | KF-14.1 (sala de impuestos, anexos 1, 2, 3 y 5) | Entregable fiscal del mes |
 | **4 · Cierre de la demo** (≈ 1 semana) | KF-26 (panel del despacho) → KF-29 (usuarios y empresas) → KF-30 (datos, ensayo y guion) | Panel con cifras reales y demo ensayada |
 
