@@ -7,10 +7,10 @@ from frappe import _
 
 from kontaflow_sv.bandeja.reglas import ESTADO_RECIBIDO
 from kontaflow_sv.ingesta.dte_compra import DTEInvalido, digitos, hash_contenido
-from kontaflow_sv.ingesta.dte_venta import parsear_dte_venta
+from kontaflow_sv.ingesta.dte_venta import DOCTYPE_DTE_VENTA, parsear_dte_venta
 from kontaflow_sv.ingesta.servicio import _tiene_acceso
 
-DOCTYPE = "KontaFlow DTE Venta"
+DOCTYPE = DOCTYPE_DTE_VENTA
 
 _CONDICION_OPERACION_ETIQUETAS = {
 	1: "1 - Contado",

@@ -10,9 +10,14 @@ import frappe
 from frappe import _
 
 from kontaflow_sv.bandeja.reglas import ROLES_REVISION
+from kontaflow_sv.ingesta.dte_venta import DOCTYPE_DTE_VENTA
 from kontaflow_sv.ingesta.servicio import _tiene_acceso
 
 DOCTYPE_DTE_COMPRA = "KontaFlow DTE Compra"
+_CAMPOS_CABECERA_POR_DOCTYPE: dict[str, list[str]] = {
+	DOCTYPE_DTE_COMPRA: ["name", "company", "numero_control", "emisor_nombre", "proveedor"],
+	DOCTYPE_DTE_VENTA: ["name", "company", "numero_control", "receptor_nombre", "cliente"],
+}
 
 _RE_ETIQUETAS_HTML = re.compile(r"<[^>]+>")
 
@@ -32,46 +37,75 @@ def limpiar_message_log(indice_inicial: int, modulo_frappe: Any = None) -> None:
 		del log[indice_inicial:]
 
 
-def validar_acceso_tanda(
+def _validar_acceso_tanda_doctype(
 	dtes_unicos: list[str],
 	*,
+	doctype: str,
 	mensaje_sin_permiso: str | None = None,
 ) -> dict[str, Any]:
-	"""Verifica rol, lectura y acceso a la empresa de todos los DTE antes de tocar ninguno.
+	"""Verifica rol, lectura y acceso a la empresa de todos los DTE del DocType indicado."""
+	if doctype not in _CAMPOS_CABECERA_POR_DOCTYPE:
+		frappe.throw(_("Tipo de documento DTE no admitido."), frappe.ValidationError)
 
-	``mensaje_sin_permiso`` debe llegar ya traducido desde el llamador (con un literal en ``_()``).
-	"""
 	usuario = frappe.session.user
 	es_admin = usuario == "Administrator"
 	roles = frappe.get_roles(usuario)
 	if not es_admin and not (ROLES_REVISION & set(roles)):
-		frappe.throw(
-			mensaje_sin_permiso
-			or _("Su rol no tiene permiso para ejecutar esta acción sobre los DTE de compra."),
-			frappe.PermissionError,
+		mensaje_defecto = (
+			_("Su rol no tiene permiso para ejecutar esta acción sobre los DTE de venta.")
+			if doctype == DOCTYPE_DTE_VENTA
+			else _("Su rol no tiene permiso para ejecutar esta acción sobre los DTE de compra.")
 		)
+		frappe.throw(mensaje_sin_permiso or mensaje_defecto, frappe.PermissionError)
 
-	frappe.has_permission(DOCTYPE_DTE_COMPRA, "read", throw=True)
+	frappe.has_permission(doctype, "read", throw=True)
 
+	campos = _CAMPOS_CABECERA_POR_DOCTYPE[doctype]
 	cabeceras: dict[str, Any] = {}
 	for nombre in dtes_unicos:
-		cabecera = frappe.db.get_value(
-			DOCTYPE_DTE_COMPRA,
-			nombre,
-			["name", "company", "numero_control", "emisor_nombre", "proveedor"],
-			as_dict=True,
-		)
+		cabecera = frappe.db.get_value(doctype, nombre, campos, as_dict=True)
 		if not cabecera:
-			frappe.throw(
-				_("El DTE de compra «{0}» no existe.").format(nombre),
-				title=_("DTE no encontrado"),
+			mensaje_no_encontrado = (
+				_("El DTE de venta «{0}» no existe.").format(nombre)
+				if doctype == DOCTYPE_DTE_VENTA
+				else _("El DTE de compra «{0}» no existe.").format(nombre)
 			)
+			frappe.throw(mensaje_no_encontrado, title=_("DTE no encontrado"))
 		if not _tiene_acceso(cabecera.company):
 			frappe.throw(
 				_("No tiene acceso a la empresa del DTE «{0}».").format(nombre),
 				frappe.PermissionError,
 			)
-		frappe.has_permission(DOCTYPE_DTE_COMPRA, "read", doc=nombre, throw=True)
+		frappe.has_permission(doctype, "read", doc=nombre, throw=True)
 		cabeceras[nombre] = cabecera
 
 	return cabeceras
+
+
+def validar_acceso_tanda(
+	dtes_unicos: list[str],
+	*,
+	mensaje_sin_permiso: str | None = None,
+) -> dict[str, Any]:
+	"""Verifica rol, lectura y acceso a la empresa de todos los DTE de compra antes de tocar ninguno.
+
+	``mensaje_sin_permiso`` debe llegar ya traducido desde el llamador (con un literal en ``_()``).
+	"""
+	return _validar_acceso_tanda_doctype(
+		dtes_unicos,
+		doctype=DOCTYPE_DTE_COMPRA,
+		mensaje_sin_permiso=mensaje_sin_permiso,
+	)
+
+
+def validar_acceso_tanda_venta(
+	dtes_unicos: list[str],
+	*,
+	mensaje_sin_permiso: str | None = None,
+) -> dict[str, Any]:
+	"""Verifica rol, lectura y acceso a la empresa de todos los DTE de venta antes de tocar ninguno."""
+	return _validar_acceso_tanda_doctype(
+		dtes_unicos,
+		doctype=DOCTYPE_DTE_VENTA,
+		mensaje_sin_permiso=mensaje_sin_permiso,
+	)

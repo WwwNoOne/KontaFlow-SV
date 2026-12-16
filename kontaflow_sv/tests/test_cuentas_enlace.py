@@ -265,28 +265,54 @@ class _FakeAccountDoc:
 
 class TestDefinicionCuentasEnlace(unittest.TestCase):
 	def test_tabla_unica_y_campos_kf_en_company(self):
-		self.assertEqual(len(PAPELES_CUENTA), 20)
+		self.assertEqual(len(PAPELES_CUENTA), 23)
 		campos_kf = [p for p in PAPELES_CUENTA if p.es_campo_kf]
 		campos_erpnext = [p for p in PAPELES_CUENTA if not p.es_campo_kf]
 		obligatorios = [p for p in PAPELES_CUENTA if p.obligatorio]
 
-		self.assertEqual(len(campos_kf), 12)
+		self.assertEqual(len(campos_kf), 15)
 		self.assertEqual(len(campos_erpnext), 8)
 		self.assertEqual(len(obligatorios), 8)
 
-		for clave, campo, tipo_raiz in (
-			("iva_por_pagar", "kf_cuenta_iva_por_pagar", "Liability"),
-			("remanente_iva", "kf_cuenta_remanente_iva", "Asset"),
-			("iva_pendiente_aplicar", "kf_cuenta_iva_pendiente_aplicar", "Asset"),
+		self.assertEqual(PAPELES_POR_CLAVE["iva_percibido"].etiqueta, "IVA percibido (1 %)")
+
+		for clave, etiqueta, campo, tipo_raiz in (
+			("iva_por_pagar", "IVA por pagar", "kf_cuenta_iva_por_pagar", "Liability"),
+			("remanente_iva", "Remanente de IVA", "kf_cuenta_remanente_iva", "Asset"),
+			(
+				"iva_pendiente_aplicar",
+				"IVA pendiente por aplicar",
+				"kf_cuenta_iva_pendiente_aplicar",
+				"Asset",
+			),
+			(
+				"iva_percibido_por_pagar",
+				"IVA percibido por pagar (1 %)",
+				"kf_cuenta_iva_percibido_por_pagar",
+				"Liability",
+			),
+			(
+				"renta_retenida_a_favor",
+				"Renta retenida a favor",
+				"kf_cuenta_renta_retenida_a_favor",
+				"Asset",
+			),
+			(
+				"tributos_especiales_por_pagar",
+				"Tributos especiales por pagar",
+				"kf_cuenta_tributos_especiales_por_pagar",
+				"Liability",
+			),
 		):
 			papel = PAPELES_POR_CLAVE[clave]
+			self.assertEqual(papel.etiqueta, etiqueta)
 			self.assertEqual(papel.campo, campo)
 			self.assertEqual(papel.tipos_raiz, (tipo_raiz,))
 			self.assertEqual(papel.account_type, "Tax")
 			self.assertFalse(papel.obligatorio)
 
 		definiciones = CAMPOS_CUENTAS_ENLACE["Company"]
-		self.assertEqual(len(definiciones), 13)
+		self.assertEqual(len(definiciones), 16)
 		cabecera = definiciones[0]
 		self.assertEqual(cabecera["fieldname"], SECCION_CUENTAS_ENLACE)
 		self.assertEqual(cabecera["label"], "Cuentas SV (KontaFlow)")
@@ -322,6 +348,9 @@ class TestRegistroUnicoCamposKf(unittest.TestCase):
 				"kf_cuenta_iva_por_pagar",
 				"kf_cuenta_remanente_iva",
 				"kf_cuenta_iva_pendiente_aplicar",
+				"kf_cuenta_iva_percibido_por_pagar",
+				"kf_cuenta_renta_retenida_a_favor",
+				"kf_cuenta_tributos_especiales_por_pagar",
 			}.issubset(CAMPOS_KF_VIGENTES["Company"])
 		)
 
@@ -1450,6 +1479,231 @@ class TestPropuestaCuentasEnlace(unittest.TestCase):
 			prop["retencion_iva_por_pagar"]["candidatos"],
 			["210403 - RETENCION IVA 1% A TERCEROS - EMP"],
 		)
+
+	def test_propuesta_iva_percibido_por_pagar_unico_y_multiple_y_madre_iva(self):
+		"""Mutación que detecta: omitir la regla de ``iva_percibido_por_pagar``, adivinar con dos candidatos o ignorar IVA en la madre."""
+		grupo_iva = {
+			"name": "2104 - IVA POR PAGAR Y PERCEPCIONES - EMP",
+			"account_number": "2104",
+			"account_name": "IVA POR PAGAR Y PERCEPCIONES",
+			"root_type": "Liability",
+			"is_group": 1,
+		}
+		cuenta_madre = {
+			"name": "210401 - PERCEPCION 1% - EMP",
+			"account_number": "210401",
+			"account_name": "PERCEPCION 1%",
+			"parent_account": grupo_iva["name"],
+			"root_type": "Liability",
+			"is_group": 0,
+		}
+		prop_unico = proponer_cuentas_enlace([grupo_iva, cuenta_madre])
+		self.assertEqual(prop_unico["iva_percibido_por_pagar"]["propuesta"], cuenta_madre["name"])
+		self.assertEqual(prop_unico["iva_percibido_por_pagar"]["candidatos"], [cuenta_madre["name"]])
+
+		cuenta_segunda = {
+			"name": "210402 - IVA PERCIBIDO 1% POR PAGAR - EMP",
+			"account_number": "210402",
+			"account_name": "IVA PERCIBIDO 1% POR PAGAR",
+			"root_type": "Liability",
+			"is_group": 0,
+		}
+		prop_doble = proponer_cuentas_enlace([grupo_iva, cuenta_madre, cuenta_segunda])
+		self.assertIsNone(prop_doble["iva_percibido_por_pagar"]["propuesta"])
+		self.assertEqual(
+			prop_doble["iva_percibido_por_pagar"]["candidatos"],
+			[cuenta_madre["name"], cuenta_segunda["name"]],
+		)
+
+	def test_propuesta_renta_retenida_a_favor_unico_y_multiple(self):
+		"""Mutación que detecta: omitir ``renta_retenida_a_favor`` o proponer cuando hay dos candidatos."""
+		c1 = {
+			"name": "110701 - RENTA RETENIDA A FAVOR - EMP",
+			"account_number": "110701",
+			"account_name": "RENTA RETENIDA A FAVOR",
+			"root_type": "Asset",
+			"is_group": 0,
+		}
+		prop_unico = proponer_cuentas_enlace([c1])
+		self.assertEqual(prop_unico["renta_retenida_a_favor"]["propuesta"], c1["name"])
+		self.assertEqual(prop_unico["renta_retenida_a_favor"]["candidatos"], [c1["name"]])
+
+		c2 = {
+			"name": "110702 - RETENCION DE RENTA POR ACREDITAR - EMP",
+			"account_number": "110702",
+			"account_name": "RETENCION DE RENTA POR ACREDITAR",
+			"root_type": "Asset",
+			"is_group": 0,
+		}
+		prop_doble = proponer_cuentas_enlace([c1, c2])
+		self.assertIsNone(prop_doble["renta_retenida_a_favor"]["propuesta"])
+		self.assertEqual(prop_doble["renta_retenida_a_favor"]["candidatos"], [c1["name"], c2["name"]])
+
+	def test_propuesta_tributos_especiales_por_pagar_marcadores_y_multiple(self):
+		"""Mutación que detecta: omitir algún marcador de ``tributos_especiales_por_pagar``, aceptar Asset o adivinar con dos candidatos."""
+		for idx, nombre in enumerate(
+			(
+				"FOVIAL POR PAGAR",
+				"COTRANS POR PAGAR",
+				"CONTRIBUCION ESPECIAL POR PAGAR",
+				"TRIBUTOS ESPECIALES POR PAGAR",
+				"IMPUESTOS ESPECIFICOS POR PAGAR",
+			),
+			start=1,
+		):
+			with self.subTest(nombre=nombre):
+				cuenta = {
+					"name": f"21080{idx} - {nombre} - EMP",
+					"account_number": f"21080{idx}",
+					"account_name": nombre,
+					"root_type": "Liability",
+					"is_group": 0,
+				}
+				prop = proponer_cuentas_enlace([cuenta])
+				self.assertEqual(prop["tributos_especiales_por_pagar"]["propuesta"], cuenta["name"])
+
+		doble = [
+			{
+				"name": "210801 - FOVIAL POR PAGAR - EMP",
+				"account_number": "210801",
+				"account_name": "FOVIAL POR PAGAR",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "210802 - COTRANS POR PAGAR - EMP",
+				"account_number": "210802",
+				"account_name": "COTRANS POR PAGAR",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+		]
+		prop_doble = proponer_cuentas_enlace(doble)
+		self.assertIsNone(prop_doble["tributos_especiales_por_pagar"]["propuesta"])
+		self.assertEqual(len(prop_doble["tributos_especiales_por_pagar"]["candidatos"]), 2)
+
+		activo = [
+			{
+				"name": "110801 - FOVIAL A FAVOR - EMP",
+				"account_number": "110801",
+				"account_name": "FOVIAL A FAVOR",
+				"root_type": "Asset",
+				"is_group": 0,
+			}
+		]
+		prop_activo = proponer_cuentas_enlace(activo)
+		self.assertIsNone(prop_activo["tributos_especiales_por_pagar"]["propuesta"])
+
+	def test_propuesta_tributos_especiales_excluye_iva_percepcion_y_retencion(self):
+		"""Mutación que detecta: no excluir cuentas con IVA, percepción o retención en ``tributos_especiales_por_pagar``."""
+		cuentas_excluidas = [
+			{
+				"name": "210811 - CONTRIBUCION ESPECIAL IVA POR PAGAR - EMP",
+				"account_number": "210811",
+				"account_name": "CONTRIBUCION ESPECIAL IVA POR PAGAR",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "210812 - TRIBUTOS ESPECIALES PERCEPCION POR PAGAR - EMP",
+				"account_number": "210812",
+				"account_name": "TRIBUTOS ESPECIALES PERCEPCION POR PAGAR",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "210813 - IMPUESTOS ESPECIFICOS RETENCION POR PAGAR - EMP",
+				"account_number": "210813",
+				"account_name": "IMPUESTOS ESPECIFICOS RETENCION POR PAGAR",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas_excluidas)
+		self.assertIsNone(prop["tributos_especiales_por_pagar"]["propuesta"])
+		self.assertEqual(prop["tributos_especiales_por_pagar"]["candidatos"], [])
+
+	def test_sin_propuesta_cruzada_en_papeles_nuevos_y_existentes(self):
+		"""Mutación que detecta: quitar exclusiones cruzadas entre ``retencion_iva_por_pagar``, ``iva_percibido_por_pagar``, ``iva_percibido``, ``retencion_renta_por_pagar`` y ``renta_retenida_a_favor``."""
+		cuentas = [
+			{
+				"name": "110602 - IVA PERCIBIDO 1% - EMP",
+				"account_number": "110602",
+				"account_name": "IVA PERCIBIDO 1%",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+			{
+				"name": "110603 - IVA RETENIDO 1% A FAVOR - EMP",
+				"account_number": "110603",
+				"account_name": "IVA RETENIDO 1% A FAVOR",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+			{
+				"name": "110604 - RENTA RETENIDA A FAVOR - EMP",
+				"account_number": "110604",
+				"account_name": "RENTA RETENIDA A FAVOR",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+			{
+				"name": "210401 - RETENCION IVA 1% POR PAGAR - EMP",
+				"account_number": "210401",
+				"account_name": "RETENCION IVA 1% POR PAGAR",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "210402 - IVA PERCIBIDO 1% POR PAGAR - EMP",
+				"account_number": "210402",
+				"account_name": "IVA PERCIBIDO 1% POR PAGAR",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "210403 - RETENCION DE RENTA POR PAGAR - EMP",
+				"account_number": "210403",
+				"account_name": "RETENCION DE RENTA POR PAGAR",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "210404 - FOVIAL Y COTRANS POR PAGAR - EMP",
+				"account_number": "210404",
+				"account_name": "FOVIAL Y COTRANS POR PAGAR",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			# Cuenta mixta percepción+retención: no debe proponerse para ninguno de los dos.
+			{
+				"name": "210405 - IVA PERCIBIDO Y RETENIDO POR PAGAR - EMP",
+				"account_number": "210405",
+				"account_name": "IVA PERCIBIDO Y RETENIDO POR PAGAR",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+
+		esperados = {
+			"iva_percibido": "110602 - IVA PERCIBIDO 1% - EMP",
+			"iva_retenido": "110603 - IVA RETENIDO 1% A FAVOR - EMP",
+			"renta_retenida_a_favor": "110604 - RENTA RETENIDA A FAVOR - EMP",
+			"retencion_iva_por_pagar": "210401 - RETENCION IVA 1% POR PAGAR - EMP",
+			"iva_percibido_por_pagar": "210402 - IVA PERCIBIDO 1% POR PAGAR - EMP",
+			"retencion_renta_por_pagar": "210403 - RETENCION DE RENTA POR PAGAR - EMP",
+			"tributos_especiales_por_pagar": "210404 - FOVIAL Y COTRANS POR PAGAR - EMP",
+		}
+		for clave, esperada in esperados.items():
+			with self.subTest(clave=clave):
+				self.assertEqual(prop[clave]["propuesta"], esperada)
+				self.assertEqual(prop[clave]["candidatos"], [esperada])
+
+		# Ninguna cuenta se propone para dos papeles distintos (excepto iva_debito genérico, ausente aquí).
+		propuestas_activas = [info["propuesta"] for info in prop.values() if info["propuesta"] is not None]
+		self.assertEqual(len(propuestas_activas), len(set(propuestas_activas)))
+		self.assertNotIn("210405 - IVA PERCIBIDO Y RETENIDO POR PAGAR - EMP", propuestas_activas)
 
 
 class TestValidacionCuentasEnlace(unittest.TestCase):

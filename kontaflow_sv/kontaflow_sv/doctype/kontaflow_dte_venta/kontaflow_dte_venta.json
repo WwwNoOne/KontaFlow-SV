@@ -56,6 +56,9 @@
   "monto_total_operacion",
   "total_no_gravado",
   "total_pagar",
+  "sb_partida_propuesta",
+  "factura_venta",
+  "partida_propuesta_html",
   "sb_tributos",
   "tributos",
   "sb_origen",
@@ -473,6 +476,24 @@
    "read_only": 1
   },
   {
+   "fieldname": "sb_partida_propuesta",
+   "fieldtype": "Section Break",
+   "label": "Partida propuesta"
+  },
+  {
+   "fieldname": "factura_venta",
+   "fieldtype": "Link",
+   "label": "Factura de venta",
+   "no_copy": 1,
+   "options": "Sales Invoice",
+   "read_only": 1
+  },
+  {
+   "fieldname": "partida_propuesta_html",
+   "fieldtype": "HTML",
+   "label": "Partida propuesta"
+  },
+  {
    "fieldname": "sb_tributos",
    "fieldtype": "Section Break",
    "label": "Tributos del resumen"
@@ -529,7 +550,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-16 12:00:00.000000",
+ "modified": "2026-12-16 14:45:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow DTE Venta",

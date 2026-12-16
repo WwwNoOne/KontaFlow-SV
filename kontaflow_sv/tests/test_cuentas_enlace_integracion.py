@@ -116,11 +116,14 @@ class TestCuentasEnlaceIntegracion(IntegrationTestCase):
 	def test_instalacion_crea_campos_con_filtros_y_es_idempotente(self):
 		definiciones = CAMPOS_CUENTAS_ENLACE["Company"]
 		esperados = [d["fieldname"] for d in definiciones]
-		self.assertEqual(len(esperados), 13)
+		self.assertEqual(len(esperados), 16)
 		for campo_nuevo in (
 			"kf_cuenta_iva_por_pagar",
 			"kf_cuenta_remanente_iva",
 			"kf_cuenta_iva_pendiente_aplicar",
+			"kf_cuenta_iva_percibido_por_pagar",
+			"kf_cuenta_renta_retenida_a_favor",
+			"kf_cuenta_tributos_especiales_por_pagar",
 		):
 			self.assertIn(campo_nuevo, esperados)
 
@@ -130,7 +133,7 @@ class TestCuentasEnlaceIntegracion(IntegrationTestCase):
 			fields=["fieldname", "link_filters", "modified"],
 			limit_page_length=0,
 		)
-		self.assertEqual(len(filas), 13)
+		self.assertEqual(len(filas), 16)
 		por_campo = {f["fieldname"]: f for f in filas}
 		estado_inicial: dict[str, object] = {}
 		for definicion in definiciones:
@@ -150,7 +153,7 @@ class TestCuentasEnlaceIntegracion(IntegrationTestCase):
 			fields=["fieldname", "modified"],
 			limit_page_length=0,
 		)
-		self.assertEqual(len(filas_despues), 13)
+		self.assertEqual(len(filas_despues), 16)
 		for fila in filas_despues:
 			self.assertEqual(
 				fila["modified"],
@@ -190,7 +193,7 @@ class TestCuentasEnlaceIntegracion(IntegrationTestCase):
 
 		en_pestana = nombres[idx_seccion + 1 : siguiente_tab]
 		campos_kf = [p.campo for p in PAPELES_CUENTA if p.es_campo_kf]
-		self.assertEqual(len(campos_kf), 12)
+		self.assertEqual(len(campos_kf), 15)
 		for campo in campos_kf:
 			self.assertIn(campo, en_pestana, f"{campo} quedó fuera de accounts_tab")
 		indices = [en_pestana.index(c) for c in campos_kf]
@@ -223,7 +226,7 @@ class TestCuentasEnlaceIntegracion(IntegrationTestCase):
 		instalar_cuentas_enlace_campos()
 		self.assertEqual(
 			frappe.db.count("Custom Field", {"dt": "Company", "fieldname": ["in", esperados]}),
-			13,
+			16,
 		)
 		self.assertEqual(frappe.db.get_value("Company", empresa.name, "kf_cuenta_iva_credito"), cuenta_iva)
 		self.assertEqual(
@@ -241,7 +244,7 @@ class TestCuentasEnlaceIntegracion(IntegrationTestCase):
 		instalar_campos_fiscales()
 		self.assertEqual(
 			frappe.db.count("Custom Field", {"dt": "Company", "fieldname": ["in", esperados]}),
-			13,
+			16,
 		)
 		self.assertEqual(frappe.db.get_value("Company", empresa.name, "kf_cuenta_iva_credito"), cuenta_iva)
 		self.assertEqual(

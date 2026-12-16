@@ -1,6 +1,9 @@
 import frappe
 
 from kontaflow_sv.bandeja.servicio import (
+	DOCTYPE_DTE_VENTA,
+)
+from kontaflow_sv.bandeja.servicio import (
 	cambiar_estado_dte as _cambiar_estado_dte,
 )
 from kontaflow_sv.bandeja.servicio import (
@@ -60,6 +63,12 @@ from kontaflow_sv.factura_compra.lote import (
 from kontaflow_sv.factura_compra.servicio import (
 	crear_factura_compra as _crear_factura_compra,
 )
+from kontaflow_sv.factura_venta.lote import (
+	aprobar_lote_dte_venta as _aprobar_lote_dte_venta,
+)
+from kontaflow_sv.factura_venta.servicio import (
+	crear_factura_venta as _crear_factura_venta,
+)
 from kontaflow_sv.ingesta.lote import ingestar_lote_dte_compra as _ingestar_lote_dte_compra
 from kontaflow_sv.ingesta.lote import ingestar_lote_dte_venta as _ingestar_lote_dte_venta
 from kontaflow_sv.ingesta.servicio import ingestar_dte_compra as _ingestar_dte_compra
@@ -67,6 +76,9 @@ from kontaflow_sv.libro_compras.consulta import MODO_DEFINITIVO
 from kontaflow_sv.libro_compras.exportacion import generar_libro_compras
 from kontaflow_sv.partida.servicio import (
 	vista_previa_partida_compra as _vista_previa_partida_compra,
+)
+from kontaflow_sv.partida.servicio_venta import (
+	vista_previa_partida_venta as _vista_previa_partida_venta,
 )
 from kontaflow_sv.periodo.reglas import (
 	serializar_resumen_verificacion as _serializar_resumen_verificacion,
@@ -291,6 +303,46 @@ def descargar_dte_original(dte: str) -> None:
 	)
 
 
+@frappe.whitelist(methods=["POST"])
+def cambiar_estado_dte_venta(dte: str, nuevo_estado: str, motivo: str = "") -> dict:
+	"""Cambia el estado de un DTE de venta aplicando las reglas de transición y permisos."""
+	return _cambiar_estado_dte(
+		dte=dte,
+		nuevo_estado=nuevo_estado,
+		motivo=motivo,
+		doctype=DOCTYPE_DTE_VENTA,
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def mover_dte_venta_de_periodo(dte: str, periodo_destino: str, motivo: str) -> dict:
+	"""Traslada un DTE de venta a otro período contable existente dentro del plazo admitido."""
+	return _mover_dte_de_periodo(
+		dte=dte,
+		periodo_destino=periodo_destino,
+		motivo=motivo,
+		doctype=DOCTYPE_DTE_VENTA,
+	)
+
+
+@frappe.whitelist()
+def periodos_destino_dte_venta(dte: str) -> list[dict]:
+	"""Devuelve los períodos contables existentes a los que puede trasladarse el DTE de venta indicado."""
+	return _periodos_destino_dte(dte=dte, doctype=DOCTYPE_DTE_VENTA)
+
+
+@frappe.whitelist()
+def descargar_dte_venta_original(dte: str) -> None:
+	"""Descarga el archivo JSON original del DTE de venta tal como fue recibido."""
+	nombre, contenido = _obtener_dte_original(dte=dte, doctype=DOCTYPE_DTE_VENTA)
+	frappe.response.update(
+		type="download",
+		filename=nombre,
+		filecontent=contenido,
+		content_type="application/json",
+	)
+
+
 @frappe.whitelist()
 def cuenta_gasto_proveedor(proveedor: str, company: str) -> dict:
 	"""Devuelve la cuenta de gasto por defecto del proveedor en la empresa indicada."""
@@ -303,6 +355,12 @@ def vista_previa_partida_compra(dte: str) -> dict:
 	return _vista_previa_partida_compra(dte=dte)
 
 
+@frappe.whitelist()
+def vista_previa_partida_venta(dte: str) -> dict:
+	"""Devuelve la vista previa de la partida contable propuesta para el DTE de venta indicado."""
+	return _vista_previa_partida_venta(dte=dte)
+
+
 @frappe.whitelist(methods=["POST"])
 def crear_factura_compra(dte: str) -> dict:
 	"""Crea la factura de compra de ERPNext en borrador a partir del DTE de compra indicado."""
@@ -313,6 +371,18 @@ def crear_factura_compra(dte: str) -> dict:
 def aprobar_lote_dte_compra(dtes: list | str) -> list[dict]:
 	"""Aprueba y contabiliza en lote hasta 10 DTE de compra elegibles."""
 	return _aprobar_lote_dte_compra(dtes=dtes)
+
+
+@frappe.whitelist(methods=["POST"])
+def crear_factura_venta(dte: str) -> dict:
+	"""Crea la factura de venta de ERPNext en borrador a partir del DTE de venta indicado."""
+	return _crear_factura_venta(dte=dte)
+
+
+@frappe.whitelist(methods=["POST"])
+def aprobar_lote_dte_venta(dtes: list | str) -> list[dict]:
+	"""Aprueba y contabiliza en lote hasta 10 DTE de venta elegibles."""
+	return _aprobar_lote_dte_venta(dtes=dtes)
 
 
 @frappe.whitelist(methods=["POST"])

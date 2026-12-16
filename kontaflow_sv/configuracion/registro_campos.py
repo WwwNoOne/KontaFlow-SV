@@ -17,6 +17,7 @@ from kontaflow_sv.configuracion.campos_fiscales import CAMPOS_FISCALES
 from kontaflow_sv.configuracion.cuentas_enlace import CAMPOS_CUENTAS_ENLACE
 from kontaflow_sv.configuracion.impuestos_sv import CAMPOS_PLANTILLAS_IMPUESTO
 from kontaflow_sv.factura_compra.reglas import CAMPOS_FACTURA_COMPRA
+from kontaflow_sv.factura_venta.reglas import CAMPOS_FACTURA_VENTA
 from kontaflow_sv.proveedores.reglas import CAMPOS_PROVEEDOR
 
 
@@ -30,6 +31,7 @@ def _construir_registro_vigentes() -> dict[str, frozenset[str]]:
 		CAMPOS_PROVEEDOR,
 		CAMPOS_CLIENTE,
 		CAMPOS_FACTURA_COMPRA,
+		CAMPOS_FACTURA_VENTA,
 		CAMPOS_CLASIFICACION_EMPRESA,
 	):
 		for doctype, definiciones in origen.items():

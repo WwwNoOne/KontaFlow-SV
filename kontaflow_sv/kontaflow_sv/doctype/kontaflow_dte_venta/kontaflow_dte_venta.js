@@ -1,4 +1,6 @@
-// Formulario de solo consulta para KontaFlow DTE Venta (sin acciones de bandeja; llegan en 13.1b).
+// Formulario de DTE de venta (KontaFlow DTE Venta).
+// Muestra el indicador de estado, la partida propuesta, los botones de flujo según rol,
+// estado y período, el visor/descarga del JSON original y la bitácora en solo lectura.
 
 const COLORES_ESTADO_DTE_VENTA = {
 	Recibido: "gray",
@@ -8,11 +10,344 @@ const COLORES_ESTADO_DTE_VENTA = {
 	Descartado: "darkgrey",
 };
 
+const ESTADOS_PERIODO_BLOQUEADO_VENTA = ["Declarado", "Cerrado"];
+const ESTADOS_DTE_VENTA_TRASLADABLES = ["Recibido", "En revisión"];
+
+function cargar_vista_previa_partida_venta(frm, seq, dte_actual) {
+	frappe.require("/assets/kontaflow_sv/js/partida_propuesta.js", () => {
+		if (frm._kf_refresh_seq !== seq || !frm.doc || frm.doc.name !== dte_actual) {
+			return;
+		}
+		kontaflow.partida_propuesta.cargar(frm, {
+			metodo: "kontaflow_sv.api.vista_previa_partida_venta",
+			seq,
+			dte: dte_actual,
+		});
+	});
+}
+
+function usuario_es_gestor_dte_venta() {
+	return (
+		frappe.session.user === "Administrator" ||
+		frappe.user.has_role("Accounts Manager") ||
+		frappe.user.has_role("System Manager")
+	);
+}
+
+function usuario_puede_revisar_dte_venta() {
+	return usuario_es_gestor_dte_venta() || frappe.user.has_role("Accounts User");
+}
+
+function ejecutar_cambio_estado_dte_venta(frm, nuevo_estado, motivo) {
+	frappe.call({
+		method: "kontaflow_sv.api.cambiar_estado_dte_venta",
+		args: {
+			dte: frm.doc.name,
+			nuevo_estado: nuevo_estado,
+			motivo: motivo || "",
+		},
+		freeze: true,
+		freeze_message: __("Actualizando el estado del DTE..."),
+		callback() {
+			frm.reload_doc();
+		},
+	});
+}
+
+function abrir_dialogo_motivo_dte_venta(
+	frm,
+	{ titulo, etiqueta_motivo, descripcion, etiqueta_boton, nuevo_estado, mensaje_vacio }
+) {
+	const dialogo = new frappe.ui.Dialog({
+		title: titulo,
+		fields: [
+			{
+				fieldname: "motivo",
+				fieldtype: "Small Text",
+				label: etiqueta_motivo,
+				description: descripcion,
+				reqd: 1,
+			},
+		],
+		primary_action_label: etiqueta_boton,
+		primary_action(valores) {
+			const motivo = (valores.motivo || "").trim();
+			if (!motivo) {
+				frappe.msgprint(mensaje_vacio);
+				return;
+			}
+			dialogo.hide();
+			ejecutar_cambio_estado_dte_venta(frm, nuevo_estado, motivo);
+		},
+	});
+	dialogo.show();
+}
+
+function abrir_dialogo_mover_periodo_venta(frm, destinos) {
+	const opciones = destinos.map((p) => {
+		const titulo = p.titulo || p.name;
+		const texto = p.fuera_de_periodo ? `${titulo} (${__("fuera de período")})` : titulo;
+		return {
+			value: p.name,
+			label: frappe.utils.escape_html(texto),
+		};
+	});
+
+	const dialogo = new frappe.ui.Dialog({
+		title: __("Mover DTE de período"),
+		fields: [
+			{
+				fieldname: "periodo_destino",
+				fieldtype: "Select",
+				label: __("Período destino"),
+				options: opciones,
+				default: opciones[0]?.value || "",
+				reqd: 1,
+			},
+			{
+				fieldname: "motivo",
+				fieldtype: "Small Text",
+				label: __("Motivo del traslado"),
+				description: __(
+					"Indique por qué traslada este DTE de período. Quedará registrado en la bitácora."
+				),
+				reqd: 1,
+			},
+		],
+		primary_action_label: __("Mover de período"),
+		primary_action(valores) {
+			const periodo_destino = (valores.periodo_destino || "").trim();
+			const motivo = (valores.motivo || "").trim();
+			if (!periodo_destino) {
+				frappe.msgprint(__("Seleccione el período destino."));
+				return;
+			}
+			if (!motivo) {
+				frappe.msgprint(__("Debe indicar un motivo para trasladar el DTE de período."));
+				return;
+			}
+			dialogo.hide();
+			frappe.call({
+				method: "kontaflow_sv.api.mover_dte_venta_de_periodo",
+				args: {
+					dte: frm.doc.name,
+					periodo_destino: periodo_destino,
+					motivo: motivo,
+				},
+				freeze: true,
+				freeze_message: __("Trasladando el DTE de período..."),
+				callback() {
+					frm.reload_doc();
+				},
+			});
+		},
+	});
+	dialogo.show();
+}
+
+function abrir_dialogo_original_venta(frm) {
+	const crudo = frm.doc.dte_original || "";
+	let formateado = crudo;
+	if (crudo) {
+		try {
+			formateado = JSON.stringify(JSON.parse(crudo), null, 2);
+		} catch {
+			formateado = crudo;
+		}
+	}
+	const contenido_escapado = frappe.utils.escape_html(formateado);
+	const dialogo = new frappe.ui.Dialog({
+		title: __("DTE original (JSON)"),
+		size: "large",
+		fields: [
+			{
+				fieldname: "json_html",
+				fieldtype: "HTML",
+			},
+		],
+		primary_action_label: __("Cerrar"),
+		primary_action() {
+			dialogo.hide();
+		},
+	});
+	dialogo.fields_dict.json_html.$wrapper.html(
+		`<pre style="max-height: 65vh; overflow: auto; white-space: pre-wrap; word-break: break-word; margin-bottom: 0;">${contenido_escapado}</pre>`
+	);
+	dialogo.show();
+}
+
+async function descargar_original_dte_venta(frm) {
+	const mensaje_error = __("No se pudo descargar el archivo JSON original.");
+	try {
+		const url_metodo = `/api/method/kontaflow_sv.api.descargar_dte_venta_original?dte=${encodeURIComponent(frm.doc.name)}`;
+		const respuesta = await fetch(url_metodo, {
+			method: "GET",
+			credentials: "same-origin",
+		});
+		if (!respuesta.ok) {
+			const error = await respuesta.json().catch(() => ({}));
+			kontaflow.mostrar_mensajes_servidor(error, mensaje_error);
+			return;
+		}
+
+		const disposicion = respuesta.headers.get("Content-Disposition");
+		const coincidencia = disposicion?.match(/;\s*filename\s*=\s*(?:"([^"]+)"|([^;]+))/i);
+		const nombre_archivo =
+			(coincidencia && (coincidencia[1] ?? coincidencia[2]?.trim())) ||
+			`${frm.doc.codigo_generacion || frm.doc.name}.json`;
+
+		const url_blob = URL.createObjectURL(await respuesta.blob());
+		const enlace = document.createElement("a");
+		enlace.href = url_blob;
+		enlace.download = nombre_archivo;
+		enlace.click();
+		setTimeout(() => URL.revokeObjectURL(url_blob), 1000);
+	} catch {
+		frappe.msgprint(mensaje_error);
+	}
+}
+
+function crear_factura_venta_dte(frm) {
+	frappe.call({
+		method: "kontaflow_sv.api.crear_factura_venta",
+		args: { dte: frm.doc.name },
+		freeze: true,
+		freeze_message: __("Creando la factura de venta..."),
+		callback(r) {
+			const datos = r?.message;
+			if (!datos?.factura) {
+				frm.reload_doc();
+				return;
+			}
+			frappe.show_alert({
+				message: __("Se creó la factura de venta {0}.", [
+					frappe.utils.escape_html(datos.factura),
+				]),
+				indicator: "green",
+			});
+			frappe.set_route("Form", "Sales Invoice", datos.factura);
+		},
+	});
+}
+
+function agregar_acciones_lectura_venta(frm) {
+	if (frm.doc.factura_venta) {
+		frm.add_custom_button(__("Ver factura de venta"), () => {
+			frappe.set_route("Form", "Sales Invoice", frm.doc.factura_venta);
+		});
+	}
+	frm.add_custom_button(__("Ver original"), () => {
+		abrir_dialogo_original_venta(frm);
+	});
+	frm.add_custom_button(__("Descargar JSON"), () => {
+		descargar_original_dte_venta(frm);
+	});
+}
+
+function agregar_acciones_flujo_venta(frm, seq, dte_actual) {
+	const estado = frm.doc.estado;
+	const gestor = usuario_es_gestor_dte_venta();
+	const revisor = usuario_puede_revisar_dte_venta();
+
+	if (revisor && !frm.doc.factura_venta && ESTADOS_DTE_VENTA_TRASLADABLES.includes(estado)) {
+		frm.add_custom_button(__("Crear factura de venta"), () => {
+			crear_factura_venta_dte(frm);
+		});
+	}
+
+	if (estado === "Recibido") {
+		if (revisor) {
+			frm.add_custom_button(__("Pasar a revisión"), () => {
+				ejecutar_cambio_estado_dte_venta(frm, "En revisión");
+			});
+		}
+		if (gestor) {
+			frm.add_custom_button(__("Descartar"), () => {
+				abrir_dialogo_motivo_dte_venta(frm, {
+					titulo: __("Descartar DTE"),
+					etiqueta_motivo: __("Motivo del descarte"),
+					descripcion: __(
+						"Indique por qué descarta este DTE. Quedará registrado en la bitácora."
+					),
+					etiqueta_boton: __("Descartar"),
+					nuevo_estado: "Descartado",
+					mensaje_vacio: __("Debe indicar un motivo para descartar el DTE."),
+				});
+			});
+		}
+	} else if (estado === "En revisión") {
+		if (revisor) {
+			frm.add_custom_button(__("Volver a recibido"), () => {
+				ejecutar_cambio_estado_dte_venta(frm, "Recibido");
+			});
+		}
+		if (gestor) {
+			frm.add_custom_button(__("Descartar"), () => {
+				abrir_dialogo_motivo_dte_venta(frm, {
+					titulo: __("Descartar DTE"),
+					etiqueta_motivo: __("Motivo del descarte"),
+					descripcion: __(
+						"Indique por qué descarta este DTE. Quedará registrado en la bitácora."
+					),
+					etiqueta_boton: __("Descartar"),
+					nuevo_estado: "Descartado",
+					mensaje_vacio: __("Debe indicar un motivo para descartar el DTE."),
+				});
+			});
+		}
+	} else if (estado === "Descartado" && gestor) {
+		frm.add_custom_button(__("Restaurar"), () => {
+			abrir_dialogo_motivo_dte_venta(frm, {
+				titulo: __("Restaurar DTE"),
+				etiqueta_motivo: __("Motivo de la restauración"),
+				descripcion: __(
+					"Indique por qué restaura este DTE. Quedará registrado en la bitácora."
+				),
+				etiqueta_boton: __("Restaurar"),
+				nuevo_estado: "Recibido",
+				mensaje_vacio: __("Debe indicar un motivo para restaurar el DTE."),
+			});
+		});
+	}
+
+	if (revisor && ESTADOS_DTE_VENTA_TRASLADABLES.includes(estado)) {
+		frappe.call({
+			method: "kontaflow_sv.api.periodos_destino_dte_venta",
+			type: "GET",
+			args: { dte: dte_actual },
+			silent: true,
+			error: () => {},
+			callback(r) {
+				if (frm._kf_refresh_seq !== seq || !frm.doc || frm.doc.name !== dte_actual) {
+					return;
+				}
+				const destinos = Array.isArray(r?.message) ? r.message : [];
+				if (!destinos.length) {
+					return;
+				}
+				frm.add_custom_button(__("Mover de período"), () => {
+					abrir_dialogo_mover_periodo_venta(frm, destinos);
+				});
+			},
+		});
+	}
+}
+
 frappe.ui.form.on("KontaFlow DTE Venta", {
 	refresh(frm) {
+		const seq = (frm._kf_refresh_seq || 0) + 1;
+		frm._kf_refresh_seq = seq;
+
 		frm.disable_save();
 
-		if (frm.is_new()) {
+		const estado = frm.doc.estado || "Recibido";
+		const color = COLORES_ESTADO_DTE_VENTA[estado] || "gray";
+		frm.page.set_indicator(__(estado), color);
+		frm.set_df_property("bitacora", "read_only", 1);
+		frm.dashboard.clear_headline();
+
+		if (frm.is_new() || !frm.doc.name) {
+			frm.fields_dict.partida_propuesta_html?.$wrapper?.empty();
 			frm.dashboard.set_headline_alert(
 				__(
 					"Los DTE de venta se registran subiendo sus archivos JSON desde «Subir DTE de venta»."
@@ -22,15 +357,57 @@ frappe.ui.form.on("KontaFlow DTE Venta", {
 			return;
 		}
 
-		const estado = frm.doc.estado || "Recibido";
-		const color = COLORES_ESTADO_DTE_VENTA[estado] || "gray";
-		frm.page.set_indicator(__(estado), color);
+		agregar_acciones_lectura_venta(frm);
 
-		if (frm.doc.advertencias) {
-			frm.dashboard.set_headline_alert(
-				frappe.utils.escape_html(frm.doc.advertencias).replace(/\n/g, "<br>"),
-				"orange"
-			);
+		const dte_actual = frm.doc.name;
+		cargar_vista_previa_partida_venta(frm, seq, dte_actual);
+		const periodo_actual = frm.doc.periodo;
+		if (!periodo_actual) {
+			if (frm.doc.advertencias) {
+				frm.dashboard.set_headline_alert(
+					frappe.utils.escape_html(frm.doc.advertencias).replace(/\n/g, "<br>"),
+					"orange"
+				);
+			}
+			agregar_acciones_flujo_venta(frm, seq, dte_actual);
+			return;
 		}
+
+		frappe.db
+			.get_value("KontaFlow Periodo", periodo_actual, ["titulo", "estado"])
+			.then((r) => {
+				if (frm._kf_refresh_seq !== seq || !frm.doc || frm.doc.name !== dte_actual) {
+					return;
+				}
+				const info = r?.message || {};
+				if (ESTADOS_PERIODO_BLOQUEADO_VENTA.includes(info.estado)) {
+					const etiqueta = info.titulo || periodo_actual;
+					const mensaje =
+						info.estado === "Declarado"
+							? __("El período {0} está declarado: el DTE es de solo lectura.", [etiqueta])
+							: __("El período {0} está cerrado: el DTE es de solo lectura.", [etiqueta]);
+					frm.dashboard.set_headline(frappe.utils.escape_html(mensaje), "orange");
+					return;
+				}
+				if (frm.doc.advertencias) {
+					frm.dashboard.set_headline_alert(
+						frappe.utils.escape_html(frm.doc.advertencias).replace(/\n/g, "<br>"),
+						"orange"
+					);
+				}
+				agregar_acciones_flujo_venta(frm, seq, dte_actual);
+			})
+			.catch(() => {
+				if (frm._kf_refresh_seq !== seq || !frm.doc || frm.doc.name !== dte_actual) {
+					return;
+				}
+				if (frm.doc.advertencias) {
+					frm.dashboard.set_headline_alert(
+						frappe.utils.escape_html(frm.doc.advertencias).replace(/\n/g, "<br>"),
+						"orange"
+					);
+				}
+				agregar_acciones_flujo_venta(frm, seq, dte_actual);
+			});
 	},
 });

@@ -11,9 +11,12 @@ import unittest
 import zipfile
 from decimal import Decimal
 
+from kontaflow_sv.ingesta.dte_venta import parsear_dte_venta
 from kontaflow_sv.tests.utilidades_venta import (
 	construir_ccf_venta,
+	construir_ccf_venta_con_percepcion_y_retenciones,
 	construir_fe_v2,
+	construir_fe_v2_con_fovial_y_cotrans,
 	construir_fex_v3,
 	construir_nc_venta,
 	construir_nd_venta,
@@ -70,6 +73,18 @@ class TestEsquemasDTEVenta(unittest.TestCase):
 		errores = _validar_con_esquema(self.esquemas["01_v2"], construir_fe_v2(receptor=None))
 		self.assertEqual(errores, [], f"Errores de esquema 01 v2 sin receptor: {errores}")
 
+	def test_fe_v2_con_fovial_y_cotrans_valida_esquema_y_parser(self):
+		"""Mutación que detecta: desajustar ``cuerpoDocumento`` o ``resumen.tributos`` en FE 01 con FOVIAL/COTRANS."""
+		texto = construir_fe_v2_con_fovial_y_cotrans()
+		errores = _validar_con_esquema(self.esquemas["01_v2"], texto)
+		self.assertEqual(errores, [], f"Errores de esquema 01 v2 con FOVIAL/COTRANS: {errores}")
+		dte = parsear_dte_venta(texto)
+		self.assertEqual(dte["resumen"]["total_gravada"], Decimal("45.20"))
+		self.assertEqual(dte["resumen"]["iva"], Decimal("5.20"))
+		self.assertEqual(dte["resumen"]["monto_total_operacion"], Decimal("48.20"))
+		self.assertEqual(dte["resumen"]["total_pagar"], Decimal("48.20"))
+		self.assertEqual([t["codigo"] for t in dte["tributos"]], ["D1", "C8"])
+
 	def test_ccf_v4_venta_valida_contra_esquema(self):
 		"""Mutación: usar nombres de resumen v3 (``ivaRete1``) en v4 hace fallar el esquema."""
 		errores = _validar_con_esquema(self.esquemas["03_v4"], construir_ccf_venta(version_dte=4))
@@ -104,6 +119,22 @@ class TestEsquemaCCFv3Venta(unittest.TestCase):
 			esquema = json.loads(archivo.read(), parse_float=Decimal)
 		errores = _validar_con_esquema(esquema, construir_ccf_venta(version_dte=3))
 		self.assertEqual(errores, [], f"Errores de esquema 03 v3: {errores}")
+
+	def test_ccf_v3_con_percepcion_y_retenciones_valida_esquema_y_parser(self):
+		"""Mutación que detecta: desajustar ``totalGravada``, percepción o retenciones en CCF 03 v3."""
+		with open(RUTA_CCF_V3, encoding="utf-8") as archivo:
+			esquema = json.loads(archivo.read(), parse_float=Decimal)
+		texto = construir_ccf_venta_con_percepcion_y_retenciones()
+		errores = _validar_con_esquema(esquema, texto)
+		self.assertEqual(errores, [], f"Errores de esquema 03 v3 con percepción/retenciones: {errores}")
+		dte = parsear_dte_venta(texto)
+		self.assertEqual(dte["resumen"]["total_gravada"], Decimal("200.00"))
+		self.assertEqual(dte["resumen"]["iva"], Decimal("26.00"))
+		self.assertEqual(dte["resumen"]["iva_percibido"], Decimal("2.00"))
+		self.assertEqual(dte["resumen"]["iva_retenido"], Decimal("2.00"))
+		self.assertEqual(dte["resumen"]["retencion_renta"], Decimal("20.00"))
+		self.assertEqual(dte["resumen"]["monto_total_operacion"], Decimal("226.00"))
+		self.assertEqual(dte["resumen"]["total_pagar"], Decimal("206.00"))
 
 
 if __name__ == "__main__":

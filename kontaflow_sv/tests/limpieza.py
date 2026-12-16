@@ -32,6 +32,20 @@ HIJAS_PURCHASE_INVOICE = (
 	"Pricing Rule Detail",
 	"Tax Withholding Entry",
 )
+DOCTYPE_SALES_INVOICE = "Sales Invoice"
+HIJAS_SALES_INVOICE = (
+	"Sales Invoice Item",
+	"Sales Taxes and Charges",
+	"Payment Schedule",
+	"Item Wise Tax Detail",
+	"Sales Invoice Advance",
+	"Sales Invoice Payment",
+	"Sales Invoice Timesheet",
+	"Sales Team",
+	"Pricing Rule Detail",
+	"Tax Withholding Entry",
+	"Packed Item",
+)
 
 
 def borrar_dte(empresas: list[str], nombres: list[str] | None = None) -> int:
@@ -360,5 +374,41 @@ def borrar_facturas_compra(
 		frappe.db.delete(
 			"Deleted Document",
 			{"deleted_doctype": DOCTYPE_PURCHASE_INVOICE, "deleted_name": ["in", nombres_papelera]},
+		)
+	return len(registros)
+
+
+def borrar_facturas_venta(
+	empresas: list[str],
+	nombres_eliminados: Iterable[str] | None = None,
+) -> int:
+	"""Borra ``Sales Invoice`` (y sus tablas hijas), ``GL Entry`` y ``Payment Ledger Entry`` de ``empresas``.
+
+	Exige alcance explícito por empresa. Limpia también entradas de ``Deleted Document`` de las facturas
+	borradas o indicadas en ``nombres_eliminados``. No confirma la transacción.
+	"""
+	if not empresas or not all(isinstance(e, str) and e for e in empresas):
+		raise ValueError("borrar_facturas_venta exige indicar las empresas de prueba; no borra sin alcance")
+
+	lista_empresas = list(empresas)
+	frappe.db.delete("GL Entry", {"company": ["in", lista_empresas]})
+	frappe.db.delete("Payment Ledger Entry", {"company": ["in", lista_empresas]})
+
+	registros = frappe.get_all(
+		DOCTYPE_SALES_INVOICE,
+		filters={"company": ["in", lista_empresas]},
+		pluck="name",
+		limit_page_length=0,
+	)
+	if registros:
+		for hija in HIJAS_SALES_INVOICE:
+			frappe.db.delete(hija, {"parent": ["in", registros], "parenttype": DOCTYPE_SALES_INVOICE})
+		frappe.db.delete(DOCTYPE_SALES_INVOICE, {"name": ["in", registros]})
+
+	nombres_papelera = sorted(set(registros) | {n for n in (nombres_eliminados or ()) if n})
+	if nombres_papelera:
+		frappe.db.delete(
+			"Deleted Document",
+			{"deleted_doctype": DOCTYPE_SALES_INVOICE, "deleted_name": ["in", nombres_papelera]},
 		)
 	return len(registros)

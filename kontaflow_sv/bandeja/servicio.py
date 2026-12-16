@@ -1,4 +1,4 @@
-"""Servicio de la bandeja de DTE de compra: transiciones, traslado de período y descarga del original."""
+"""Servicio de la bandeja de DTE (compra y venta): transiciones, traslado de período y descarga del original."""
 
 from __future__ import annotations
 
@@ -18,32 +18,53 @@ from kontaflow_sv.bandeja.reglas import (
 	validar_transicion_dte,
 	validar_traslado_periodo,
 )
+from kontaflow_sv.ingesta.dte_venta import DOCTYPE_DTE_VENTA
 from kontaflow_sv.ingesta.servicio import _tiene_acceso
 from kontaflow_sv.periodo.reglas import ESTADOS_ADMITEN_DTE, ESTADOS_BLOQUEAN_DTE
 from kontaflow_sv.periodo.servicio import mensaje_conflicto_concurrente
 
 DOCTYPE_DTE_COMPRA = "KontaFlow DTE Compra"
+DOCTYPES_DTE_PERMITIDOS: frozenset[str] = frozenset({DOCTYPE_DTE_COMPRA, DOCTYPE_DTE_VENTA})
 DOCTYPE_PERIODO = "KontaFlow Periodo"
 
 
-def _cargar_dte_autorizado(dte: str, *, for_update: bool = False):
+def _validar_doctype_dte(doctype: str) -> str:
+	if doctype not in DOCTYPES_DTE_PERMITIDOS:
+		frappe.throw(_("Tipo de documento DTE no admitido."), frappe.ValidationError)
+	return doctype
+
+
+def _mensaje_dte_obligatorio(doctype: str) -> str:
+	if doctype == DOCTYPE_DTE_VENTA:
+		return _("Indique el DTE de venta.")
+	return _("Indique el DTE de compra.")
+
+
+def _cargar_dte_autorizado(
+	dte: str,
+	*,
+	for_update: bool = False,
+	doctype: str = DOCTYPE_DTE_COMPRA,
+):
+	_validar_doctype_dte(doctype)
 	if not dte or not isinstance(dte, str):
-		frappe.throw(_("Indique el DTE de compra."), title=_("DTE obligatorio"))
-	company = frappe.db.get_value(DOCTYPE_DTE_COMPRA, dte, "company")
+		frappe.throw(_mensaje_dte_obligatorio(doctype), title=_("DTE obligatorio"))
+	company = frappe.db.get_value(doctype, dte, "company")
 	if not company or not _tiene_acceso(company):
 		frappe.throw(_("No tiene acceso al DTE indicado."), frappe.PermissionError)
-	frappe.has_permission(DOCTYPE_DTE_COMPRA, "read", throw=True)
-	return frappe.get_doc(DOCTYPE_DTE_COMPRA, dte, for_update=for_update)
+	frappe.has_permission(doctype, "read", throw=True)
+	return frappe.get_doc(doctype, dte, for_update=for_update)
 
 
-def _leer_cabecera_dte_autorizado(dte: str) -> frappe._dict:
+def _leer_cabecera_dte_autorizado(dte: str, *, doctype: str = DOCTYPE_DTE_COMPRA) -> frappe._dict:
 	"""Lee ``company`` y ``periodo`` del DTE sin bloqueo tras validar acceso y lectura."""
+	_validar_doctype_dte(doctype)
 	if not dte or not isinstance(dte, str):
-		frappe.throw(_("Indique el DTE de compra."), title=_("DTE obligatorio"))
-	previo = frappe.db.get_value(DOCTYPE_DTE_COMPRA, dte, ["company", "periodo"], as_dict=True)
+		frappe.throw(_mensaje_dte_obligatorio(doctype), title=_("DTE obligatorio"))
+	previo = frappe.db.get_value(doctype, dte, ["company", "periodo"], as_dict=True)
 	if not previo or not _tiene_acceso(previo.company):
 		frappe.throw(_("No tiene acceso al DTE indicado."), frappe.PermissionError)
-	frappe.has_permission(DOCTYPE_DTE_COMPRA, "read", throw=True)
+	frappe.has_permission(doctype, "read", throw=True)
 	return previo
 
 
@@ -77,9 +98,15 @@ def _bloquear_periodos(nombres: list[str | None]) -> dict[str, frappe._dict]:
 	return bloqueados
 
 
-def _cargar_dte_bloqueado_coherente(dte: str, periodo_previo: str | None):
+def _cargar_dte_bloqueado_coherente(
+	dte: str,
+	periodo_previo: str | None,
+	*,
+	doctype: str = DOCTYPE_DTE_COMPRA,
+):
 	"""Bloquea el DTE con ``FOR UPDATE`` y verifica que su período no cambió antes del bloqueo."""
-	doc = frappe.get_doc(DOCTYPE_DTE_COMPRA, dte, for_update=True)
+	_validar_doctype_dte(doctype)
+	doc = frappe.get_doc(doctype, dte, for_update=True)
 	if (doc.periodo or "") != (periodo_previo or ""):
 		frappe.throw(
 			_("El DTE cambió mientras se procesaba. Intente de nuevo."),
@@ -94,12 +121,18 @@ def _leer_estado_periodo(periodo: str | None) -> dict | None:
 	return frappe.db.get_value(DOCTYPE_PERIODO, periodo, ["name", "titulo", "estado"], as_dict=True)
 
 
-def cambiar_estado_dte(dte: str, nuevo_estado: str, motivo: str = "") -> dict:
+def cambiar_estado_dte(
+	dte: str,
+	nuevo_estado: str,
+	motivo: str = "",
+	doctype: str = DOCTYPE_DTE_COMPRA,
+) -> dict:
 	"""Ejecuta una transición de estado del DTE con bloqueo en orden período → DTE y bitácora."""
+	_validar_doctype_dte(doctype)
 	try:
-		previo = _leer_cabecera_dte_autorizado(dte)
+		previo = _leer_cabecera_dte_autorizado(dte, doctype=doctype)
 		periodos = _bloquear_periodos([previo.periodo])
-		doc = _cargar_dte_bloqueado_coherente(dte, previo.periodo)
+		doc = _cargar_dte_bloqueado_coherente(dte, previo.periodo, doctype=doctype)
 
 		estado_anterior = doc.estado
 		usuario = frappe.session.user
@@ -149,10 +182,16 @@ def cambiar_estado_dte(dte: str, nuevo_estado: str, motivo: str = "") -> dict:
 	}
 
 
-def mover_dte_de_periodo(dte: str, periodo_destino: str, motivo: str) -> dict:
+def mover_dte_de_periodo(
+	dte: str,
+	periodo_destino: str,
+	motivo: str,
+	doctype: str = DOCTYPE_DTE_COMPRA,
+) -> dict:
 	"""Traslada un DTE a otro período existente de la misma empresa dentro del plazo legal."""
+	_validar_doctype_dte(doctype)
 	try:
-		previo = _leer_cabecera_dte_autorizado(dte)
+		previo = _leer_cabecera_dte_autorizado(dte, doctype=doctype)
 		usuario = frappe.session.user
 		es_admin = usuario == "Administrator"
 		roles = frappe.get_roles(usuario)
@@ -166,7 +205,7 @@ def mover_dte_de_periodo(dte: str, periodo_destino: str, motivo: str) -> dict:
 			frappe.throw(_("Indique el período destino."), title=_("Período obligatorio"))
 
 		periodos = _bloquear_periodos([previo.periodo, periodo_destino])
-		doc = _cargar_dte_bloqueado_coherente(dte, previo.periodo)
+		doc = _cargar_dte_bloqueado_coherente(dte, previo.periodo, doctype=doctype)
 
 		destino = periodos.get(periodo_destino)
 		if not destino or destino.company != doc.company:
@@ -230,9 +269,10 @@ def mover_dte_de_periodo(dte: str, periodo_destino: str, motivo: str) -> dict:
 	}
 
 
-def periodos_destino_dte(dte: str) -> list[dict]:
+def periodos_destino_dte(dte: str, doctype: str = DOCTYPE_DTE_COMPRA) -> list[dict]:
 	"""Devuelve los períodos existentes válidos a los que puede trasladarse el DTE indicado."""
-	doc = _cargar_dte_autorizado(dte, for_update=False)
+	_validar_doctype_dte(doctype)
+	doc = _cargar_dte_autorizado(dte, for_update=False, doctype=doctype)
 	if doc.estado not in ESTADOS_DTE_TRASLADABLES:
 		return []
 	info_actual = _leer_estado_periodo(doc.periodo)
@@ -270,19 +310,20 @@ def periodos_destino_dte(dte: str) -> list[dict]:
 	return validos
 
 
-def obtener_dte_original(dte: str) -> tuple[str, bytes]:
+def obtener_dte_original(dte: str, doctype: str = DOCTYPE_DTE_COMPRA) -> tuple[str, bytes]:
 	"""Devuelve ``(nombre_archivo, bytes_exactos)`` del JSON original guardado del DTE."""
+	_validar_doctype_dte(doctype)
 	if not dte or not isinstance(dte, str):
-		frappe.throw(_("Indique el DTE de compra."), title=_("DTE obligatorio"))
+		frappe.throw(_mensaje_dte_obligatorio(doctype), title=_("DTE obligatorio"))
 	registro = frappe.db.get_value(
-		DOCTYPE_DTE_COMPRA,
+		doctype,
 		dte,
 		["company", "codigo_generacion", "dte_original"],
 		as_dict=True,
 	)
 	if not registro or not _tiene_acceso(registro.company):
 		frappe.throw(_("No tiene acceso al DTE indicado."), frappe.PermissionError)
-	frappe.has_permission(DOCTYPE_DTE_COMPRA, "read", throw=True)
+	frappe.has_permission(doctype, "read", throw=True)
 
 	contenido = (registro.dte_original or "").encode("utf-8")
 	nombre = f"{registro.codigo_generacion}.json"

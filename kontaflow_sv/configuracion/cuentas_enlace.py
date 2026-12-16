@@ -75,6 +75,18 @@ _EXCLUSIONES_RETENCION_IVA_POR_PAGAR: tuple[str, ...] = (
 	"INSAFORP",
 	"IPSFA",
 	"PLANILLA",
+	*_MARCADORES_PERCEPCION,
+)
+_EXCLUSIONES_IVA_PERCIBIDO_POR_PAGAR: tuple[str, ...] = (
+	"RENTA",
+	*_MARCADORES_RETENCION,
+)
+_MARCADORES_TRIBUTOS_ESPECIALES: tuple[str, ...] = (
+	"FOVIAL",
+	"COTRANS",
+	"CONTRIBUCION ESPECIAL",
+	"TRIBUTOS ESPECIALES",
+	"IMPUESTOS ESPECIFICOS",
 )
 
 _CAMPOS_CUENTA_VALIDACION: list[str] = [
@@ -245,9 +257,33 @@ PAPELES_CUENTA: tuple[PapelCuenta, ...] = (
 		obligatorio=False,
 	),
 	PapelCuenta(
+		clave="iva_percibido_por_pagar",
+		etiqueta="IVA percibido por pagar (1 %)",
+		campo="kf_cuenta_iva_percibido_por_pagar",
+		tipos_raiz=("Liability",),
+		account_type="Tax",
+		obligatorio=False,
+	),
+	PapelCuenta(
 		clave="retencion_renta_por_pagar",
 		etiqueta="Retención de renta por pagar",
 		campo="kf_cuenta_retencion_renta_por_pagar",
+		tipos_raiz=("Liability",),
+		account_type="Tax",
+		obligatorio=False,
+	),
+	PapelCuenta(
+		clave="renta_retenida_a_favor",
+		etiqueta="Renta retenida a favor",
+		campo="kf_cuenta_renta_retenida_a_favor",
+		tipos_raiz=("Asset",),
+		account_type="Tax",
+		obligatorio=False,
+	),
+	PapelCuenta(
+		clave="tributos_especiales_por_pagar",
+		etiqueta="Tributos especiales por pagar",
+		campo="kf_cuenta_tributos_especiales_por_pagar",
 		tipos_raiz=("Liability",),
 		account_type="Tax",
 		obligatorio=False,
@@ -884,6 +920,18 @@ def proponer_cuentas_enlace(cuentas: Iterable[Mapping[str, Any]]) -> dict[str, d
 		"Nombre con «RETENCION», «RETENIDO» o «RETENIDA» e «IVA» (Liability)",
 	)
 
+	propuestas["iva_percibido_por_pagar"] = _empaquetar_propuesta(
+		PAPELES_POR_CLAVE["iva_percibido_por_pagar"],
+		[
+			c
+			for c in pasivos
+			if _contiene_alguno(c.nombre_normalizado, _MARCADORES_PERCEPCION)
+			and _tiene_iva_propio_o_madre(c)
+			and not _contiene_alguno(c.nombre_normalizado, _EXCLUSIONES_IVA_PERCIBIDO_POR_PAGAR)
+		],
+		"Nombre con «PERCIBIDO», «PERCIBIDA» o «PERCEPCION» e «IVA» (Liability)",
+	)
+
 	# 3. Proveedores
 	propuestas["proveedores"] = _empaquetar_propuesta(
 		PAPELES_POR_CLAVE["proveedores"],
@@ -923,11 +971,35 @@ def proponer_cuentas_enlace(cuentas: Iterable[Mapping[str, Any]]) -> dict[str, d
 		"Nombre con «VENTA» (Income)",
 	)
 
-	# 8. Retención de renta por pagar
+	# 8. Retención de renta por pagar y renta retenida a favor
 	propuestas["retencion_renta_por_pagar"] = _empaquetar_propuesta(
 		PAPELES_POR_CLAVE["retencion_renta_por_pagar"],
 		[c for c in pasivos if "RETENCION" in c.nombre_normalizado and "RENTA" in c.nombre_normalizado],
 		"Nombre con «RETENCION» y «RENTA» (Liability)",
+	)
+
+	propuestas["renta_retenida_a_favor"] = _empaquetar_propuesta(
+		PAPELES_POR_CLAVE["renta_retenida_a_favor"],
+		[
+			c
+			for c in activos
+			if "RENTA" in c.nombre_normalizado
+			and _contiene_alguno(c.nombre_normalizado, _MARCADORES_RETENCION)
+		],
+		"Nombre con «RENTA» y «RETENIDA», «RETENIDO» o «RETENCION» (Asset)",
+	)
+
+	# 8b. Tributos especiales por pagar
+	propuestas["tributos_especiales_por_pagar"] = _empaquetar_propuesta(
+		PAPELES_POR_CLAVE["tributos_especiales_por_pagar"],
+		[
+			c
+			for c in pasivos
+			if _contiene_alguno(c.nombre_normalizado, _MARCADORES_TRIBUTOS_ESPECIALES)
+			and not _RE_PALABRA_IVA.search(c.nombre_normalizado)
+			and not _contiene_alguno(c.nombre_normalizado, _EXCLUSIONES_RETENCION_PERCEPCION)
+		],
+		"Nombre con «FOVIAL», «COTRANS», «CONTRIBUCION ESPECIAL», «TRIBUTOS ESPECIALES» o «IMPUESTOS ESPECIFICOS» (Liability)",
 	)
 
 	# 9. Pago a cuenta

@@ -24,6 +24,7 @@ from kontaflow_sv.bandeja.reglas import (
 )
 from kontaflow_sv.clasificacion.reglas import ORIGEN_SIN_CLASIFICAR, esta_clasificada
 from kontaflow_sv.factura_compra.reglas import formatear_lista_problemas_html
+from kontaflow_sv.ingesta.dte_venta import DOCTYPE_DTE_VENTA
 from kontaflow_sv.ingesta.servicio import _tiene_acceso
 from kontaflow_sv.libro_compras.consulta import MODO_DEFINITIVO, TIPOS_DTE
 from kontaflow_sv.libro_compras.exportacion import generar_libro_compras
@@ -284,23 +285,26 @@ def _calcular_totales_periodo(periodo: str) -> dict:
 	return calcular_totales_dte(filas)
 
 
-def _contar_contabilizados_sin_factura_valida(contabilizados: list[dict]) -> int:
-	"""Cuenta los DTE «Contabilizado» sin ``factura_compra`` o cuya factura no tiene ``docstatus = 1``."""
-	facturas_enlazadas = sorted({fila.factura_compra for fila in contabilizados if fila.factura_compra})
+def _contar_contabilizados_sin_factura_valida(
+	contabilizados: list[dict],
+	*,
+	campo: str = "factura_compra",
+	doctype_factura: str = "Purchase Invoice",
+) -> int:
+	"""Cuenta los DTE «Contabilizado» sin factura enlazada o cuya factura no tiene ``docstatus = 1``."""
+	facturas_enlazadas = sorted({fila.get(campo) for fila in contabilizados if fila.get(campo)})
 	facturas_validadas: set[str] = set()
 	if facturas_enlazadas:
 		facturas_validadas = set(
 			frappe.get_all(
-				"Purchase Invoice",
+				doctype_factura,
 				filters={"name": ["in", facturas_enlazadas], "docstatus": 1},
 				pluck="name",
 				limit_page_length=0,
 			)
 		)
 	return sum(
-		1
-		for fila in contabilizados
-		if not fila.factura_compra or fila.factura_compra not in facturas_validadas
+		1 for fila in contabilizados if not fila.get(campo) or fila.get(campo) not in facturas_validadas
 	)
 
 
@@ -384,6 +388,43 @@ def _verificar_periodo_interno(doc, nuevo_estado: str, *, bloquear_dte: bool = F
 		cantidad_dte_periodo = totales_periodo["cantidad_dte"]
 		iva_credito_periodo = totales_periodo["iva_credito"]
 
+	filas_venta = frappe.db.sql(
+		f"""
+		SELECT `name`, `estado`, `fuera_de_periodo`, `factura_venta`
+		FROM `tab{DOCTYPE_DTE_VENTA}`
+		WHERE `periodo` = %(periodo)s
+		ORDER BY `name` ASC{clausula_bloqueo}
+		""",
+		{"periodo": doc.name},
+		as_dict=True,
+	)
+	ventas_recibidos = 0
+	ventas_en_revision = 0
+	ventas_aprobados = 0
+	ventas_descartados = 0
+	ventas_fuera_de_periodo = 0
+	ventas_contabilizados = []
+	for fila_v in filas_venta:
+		estado_v = fila_v.estado
+		if estado_v == ESTADO_RECIBIDO:
+			ventas_recibidos += 1
+		elif estado_v == ESTADO_DTE_EN_REVISION:
+			ventas_en_revision += 1
+		elif estado_v == ESTADO_APROBADO:
+			ventas_aprobados += 1
+		elif estado_v == ESTADO_DESCARTADO:
+			ventas_descartados += 1
+		elif estado_v == ESTADO_CONTABILIZADO:
+			ventas_contabilizados.append(fila_v)
+		if estado_v != ESTADO_DESCARTADO and fila_v.fuera_de_periodo:
+			ventas_fuera_de_periodo += 1
+
+	ventas_contabilizados_sin_factura_valida = _contar_contabilizados_sin_factura_valida(
+		ventas_contabilizados,
+		campo="factura_venta",
+		doctype_factura="Sales Invoice",
+	)
+
 	bloqueos, avisos = evaluar_verificacion_periodo(
 		nuevo_estado,
 		recibidos=recibidos,
@@ -397,6 +438,12 @@ def _verificar_periodo_interno(doc, nuevo_estado: str, *, bloquear_dte: bool = F
 		iva_credito_libro=resumen["iva_credito"],
 		cantidad_dte_periodo=cantidad_dte_periodo,
 		iva_credito_periodo=iva_credito_periodo,
+		ventas_recibidos=ventas_recibidos,
+		ventas_en_revision=ventas_en_revision,
+		ventas_aprobados=ventas_aprobados,
+		ventas_contabilizados_sin_factura_valida=ventas_contabilizados_sin_factura_valida,
+		ventas_fuera_de_periodo=ventas_fuera_de_periodo,
+		ventas_descartados=ventas_descartados,
 	)
 	return {"bloqueos": bloqueos, "avisos": avisos, "resumen": resumen}
 
@@ -811,6 +858,105 @@ def _verificar_dte_descartados(periodo: str) -> dict:
 	}
 
 
+def _verificar_dte_venta_cargados(periodo: str) -> dict:
+	cantidad = frappe.db.count(
+		DOCTYPE_DTE_VENTA,
+		{"periodo": periodo, "estado": ["!=", ESTADO_DESCARTADO]},
+	)
+	return {
+		"clave": "dte_venta_cargados",
+		"etiqueta": "DTE de venta cargados",
+		"valor": cantidad,
+		"estado": "ok",
+	}
+
+
+def _verificar_dte_venta_por_revisar(periodo: str) -> dict:
+	cantidad = frappe.db.count(
+		DOCTYPE_DTE_VENTA,
+		{"periodo": periodo, "estado": ["in", list(ESTADOS_POR_REVISAR)]},
+	)
+	return {
+		"clave": "dte_venta_por_revisar",
+		"etiqueta": "DTE de venta por revisar",
+		"valor": cantidad,
+		"estado": "bloquea" if cantidad > 0 else "ok",
+	}
+
+
+def _verificar_dte_venta_aprobados_sin_contabilizar(periodo: str) -> dict:
+	cantidad = frappe.db.count(
+		DOCTYPE_DTE_VENTA,
+		{"periodo": periodo, "estado": ESTADO_APROBADO},
+	)
+	return {
+		"clave": "dte_venta_aprobados_sin_contabilizar",
+		"etiqueta": "DTE de venta aprobados sin contabilizar",
+		"valor": cantidad,
+		"estado": "bloquea" if cantidad > 0 else "ok",
+	}
+
+
+def _verificar_dte_venta_contabilizados_sin_factura_valida(periodo: str) -> dict:
+	contabilizados = frappe.get_all(
+		DOCTYPE_DTE_VENTA,
+		filters={"periodo": periodo, "estado": ESTADO_CONTABILIZADO},
+		fields=["factura_venta"],
+		limit_page_length=0,
+	)
+	cantidad = _contar_contabilizados_sin_factura_valida(
+		contabilizados,
+		campo="factura_venta",
+		doctype_factura="Sales Invoice",
+	)
+	return {
+		"clave": "dte_venta_contabilizados_sin_factura_valida",
+		"etiqueta": "DTE de venta contabilizados sin factura de venta validada",
+		"valor": cantidad,
+		"estado": "bloquea" if cantidad > 0 else "ok",
+	}
+
+
+def _verificar_dte_venta_con_advertencias(periodo: str) -> dict:
+	cantidad = frappe.db.sql(
+		f"SELECT COUNT(*) FROM `tab{DOCTYPE_DTE_VENTA}` "
+		"WHERE `periodo` = %(periodo)s AND `estado` != %(descartado)s AND IFNULL(`advertencias`, '') != ''",
+		{"periodo": periodo, "descartado": ESTADO_DESCARTADO},
+	)[0][0]
+	return {
+		"clave": "dte_venta_con_advertencias",
+		"etiqueta": "DTE de venta con advertencias",
+		"valor": int(cantidad),
+		"estado": "aviso" if cantidad > 0 else "ok",
+	}
+
+
+def _verificar_dte_venta_fuera_de_periodo(periodo: str) -> dict:
+	cantidad = frappe.db.count(
+		DOCTYPE_DTE_VENTA,
+		{"periodo": periodo, "fuera_de_periodo": 1, "estado": ["!=", ESTADO_DESCARTADO]},
+	)
+	return {
+		"clave": "dte_venta_fuera_de_periodo",
+		"etiqueta": "DTE de venta fuera de período",
+		"valor": cantidad,
+		"estado": "aviso" if cantidad > 0 else "ok",
+	}
+
+
+def _verificar_dte_venta_descartados(periodo: str) -> dict:
+	cantidad = frappe.db.count(
+		DOCTYPE_DTE_VENTA,
+		{"periodo": periodo, "estado": ESTADO_DESCARTADO},
+	)
+	return {
+		"clave": "dte_venta_descartados",
+		"etiqueta": "DTE de venta descartados",
+		"valor": cantidad,
+		"estado": "ok",
+	}
+
+
 VERIFICADORES_CHECKLIST: list[Callable[[str], dict]] = [
 	_verificar_dte_compra_cargados,
 	_verificar_dte_por_revisar,
@@ -820,6 +966,13 @@ VERIFICADORES_CHECKLIST: list[Callable[[str], dict]] = [
 	_verificar_dte_contabilizados_sin_factura_valida,
 	_verificar_dte_fuera_de_periodo,
 	_verificar_dte_descartados,
+	_verificar_dte_venta_cargados,
+	_verificar_dte_venta_por_revisar,
+	_verificar_dte_venta_aprobados_sin_contabilizar,
+	_verificar_dte_venta_contabilizados_sin_factura_valida,
+	_verificar_dte_venta_con_advertencias,
+	_verificar_dte_venta_fuera_de_periodo,
+	_verificar_dte_venta_descartados,
 ]
 
 

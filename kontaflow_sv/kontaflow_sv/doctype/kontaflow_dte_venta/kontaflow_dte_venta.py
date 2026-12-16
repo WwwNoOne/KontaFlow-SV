@@ -26,6 +26,7 @@ _CAMPOS_FLUJO = {
 	"periodo",
 	"fuera_de_periodo",
 	"cliente",
+	"factura_venta",
 	"bitacora",
 }
 
@@ -89,6 +90,11 @@ class KontaFlowDTEVenta(Document):
 					_("Un DTE de venta nuevo no puede registrarse con entradas en la bitácora."),
 					title=_("Bitácora no permitida"),
 				)
+			if self.get("factura_venta"):
+				frappe.throw(
+					_("Un DTE de venta nuevo no puede registrarse con una factura de venta enlazada."),
+					title=_("Factura no permitida"),
+				)
 			return
 
 		if self.estado not in ESTADOS_VALIDOS:
@@ -113,13 +119,15 @@ class KontaFlowDTEVenta(Document):
 				or (antes.periodo or "") != (self.periodo or "")
 				or bool(antes.fuera_de_periodo) != bool(self.fuera_de_periodo)
 				or (antes.cliente or "") != (self.cliente or "")
+				or (antes.factura_venta or "") != (self.factura_venta or "")
 				or _instantanea_bitacora(antes) != _instantanea_bitacora(self)
 			)
 			if cambio_flujo:
 				frappe.throw(
 					_(
-						"El estado, el período, el cliente y la bitácora del DTE de venta no se pueden "
-						"editar manualmente."
+						"El estado, el período, el cliente, la factura de venta y la bitácora del DTE de "
+						"venta solo se pueden cambiar mediante las acciones del flujo, no editándolos "
+						"manualmente."
 					),
 					title=_("Cambio no permitido"),
 				)

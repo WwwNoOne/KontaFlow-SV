@@ -273,6 +273,12 @@ def evaluar_verificacion_periodo(
 	iva_credito_libro: Decimal = _CERO,
 	cantidad_dte_periodo: int | None = None,
 	iva_credito_periodo: Decimal | None = None,
+	ventas_recibidos: int = 0,
+	ventas_en_revision: int = 0,
+	ventas_aprobados: int = 0,
+	ventas_contabilizados_sin_factura_valida: int = 0,
+	ventas_fuera_de_periodo: int = 0,
+	ventas_descartados: int = 0,
 ) -> tuple[list[str], list[str]]:
 	"""Evalúa las reglas puras de bloqueos y avisos para declarar o cerrar un período."""
 	if nuevo_estado not in (ESTADO_DECLARADO, ESTADO_CERRADO):
@@ -415,6 +421,92 @@ def evaluar_verificacion_periodo(
 
 	if cantidad_dte_libro == 0:
 		avisos.append(_("El libro de compras del período está vacío"))
+
+	ventas_sin_contabilizar = ventas_recibidos + ventas_en_revision + ventas_aprobados
+	if ventas_sin_contabilizar > 0:
+		partes_ventas: list[str] = []
+		if ventas_recibidos == 1:
+			partes_ventas.append(_("1 recibido"))
+		elif ventas_recibidos > 1:
+			partes_ventas.append(_("{0} recibidos").format(ventas_recibidos))
+		if ventas_en_revision == 1:
+			partes_ventas.append(_("1 en revisión"))
+		elif ventas_en_revision > 1:
+			partes_ventas.append(_("{0} en revisión").format(ventas_en_revision))
+		if ventas_aprobados == 1:
+			partes_ventas.append(_("1 aprobado"))
+		elif ventas_aprobados > 1:
+			partes_ventas.append(_("{0} aprobados").format(ventas_aprobados))
+		detalle_ventas = ", ".join(partes_ventas)
+		if ventas_sin_contabilizar == 1:
+			if es_cierre:
+				bloqueos.append(
+					_(
+						"Hay 1 DTE de venta sin contabilizar en el período ({0}). "
+						"Contabilícelo o descártelo antes de cerrar el período."
+					).format(detalle_ventas)
+				)
+			else:
+				bloqueos.append(
+					_(
+						"Hay 1 DTE de venta sin contabilizar en el período ({0}). "
+						"Contabilícelo o descártelo antes de declarar el período."
+					).format(detalle_ventas)
+				)
+		else:
+			if es_cierre:
+				bloqueos.append(
+					_(
+						"Hay {0} DTE de venta sin contabilizar en el período ({1}). "
+						"Contabilícelos o descártelos antes de cerrar el período."
+					).format(ventas_sin_contabilizar, detalle_ventas)
+				)
+			else:
+				bloqueos.append(
+					_(
+						"Hay {0} DTE de venta sin contabilizar en el período ({1}). "
+						"Contabilícelos o descártelos antes de declarar el período."
+					).format(ventas_sin_contabilizar, detalle_ventas)
+				)
+
+	if ventas_contabilizados_sin_factura_valida == 1:
+		if es_cierre:
+			bloqueos.append(
+				_(
+					"Hay 1 DTE de venta contabilizado sin factura de venta validada; "
+					"revíselo antes de cerrar el período."
+				)
+			)
+		else:
+			bloqueos.append(
+				_(
+					"Hay 1 DTE de venta contabilizado sin factura de venta validada; "
+					"revíselo antes de declarar el período."
+				)
+			)
+	elif ventas_contabilizados_sin_factura_valida > 1:
+		if es_cierre:
+			bloqueos.append(
+				_(
+					"Hay {0} DTE de venta contabilizados sin factura de venta validada; "
+					"revíselos antes de cerrar el período."
+				).format(ventas_contabilizados_sin_factura_valida)
+			)
+		else:
+			bloqueos.append(
+				_(
+					"Hay {0} DTE de venta contabilizados sin factura de venta validada; "
+					"revíselos antes de declarar el período."
+				).format(ventas_contabilizados_sin_factura_valida)
+			)
+
+	if ventas_fuera_de_periodo > 0:
+		avisos.append(_("{0} DTE de venta fuera de período").format(ventas_fuera_de_periodo))
+
+	if ventas_descartados == 1:
+		avisos.append(_("1 DTE de venta descartado"))
+	elif ventas_descartados > 1:
+		avisos.append(_("{0} DTE de venta descartados").format(ventas_descartados))
 
 	return bloqueos, avisos
 

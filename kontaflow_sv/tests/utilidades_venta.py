@@ -444,3 +444,103 @@ def construir_fex_v3(
 		"selloRecibido": "2026ABCDEF0123456789ABCDEF0123456789ABCD",
 	}
 	return a_json(_aplicar_cambios(doc, cambios))
+
+
+def construir_ccf_venta_con_percepcion_y_retenciones(
+	n: int = 102,
+	emisor_nit: str = NIT_EMPRESA_A,
+	*,
+	receptor_nit: str = NIT_CLIENTE,
+	fecha: str = "2026-09-05",
+	**cambios,
+) -> str:
+	"""CCF v3 de venta coherente al centavo con percepción 1 %, retención IVA 1 % y renta retenida."""
+	base_cambios = {
+		"cuerpoDocumento": [
+			{
+				"numItem": 1,
+				"tipoItem": 1,
+				"codigo": "A-1",
+				"descripcion": "Servicio gravado de prueba",
+				"cantidad": D("1"),
+				"uniMedida": 59,
+				"precioUni": D("200.00"),
+				"montoDescu": D("0"),
+				"ventaNoSuj": D("0"),
+				"ventaExenta": D("0"),
+				"ventaGravada": D("200.00"),
+				"tributos": ["20"],
+				"noGravado": D("0"),
+				"psv": D("0"),
+				"numeroDocumento": None,
+				"codTributo": None,
+			}
+		],
+		"resumen.totalGravada": D("200.00"),
+		"resumen.subTotalVentas": D("200.00"),
+		"resumen.subTotal": D("200.00"),
+		"resumen.tributos": [
+			{"codigo": "20", "descripcion": "Impuesto al Valor Agregado 13%", "valor": D("26.00")}
+		],
+		"resumen.ivaPerci1": D("2.00"),
+		"resumen.ivaRete1": D("2.00"),
+		"resumen.reteRenta": D("20.00"),
+		"resumen.montoTotalOperacion": D("226.00"),
+		"resumen.totalPagar": D("206.00"),
+		"resumen.totalLetras": "DOSCIENTOS SEIS 00/100 DÓLARES",
+	}
+	base_cambios.update(cambios)
+	return construir_ccf_venta(
+		n,
+		emisor_nit,
+		receptor_nit=receptor_nit,
+		version_dte=3,
+		fecha=fecha,
+		**base_cambios,
+	)
+
+
+def construir_fe_v2_con_fovial_y_cotrans(
+	n: int = 106,
+	emisor_nit: str = NIT_EMPRESA_A,
+	*,
+	fecha: str = "2026-09-09",
+	**cambios,
+) -> str:
+	"""FE v2 coherente al centavo con tributos FOVIAL (D1) y COTRANS (C8) en ``resumen.tributos``."""
+	base_cambios = {
+		"cuerpoDocumento": [
+			{
+				"numItem": 1,
+				"tipoItem": 1,
+				"numeroDocumento": None,
+				"cantidad": D("1"),
+				"codigo": "COMB-001",
+				"codTributo": None,
+				"uniMedida": 59,
+				"descripcion": "Combustible de prueba con IVA incluido",
+				"precioUni": D("45.20"),
+				"montoDescu": D("0"),
+				"ventaNoSuj": D("0"),
+				"ventaExenta": D("0"),
+				"ventaGravada": D("45.20"),
+				"tributos": ["D1", "C8"],
+				"psv": D("0"),
+				"noGravado": D("0"),
+				"ivaItem": D("5.20"),
+			}
+		],
+		"resumen.totalGravada": D("45.20"),
+		"resumen.subTotalVentas": D("45.20"),
+		"resumen.subTotal": D("45.20"),
+		"resumen.totalIva": D("5.20"),
+		"resumen.tributos": [
+			{"codigo": "D1", "descripcion": "FOVIAL ($0.20 Ctvs. por galón)", "valor": D("2.00")},
+			{"codigo": "C8", "descripcion": "COTRANS ($0.10 Ctvs. por galón)", "valor": D("1.00")},
+		],
+		"resumen.montoTotalOperacion": D("48.20"),
+		"resumen.totalPagar": D("48.20"),
+		"resumen.totalLetras": "CUARENTA Y OCHO 20/100 DÓLARES",
+	}
+	base_cambios.update(cambios)
+	return construir_fe_v2(n, emisor_nit, fecha=fecha, **base_cambios)

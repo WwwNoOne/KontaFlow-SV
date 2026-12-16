@@ -39,6 +39,8 @@ from kontaflow_sv.ingesta.dte_compra import (
 	normalizar_codigo_generacion,
 )
 
+DOCTYPE_DTE_VENTA = "KontaFlow DTE Venta"
+
 TIPO_FE = "01"
 TIPO_CCF = TIPO_DTE
 TIPO_NC = "05"
