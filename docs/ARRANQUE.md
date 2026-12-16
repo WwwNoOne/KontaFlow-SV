@@ -27,7 +27,7 @@ Antes, el 2026-12-10: KF-09 (`c4ee068`), KF-10.1 (`1b0576a`), KF-10.2 (`d5b098d`
    - Quedan tres empresas ficticias, una por tamaño de contribuyente: Gasolinera (mediano), Tienda (otro, pequeña) y Carnitas (grande, con inventario perpetuo).
    - Cada una tiene su propio catálogo y su clasificación por defecto Q/R/S/T. Las tres se dieron de alta desde la página «Alta de empresa SV» en el navegador (Playwright), con 7 de 7 pasos.
    - Detalle, catálogos y capturas en `KF_Workspace/demo/` (`GUION_DEMO.md`, fuera del repo). Todavía no tienen DTE cargados.
-   - **Hallazgos del alta, resueltos en KF-M4** (ver «KF-M4 · Entrega y revisión»):
+   - **Hallazgos del alta, resueltos en KF-M4** (`6159cf4`; ver «KF-M4 · Entrega y revisión»):
      - (a) Con `bench serve` y sin worker, cada alta con catálogo deja unos 200 trabajos `delete_dynamic_links`. Al pasar de 600 en la cola compartida, guardar la empresa falla («Demasiados trabajos en segundo plano en cola»). En la demo hace falta un worker. `kf.localhost` acumula 450 trabajos sin procesar.
      - (b) En el paso 3 no se proponen «IVA percibido (1 %)» ni «IVA retenido a favor (1 %)» aunque existan cuentas con esos nombres. Si no se asignan a mano, las plantillas de percepción y retención se omiten en silencio, con solo una advertencia.
      - (c) La ficha del paso 1 muestra los códigos del catálogo (`CAT-019-47300`, `CAT-012-06`) en lugar de su descripción.
@@ -211,6 +211,11 @@ Sale de la [auditoría de módulos e interfaces](AUDITORIA_MODULOS_E_INTERFACES.
 - libros de compras y de ventas del período, y anexos 1, 2, 3 y 5 descargados;
 - todo cuadrando al centavo, con permisos por empresa y el período cerrado.
 
+**Decisiones de la persona responsable (2026-12-16):**
+1. **Primero se termina todo lo de la demo** (fases 2, 3 y 4), una tarea a la vez, en este equipo.
+2. **Después de la demo, el resto se separa en dos áreas** que se trabajan en paralelo: una en este equipo y otra en un segundo equipo de la persona responsable, con su propio sistema de prueba. El reparto se decide al terminar la demo; cada área en su rama, integrada en `main` tras su doble revisión.
+3. **Empresa de trabajo** (idea del 2026-12-16, entra en KF-29): modelo híbrido ya decidido el 2026-11-30 (la administración ve todas las empresas; cada contador, solo las suyas) más una franja fija con la empresa y el mes en curso («Gasolinera, S.A. de C.V. · noviembre 2026 · Cambiar»), y las pantallas abiertas ya filtradas por esa empresa. No se adelanta: va después del flujo contable.
+
 **Después de la demo:** KF-14.2 (anexo 7 y siguientes, F-930, F-14), KF-12 (01 y 07 recibidos), KF-22 (sugerencias y atajos), KF-18 (estados financieros), KF-20 (cobros y pagos), KF-19 (inventario), emisión por pasarela y KF-15 (VPS).
 
 **Correcciones del orquestador a la auditoría** (verificadas contra el código y los esquemas):
@@ -316,7 +321,7 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
 
-### KF-M4 · Entrega y revisión · 2026-12-16
+### KF-M4 · Entrega y revisión · 2026-12-16 · publicada (`6159cf4`)
 
 **Ejecutor:** Gemini (`gemini-4-neon-medium`), dos iteraciones. Encargo [`KF-M4.md`](encargos/KF-M4.md): hallazgos del alta de las tres empresas de `demo.localhost`.
 
