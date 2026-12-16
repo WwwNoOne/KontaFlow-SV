@@ -398,19 +398,68 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 				return;
 			}
 			const doc = res?.message || {};
+			const campos_catalogo = [
+				"kf_tipo_documento",
+				"kf_actividad_economica",
+				"kf_departamento",
+				"kf_municipio",
+				"kf_distrito",
+			];
+			const nombres_catalogo = [...new Set(campos_catalogo.map((c) => doc[c]).filter(Boolean))];
+			const etiquetas_catalogo = {};
+			if (nombres_catalogo.length) {
+				const registros = await new Promise((resolve) =>
+					frappe.call({
+						method: "frappe.desk.reportview.get_list",
+						type: "GET",
+						silent: true,
+						args: {
+							doctype: "KontaFlow Catalogo Hacienda",
+							filters: { name: ["in", nombres_catalogo] },
+							fields: ["name", "codigo", "descripcion"],
+							limit: nombres_catalogo.length,
+						},
+						callback: (r) => resolve(r?.message || []),
+						error: () => resolve([]),
+						// Algunos manejadores de request.js (p. ej. 403 con «Not permitted») no llaman a
+						// `error`; `always` se ejecuta siempre y, tras un éxito, el segundo resolve se ignora.
+						always: () => resolve([]),
+					})
+				);
+				if (this.company !== empresa || this.paso_activo !== "empresa") {
+					return;
+				}
+				for (const reg of registros) {
+					const codigo = reg.codigo ? String(reg.codigo).trim() : "";
+					const descripcion = reg.descripcion ? String(reg.descripcion).trim() : "";
+					if (codigo && descripcion) {
+						etiquetas_catalogo[reg.name] = `${codigo} · ${descripcion}`;
+					} else if (descripcion || codigo) {
+						etiquetas_catalogo[reg.name] = descripcion || codigo;
+					}
+				}
+			}
+			const valor_catalogo = (campo) => {
+				const valor = doc[campo];
+				if (!valor) {
+					return "—";
+				}
+				return etiquetas_catalogo[valor] || valor;
+			};
+
 			const filas = [
 				[__("Nombre de la empresa"), doc.company_name || empresa],
 				[__("Abreviatura"), doc.abbr || "—"],
 				[__("País"), doc.country || "—"],
 				[__("Moneda por defecto"), doc.default_currency || "—"],
 				[__("NIT / DUI (Tax ID)"), doc.tax_id || "—"],
-				[__("Tipo de documento de identificación"), doc.kf_tipo_documento || "—"],
+				[__("Tipo de documento de identificación"), valor_catalogo("kf_tipo_documento")],
 				[__("NRC"), doc.kf_nrc || "—"],
-				[__("Actividad económica"), doc.kf_actividad_economica || "—"],
+				[__("Actividad económica"), valor_catalogo("kf_actividad_economica")],
 				[__("Tipo de contribuyente"), doc.kf_tipo_contribuyente || "—"],
-				[__("Departamento"), doc.kf_departamento || "—"],
-				[__("Municipio"), doc.kf_municipio || "—"],
-				[__("Distrito"), doc.kf_distrito || "—"],
+				[__("Departamento"), valor_catalogo("kf_departamento")],
+				[__("Municipio"), valor_catalogo("kf_municipio")],
+				[__("Distrito"), valor_catalogo("kf_distrito")],
 				[__("Lleva inventario"), doc.enable_perpetual_inventory ? __("Sí") : __("No")],
 			];
 

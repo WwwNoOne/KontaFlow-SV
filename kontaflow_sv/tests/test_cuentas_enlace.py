@@ -1111,6 +1111,346 @@ class TestPropuestaCuentasEnlace(unittest.TestCase):
 			prop_directo["iva_pendiente_aplicar"]["propuesta"], "110602 - PENDIENTE POR APLICAR - EMP"
 		)
 
+	def test_propuesta_papeles_iva_1_por_ciento_y_renta_no_se_cruzan(self):
+		"""Detecta ausencia o cruce en las reglas de ``iva_percibido``, ``iva_retenido`` y ``retencion_iva_por_pagar``."""
+		cuentas = [
+			{
+				"name": "1107 - IMPUESTOS POR RECUPERAR - EMP",
+				"account_number": "1107",
+				"account_name": "IMPUESTOS POR RECUPERAR",
+				"root_type": "Asset",
+				"is_group": 1,
+			},
+			{
+				"name": "110701 - IVA PERCIBIDO - EMP",
+				"account_number": "110701",
+				"account_name": "IVA PERCIBIDO",
+				"parent_account": "1107 - IMPUESTOS POR RECUPERAR - EMP",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+			{
+				"name": "110702 - IVA RETENIDO - EMP",
+				"account_number": "110702",
+				"account_name": "IVA RETENIDO",
+				"parent_account": "1107 - IMPUESTOS POR RECUPERAR - EMP",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+			{
+				"name": "210401 - RETENCION IVA 1% A TERCEROS POR PAGAR - EMP",
+				"account_number": "210401",
+				"account_name": "RETENCION IVA 1% A TERCEROS POR PAGAR",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "210402 - RETENCION DE RENTA POR PAGAR - EMP",
+				"account_number": "210402",
+				"account_name": "RETENCION DE RENTA POR PAGAR",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+
+		self.assertEqual(prop["iva_percibido"]["propuesta"], "110701 - IVA PERCIBIDO - EMP")
+		self.assertEqual(prop["iva_percibido"]["candidatos"], ["110701 - IVA PERCIBIDO - EMP"])
+		self.assertEqual(prop["iva_retenido"]["propuesta"], "110702 - IVA RETENIDO - EMP")
+		self.assertEqual(prop["iva_retenido"]["candidatos"], ["110702 - IVA RETENIDO - EMP"])
+		self.assertEqual(
+			prop["retencion_iva_por_pagar"]["propuesta"],
+			"210401 - RETENCION IVA 1% A TERCEROS POR PAGAR - EMP",
+		)
+		self.assertEqual(
+			prop["retencion_iva_por_pagar"]["candidatos"],
+			["210401 - RETENCION IVA 1% A TERCEROS POR PAGAR - EMP"],
+		)
+		self.assertEqual(
+			prop["retencion_renta_por_pagar"]["propuesta"],
+			"210402 - RETENCION DE RENTA POR PAGAR - EMP",
+		)
+		self.assertEqual(
+			prop["retencion_renta_por_pagar"]["candidatos"],
+			["210402 - RETENCION DE RENTA POR PAGAR - EMP"],
+		)
+
+	def test_iva_percibido_hereda_iva_de_madre_directa_y_rechaza_sin_iva(self):
+		"""Detecta quitar ``_tiene_iva_propio_o_madre`` o romper la herencia de IVA en ``iva_percibido``."""
+		cuentas_con_madre_iva = [
+			{
+				"name": "1106 - IVA POR RECUPERAR - EMP",
+				"account_number": "1106",
+				"account_name": "IVA POR RECUPERAR",
+				"root_type": "Asset",
+				"is_group": 1,
+			},
+			{
+				"name": "110601 - PERCIBIDO - EMP",
+				"account_number": "110601",
+				"account_name": "PERCIBIDO",
+				"parent_account": "1106 - IVA POR RECUPERAR - EMP",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+		]
+		prop_con_iva = proponer_cuentas_enlace(cuentas_con_madre_iva)
+		self.assertEqual(prop_con_iva["iva_percibido"]["propuesta"], "110601 - PERCIBIDO - EMP")
+		self.assertEqual(prop_con_iva["iva_percibido"]["candidatos"], ["110601 - PERCIBIDO - EMP"])
+
+		cuentas_sin_madre_iva = [
+			{
+				"name": "1107 - IMPUESTOS POR RECUPERAR - EMP",
+				"account_number": "1107",
+				"account_name": "IMPUESTOS POR RECUPERAR",
+				"root_type": "Asset",
+				"is_group": 1,
+			},
+			{
+				"name": "110701 - PERCIBIDO - EMP",
+				"account_number": "110701",
+				"account_name": "PERCIBIDO",
+				"parent_account": "1107 - IMPUESTOS POR RECUPERAR - EMP",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+		]
+		prop_sin_iva = proponer_cuentas_enlace(cuentas_sin_madre_iva)
+		self.assertIsNone(prop_sin_iva["iva_percibido"]["propuesta"])
+		self.assertEqual(prop_sin_iva["iva_percibido"]["candidatos"], [])
+
+	def test_dos_cuentas_iva_percibido_devuelven_candidatos_sin_propuesta(self):
+		"""Detecta proponer una cuenta cuando hay más de un candidato en ``iva_percibido``."""
+		cuentas = [
+			{
+				"name": "110701 - IVA PERCIBIDO LOCAL - EMP",
+				"account_number": "110701",
+				"account_name": "IVA PERCIBIDO LOCAL",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+			{
+				"name": "110702 - PERCEPCION DE IVA IMPORTACIONES - EMP",
+				"account_number": "110702",
+				"account_name": "PERCEPCION DE IVA IMPORTACIONES",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+		self.assertIsNone(prop["iva_percibido"]["propuesta"])
+		self.assertEqual(
+			prop["iva_percibido"]["candidatos"],
+			[
+				"110701 - IVA PERCIBIDO LOCAL - EMP",
+				"110702 - PERCEPCION DE IVA IMPORTACIONES - EMP",
+			],
+		)
+
+	def test_negativo_retencion_de_renta_en_activo_no_es_iva_retenido(self):
+		"""Detecta quitar la exclusión «RENTA» de ``iva_retenido`` (con madre IVA para aislar el motivo)."""
+		cuentas = [
+			{
+				"name": "1106 - IVA Y RETENCIONES - EMP",
+				"account_number": "1106",
+				"account_name": "IVA Y RETENCIONES",
+				"root_type": "Asset",
+				"is_group": 1,
+			},
+			{
+				"name": "110601 - RETENCION DE RENTA - EMP",
+				"account_number": "110601",
+				"account_name": "RETENCION DE RENTA",
+				"parent_account": "1106 - IVA Y RETENCIONES - EMP",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+		self.assertIsNone(prop["iva_retenido"]["propuesta"])
+		self.assertEqual(prop["iva_retenido"]["candidatos"], [])
+
+	def test_negativo_iva_percibido_por_pagar_en_activo_no_es_iva_percibido(self):
+		"""Detecta quitar la exclusión «POR PAGAR» de ``iva_percibido``."""
+		cuentas = [
+			{
+				"name": "110701 - IVA PERCIBIDO POR PAGAR - EMP",
+				"account_number": "110701",
+				"account_name": "IVA PERCIBIDO POR PAGAR",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+		self.assertIsNone(prop["iva_percibido"]["propuesta"])
+		self.assertEqual(prop["iva_percibido"]["candidatos"], [])
+
+	def test_negativo_iva_retenido_a_terceros_en_activo_no_es_iva_retenido(self):
+		"""Detecta quitar la exclusión «TERCEROS» de ``iva_retenido``."""
+		cuentas = [
+			{
+				"name": "110701 - IVA RETENIDO A TERCEROS - EMP",
+				"account_number": "110701",
+				"account_name": "IVA RETENIDO A TERCEROS",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+		self.assertIsNone(prop["iva_retenido"]["propuesta"])
+		self.assertEqual(prop["iva_retenido"]["candidatos"], [])
+
+	def test_negativo_retencion_renta_con_iva_en_pasivo_no_es_retencion_iva_por_pagar(self):
+		"""Detecta quitar la exclusión «RENTA» de ``retencion_iva_por_pagar``."""
+		cuentas = [
+			{
+				"name": "2104 - IVA Y RETENCIONES POR PAGAR - EMP",
+				"account_number": "2104",
+				"account_name": "IVA Y RETENCIONES POR PAGAR",
+				"root_type": "Liability",
+				"is_group": 1,
+			},
+			{
+				"name": "210401 - RETENCION DE RENTA POR PAGAR - EMP",
+				"account_number": "210401",
+				"account_name": "RETENCION DE RENTA POR PAGAR",
+				"parent_account": "2104 - IVA Y RETENCIONES POR PAGAR - EMP",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+		self.assertIsNone(prop["retencion_iva_por_pagar"]["propuesta"])
+		self.assertEqual(prop["retencion_iva_por_pagar"]["candidatos"], [])
+		self.assertEqual(
+			prop["retencion_renta_por_pagar"]["propuesta"],
+			"210401 - RETENCION DE RENTA POR PAGAR - EMP",
+		)
+
+	def test_negativo_cuentas_de_grupo_iva_1_por_ciento_nunca_se_proponen(self):
+		"""Detecta permitir cuentas de grupo (``is_group=1``) en los papeles del 1 %."""
+		cuentas = [
+			{
+				"name": "110701 - IVA PERCIBIDO - EMP",
+				"account_number": "110701",
+				"account_name": "IVA PERCIBIDO",
+				"root_type": "Asset",
+				"is_group": 1,
+			},
+			{
+				"name": "110702 - IVA RETENIDO - EMP",
+				"account_number": "110702",
+				"account_name": "IVA RETENIDO",
+				"root_type": "Asset",
+				"is_group": 1,
+			},
+			{
+				"name": "210401 - RETENCION IVA 1% POR PAGAR - EMP",
+				"account_number": "210401",
+				"account_name": "RETENCION IVA 1% POR PAGAR",
+				"root_type": "Liability",
+				"is_group": 1,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+		for clave in ("iva_percibido", "iva_retenido", "retencion_iva_por_pagar"):
+			self.assertIsNone(prop[clave]["propuesta"])
+			self.assertEqual(prop[clave]["candidatos"], [])
+
+	def test_negativo_iva_retenido_en_pasivo_no_es_iva_retenido_pero_si_retencion_iva_por_pagar(self):
+		"""Detecta que ``iva_retenido`` recorra pasivos en lugar de limitarse a ``activos``."""
+		cuentas = [
+			{
+				"name": "210401 - IVA RETENIDO - EMP",
+				"account_number": "210401",
+				"account_name": "IVA RETENIDO",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+		self.assertIsNone(prop["iva_retenido"]["propuesta"])
+		self.assertEqual(prop["iva_retenido"]["candidatos"], [])
+		self.assertEqual(prop["retencion_iva_por_pagar"]["propuesta"], "210401 - IVA RETENIDO - EMP")
+		self.assertEqual(prop["retencion_iva_por_pagar"]["candidatos"], ["210401 - IVA RETENIDO - EMP"])
+
+	def test_negativo_iva_percibido_y_retenido_en_activo_no_se_propone_en_ninguno(self):
+		"""Detecta quitar las exclusiones cruzadas entre ``iva_percibido`` e ``iva_retenido``."""
+		cuentas = [
+			{
+				"name": "110701 - IVA PERCIBIDO Y RETENIDO - EMP",
+				"account_number": "110701",
+				"account_name": "IVA PERCIBIDO Y RETENIDO",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+		self.assertIsNone(prop["iva_percibido"]["propuesta"])
+		self.assertEqual(prop["iva_percibido"]["candidatos"], [])
+		self.assertIsNone(prop["iva_retenido"]["propuesta"])
+		self.assertEqual(prop["iva_retenido"]["candidatos"], [])
+
+	def test_negativo_iva_credito_fiscal_retenido_no_es_candidata_de_iva_retenido(self):
+		"""Detecta quitar los marcadores de ``_MARCADORES_IVA_CREDITO`` de ``_EXCLUSIONES_IVA_RETENIDO``."""
+		cuentas = [
+			{
+				"name": "110601 - IVA CREDITO FISCAL RETENIDO - EMP",
+				"account_number": "110601",
+				"account_name": "IVA CREDITO FISCAL RETENIDO",
+				"root_type": "Asset",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+		self.assertIsNone(prop["iva_retenido"]["propuesta"])
+		self.assertEqual(prop["iva_retenido"]["candidatos"], [])
+
+	def test_negativo_retenciones_laborales_bajo_iva_no_son_retencion_iva_por_pagar(self):
+		"""Detecta quitar las exclusiones laborales (ISSS, AFP, etc.) de ``_EXCLUSIONES_RETENCION_IVA_POR_PAGAR``."""
+		cuentas = [
+			{
+				"name": "2104 - IVA Y RETENCIONES - EMP",
+				"account_number": "2104",
+				"account_name": "IVA Y RETENCIONES",
+				"root_type": "Liability",
+				"is_group": 1,
+			},
+			{
+				"name": "210401 - RETENCIONES ISSS - EMP",
+				"account_number": "210401",
+				"account_name": "RETENCIONES ISSS",
+				"parent_account": "2104 - IVA Y RETENCIONES - EMP",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "210402 - RETENCIONES AFP - EMP",
+				"account_number": "210402",
+				"account_name": "RETENCIONES AFP",
+				"parent_account": "2104 - IVA Y RETENCIONES - EMP",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+			{
+				"name": "210403 - RETENCION IVA 1% A TERCEROS - EMP",
+				"account_number": "210403",
+				"account_name": "RETENCION IVA 1% A TERCEROS",
+				"parent_account": "2104 - IVA Y RETENCIONES - EMP",
+				"root_type": "Liability",
+				"is_group": 0,
+			},
+		]
+		prop = proponer_cuentas_enlace(cuentas)
+		self.assertEqual(
+			prop["retencion_iva_por_pagar"]["propuesta"],
+			"210403 - RETENCION IVA 1% A TERCEROS - EMP",
+		)
+		self.assertEqual(
+			prop["retencion_iva_por_pagar"]["candidatos"],
+			["210403 - RETENCION IVA 1% A TERCEROS - EMP"],
+		)
+
 
 class TestValidacionCuentasEnlace(unittest.TestCase):
 	def setUp(self):

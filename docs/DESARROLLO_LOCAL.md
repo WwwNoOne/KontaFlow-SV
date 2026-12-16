@@ -323,6 +323,57 @@ bench start       # servidor de desarrollo (no se ejecutó en KF-01)
 
 Sitio: `http://kf.localhost:8000`, usuario `Administrator`, contraseña `admin_dev_kf`. No se probó `bench start` ni el acceso web.
 
+### Cola de trabajos en segundo plano (worker)
+
+`bench serve` sirve la web, pero **no procesa la cola de trabajos** (RQ en Valkey, puerto 11000). Esa cola es compartida por todos los sitios del bench (`kf.localhost`, `demo.localhost`…). Frappe rechaza encolar cuando la cola pasa de su límite, que es 500 más 50 por sitio. Entonces falla cualquier guardado que encole algo, con el mensaje «Demasiados trabajos en segundo plano en cola (N)». En producción (VPS, KF-15) los workers los gestiona el supervisor y esto no ocurre.
+
+**Qué la llena.** Cada documento borrado encola un `delete_dynamic_links`, salvo en pruebas, instalación o migración, donde se ejecuta en el momento. Por eso:
+- el alta de una empresa con catálogo deja unos 200 trabajos, uno por cada cuenta por defecto de ERPNext que reemplaza el importador;
+- borrar una empresa con sus transacciones deja otros tantos.
+
+Pasó el 2026-12-16 en `demo.localhost`: a la tercera alta seguida, guardar las cuentas de enlace falló.
+
+**Ver cuántos trabajos hay**, por sitio y método:
+
+```bash
+cd ~/frappe-kf/kf-bench/sites
+../env/bin/python - <<'PY'
+import frappe
+from collections import Counter
+from frappe.utils.background_jobs import get_queues
+frappe.init(site="kf.localhost", sites_path=".")
+frappe.connect()
+for q in get_queues():
+    jobs = q.get_jobs()
+    print(q.name, len(jobs), Counter((j.kwargs or {}).get("site") for j in jobs))
+PY
+```
+
+**Para una demo, o para varias altas seguidas**, levanta un worker en otra terminal, junto a `bench serve`:
+
+```bash
+cd ~/frappe-kf/kf-bench
+~/frappe-kf/tools/venv/bin/bench worker
+```
+
+El worker procesa los trabajos de **todos** los sitios, también los acumulados de `kf.localhost`, que incluyen `create_contact` de usuarios de prueba. Si no quieres tocar otros sitios, ejecuta solo los de uno (en el ejemplo, `demo.localhost`) sin worker:
+
+```bash
+cd ~/frappe-kf/kf-bench/sites
+../env/bin/python - <<'PY'
+import frappe
+from frappe.utils.background_jobs import get_queues
+frappe.init(site="demo.localhost", sites_path=".")
+frappe.connect()
+pendientes = [(q, j) for q in get_queues() for j in q.get_jobs() if (j.kwargs or {}).get("site") == "demo.localhost"]
+frappe.destroy()
+for q, j in pendientes:
+    q.remove(j)
+    j.perform()   # cada trabajo abre y cierra su propio contexto del sitio
+print(len(pendientes), "trabajos ejecutados")
+PY
+```
+
 ## KF-04.3 · Vista previa del Libro de Compras en Desk
 
 Usa un sitio de desarrollo con el asistente inicial de Frappe y ERPNext completado.
@@ -889,4 +940,4 @@ Pasos:
 
 Mientras el alta no esté completa, el formulario de la empresa muestra arriba el aviso **«Alta SV: N de 7 pasos · Continuar»**, que abre la página con la empresa ya elegida.
 
-Para probar la página en local, `bench serve --port 8000` basta. Los errores de `socket.io` en la consola del navegador son normales, porque ese servidor no levanta socket.io.
+Para probar la página en local, `bench serve --port 8000` basta. Los errores de `socket.io` en la consola del navegador son normales, porque ese servidor no levanta socket.io. Para dar de alta varias empresas seguidas hace falta además un worker o vaciar la cola del sitio: cada alta con catálogo encola unos 200 trabajos (ver «Cola de trabajos en segundo plano (worker)» en «Arranque diario»).

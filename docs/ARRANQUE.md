@@ -27,7 +27,7 @@ Antes, el 2026-12-10: KF-09 (`c4ee068`), KF-10.1 (`1b0576a`), KF-10.2 (`d5b098d`
    - Quedan tres empresas ficticias, una por tamaño de contribuyente: Gasolinera (mediano), Tienda (otro, pequeña) y Carnitas (grande, con inventario perpetuo).
    - Cada una tiene su propio catálogo y su clasificación por defecto Q/R/S/T. Las tres se dieron de alta desde la página «Alta de empresa SV» en el navegador (Playwright), con 7 de 7 pasos.
    - Detalle, catálogos y capturas en `KF_Workspace/demo/` (`GUION_DEMO.md`, fuera del repo). Todavía no tienen DTE cargados.
-   - **Hallazgos del alta**, para KF-M o KF-29:
+   - **Hallazgos del alta, resueltos en KF-M4** (ver «KF-M4 · Entrega y revisión»):
      - (a) Con `bench serve` y sin worker, cada alta con catálogo deja unos 200 trabajos `delete_dynamic_links`. Al pasar de 600 en la cola compartida, guardar la empresa falla («Demasiados trabajos en segundo plano en cola»). En la demo hace falta un worker. `kf.localhost` acumula 450 trabajos sin procesar.
      - (b) En el paso 3 no se proponen «IVA percibido (1 %)» ni «IVA retenido a favor (1 %)» aunque existan cuentas con esos nombres. Si no se asignan a mano, las plantillas de percepción y retención se omiten en silencio, con solo una advertencia.
      - (c) La ficha del paso 1 muestra los códigos del catálogo (`CAT-019-47300`, `CAT-012-06`) en lugar de su descripción.
@@ -315,6 +315,33 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
+
+### KF-M4 · Entrega y revisión · 2026-12-16
+
+**Ejecutor:** Gemini (`gemini-4-neon-medium`), dos iteraciones. Encargo [`KF-M4.md`](encargos/KF-M4.md): hallazgos del alta de las tres empresas de `demo.localhost`.
+
+**Entrega.**
+- (b) Tres reglas nuevas en `proponer_cuentas_enlace`, que solo proponen con un único candidato:
+  - `iva_percibido`: Activo, «PERCIBIDO/PERCIBIDA/PERCEPCION» con IVA propio o de la madre directa, sin «POR PAGAR» ni marcadores de retención;
+  - `iva_retenido`: Activo, «RETENCION/RETENIDO/RETENIDA» con IVA, sin «RENTA», «POR PAGAR», «TERCEROS», marcadores de percepción ni de crédito fiscal;
+  - `retencion_iva_por_pagar`: Pasivo, marcadores de retención con IVA, sin «RENTA» ni retenciones laborales (ISSS, AFP, INSAFORP, IPSFA, PLANILLA).
+- 12 pruebas unitarias nuevas, cada una con la mutación que detecta (unitarias de enlace: 44).
+- (c) La ficha del paso 1 muestra «código · descripción» de los cinco campos del catálogo de Hacienda, con una sola lectura; si falla, enseña el valor guardado.
+- (a) Orquestador: sección «Cola de trabajos en segundo plano (worker)» en `DESARROLLO_LOCAL.md` y aviso en el guion de la demo.
+
+**Iteración 2** (revisión de la 1): la lectura del catálogo con `frappe.db.get_list` no se resolvía nunca si la petición fallaba, así que la ficha quedaba en «Cargando…» (mayor, Sonnet); se pasa a `frappe.call` con `silent`, `error` y, por ajuste del orquestador, `always`, porque algunos manejadores de `request.js` (403 «Not permitted», timeouts de consulta) no llaman a `error` (lo señalaron los dos revisores en la ronda 2). Además, exclusiones cruzadas entre percepción, retención y crédito fiscal, y retenciones laborales fuera de `retencion_iva_por_pagar` (menores de Sonnet).
+
+**Doble revisión.** Ronda 1: Sonnet, un mayor y dos menores; Gemini low, sin hallazgos. Ronda 2: los dos, el caso residual de `always` (corregido) y un menor aceptado: con 403, 404 o 500 Frappe sigue mostrando su diálogo de error aunque la ficha se pinte; `silent` no lo evita.
+
+**Verificación del orquestador.**
+- Mutaciones, todas detectadas: sin «RENTA» o sin las laborales en `retencion_iva_por_pagar`; sin exigir IVA en `iva_percibido`; proponer con dos candidatos; sin «TERCEROS», sin exclusión cruzada o sin la de crédito en `iva_retenido`; `iva_retenido` recorriendo pasivos.
+- Propuestas en las empresas de la demo: Gasolinera 110602 y 110603; Tienda 110402; Carnitas 110602, 110603 y 210204. Las demás no cambian.
+- Catálogo real del auditor (solo conteos): los tres papeles nuevos sin candidatos, sin regresión en los demás.
+- Integración de alta: cuentas de enlace 8, alta 4, página 4, en verde.
+- Suite completa: 152, 384 y 457, todo OK; ruff limpio. Sin restos de datos ni de archivos.
+- Navegador (`demo.localhost`): ficha con «47300 · Venta de combustibles…», «06 · San Salvador», etc. en las tres empresas; con la lectura forzada a 500, 403 «Not permitted» y red caída, la ficha se pinta con el valor guardado.
+
+**Notas que quedan:** las exclusiones laborales son por subcadena, así que un nombre como «RETENCION IVA 1% … PLANILLA DE PROVEEDORES» queda sin propuesta (falso negativo seguro: se asigna a mano). La cola de `kf.localhost` (unos 450 trabajos) sigue sin procesar, a decisión de la persona responsable.
 
 ### KF-04.4.2 · Entrega y revisión · 2026-12-14
 

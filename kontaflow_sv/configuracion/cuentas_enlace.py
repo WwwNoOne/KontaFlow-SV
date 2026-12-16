@@ -40,6 +40,8 @@ CODIGO_IVA_CREDITO_FISCAL = "110600"
 
 _MARCADORES_IVA_DEBITO: tuple[str, ...] = ("DEBITO FISCAL", "IVA DEBITO")
 _MARCADORES_IVA_CREDITO: tuple[str, ...] = ("CREDITO FISCAL", "IVA CREDITO")
+_MARCADORES_PERCEPCION: tuple[str, ...] = ("PERCIBIDO", "PERCIBIDA", "PERCEPCION")
+_MARCADORES_RETENCION: tuple[str, ...] = ("RETENCION", "RETENIDO", "RETENIDA")
 _EXCLUSIONES_RETENCION_PERCEPCION: tuple[str, ...] = (
 	"RETEN",
 	"PERCIB",
@@ -57,6 +59,22 @@ _EXCLUSIONES_IVA_CREDITO: tuple[str, ...] = (
 	"POR APLICAR",
 	"POR PAGAR",
 	"RECUPERAR",
+)
+_EXCLUSIONES_IVA_PERCIBIDO: tuple[str, ...] = ("POR PAGAR", *_MARCADORES_RETENCION)
+_EXCLUSIONES_IVA_RETENIDO: tuple[str, ...] = (
+	"RENTA",
+	"POR PAGAR",
+	"TERCEROS",
+	*_MARCADORES_PERCEPCION,
+	*_MARCADORES_IVA_CREDITO,
+)
+_EXCLUSIONES_RETENCION_IVA_POR_PAGAR: tuple[str, ...] = (
+	"RENTA",
+	"ISSS",
+	"AFP",
+	"INSAFORP",
+	"IPSFA",
+	"PLANILLA",
 )
 
 _CAMPOS_CUENTA_VALIDACION: list[str] = [
@@ -829,6 +847,43 @@ def proponer_cuentas_enlace(cuentas: Iterable[Mapping[str, Any]]) -> dict[str, d
 		"Nombre con «IVA» y «PENDIENTE» o «POR APLICAR» (Asset)",
 	)
 
+	# 2c. Papeles de percepción y retención de IVA 1 % (opcionales).
+	propuestas["iva_percibido"] = _empaquetar_propuesta(
+		PAPELES_POR_CLAVE["iva_percibido"],
+		[
+			c
+			for c in activos
+			if _contiene_alguno(c.nombre_normalizado, _MARCADORES_PERCEPCION)
+			and _tiene_iva_propio_o_madre(c)
+			and not _contiene_alguno(c.nombre_normalizado, _EXCLUSIONES_IVA_PERCIBIDO)
+		],
+		"Nombre con «PERCIBIDO», «PERCIBIDA» o «PERCEPCION» e «IVA» (Asset)",
+	)
+
+	propuestas["iva_retenido"] = _empaquetar_propuesta(
+		PAPELES_POR_CLAVE["iva_retenido"],
+		[
+			c
+			for c in activos
+			if _contiene_alguno(c.nombre_normalizado, _MARCADORES_RETENCION)
+			and _tiene_iva_propio_o_madre(c)
+			and not _contiene_alguno(c.nombre_normalizado, _EXCLUSIONES_IVA_RETENIDO)
+		],
+		"Nombre con «RETENIDO», «RETENIDA» o «RETENCION» e «IVA» (Asset)",
+	)
+
+	propuestas["retencion_iva_por_pagar"] = _empaquetar_propuesta(
+		PAPELES_POR_CLAVE["retencion_iva_por_pagar"],
+		[
+			c
+			for c in pasivos
+			if _contiene_alguno(c.nombre_normalizado, _MARCADORES_RETENCION)
+			and _tiene_iva_propio_o_madre(c)
+			and not _contiene_alguno(c.nombre_normalizado, _EXCLUSIONES_RETENCION_IVA_POR_PAGAR)
+		],
+		"Nombre con «RETENCION», «RETENIDO» o «RETENIDA» e «IVA» (Liability)",
+	)
+
 	# 3. Proveedores
 	propuestas["proveedores"] = _empaquetar_propuesta(
 		PAPELES_POR_CLAVE["proveedores"],
@@ -903,7 +958,7 @@ def proponer_cuentas_enlace(cuentas: Iterable[Mapping[str, Any]]) -> dict[str, d
 		"Nombre con «INVENTARIO» (Asset)",
 	)
 
-	# Resto de papeles (sin regla automática; se devuelven vacíos en el orden de PAPELES_CUENTA).
+	# Papeles sin regla automática (actualmente «redondeo»); se devuelven vacíos en el orden de PAPELES_CUENTA.
 	return {
 		papel.clave: propuestas.get(papel.clave, _empaquetar_propuesta(papel, [], ""))
 		for papel in PAPELES_CUENTA
