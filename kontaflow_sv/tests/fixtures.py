@@ -23,6 +23,7 @@ from kontaflow_sv.tests.limpieza import (
 	borrar_dte_venta,
 	borrar_facturas_compra,
 	borrar_facturas_venta,
+	borrar_pagos,
 	borrar_periodos,
 	borrar_proveedores,
 	borrar_proveedores_creados,
@@ -353,6 +354,7 @@ class FixturesDePrueba:
 		if self.usuarios:
 			borrar_contactos_de_usuarios(self.usuarios)
 		for empresa in reversed(self.empresas):
+			borrar_pagos([empresa.name])
 			borrar_facturas_compra([empresa.name], nombres_eliminados=self.facturas_eliminadas)
 			borrar_facturas_venta([empresa.name], nombres_eliminados=self.facturas_eliminadas)
 			borrar_dte([empresa.name])

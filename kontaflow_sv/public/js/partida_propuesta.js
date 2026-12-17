@@ -26,6 +26,18 @@
 		return frappe.utils.escape_html(format_currency(numero, moneda, precision));
 	}
 
+	function renderizar_info_partida(mensajes) {
+		if (!Array.isArray(mensajes) || !mensajes.length) {
+			return "";
+		}
+		return mensajes
+			.map(
+				(msg) =>
+					`<div class="alert alert-info mt-2 mb-0">${frappe.utils.escape_html(msg || "")}</div>`
+			)
+			.join("");
+	}
+
 	function renderizar_lista_mensajes_partida(mensajes, clase_alerta, titulo) {
 		if (!Array.isArray(mensajes) || !mensajes.length) {
 			return "";
@@ -184,6 +196,7 @@
 		const total_debe_html = formatear_importe_partida(datos.total_debe, moneda, false);
 		const total_haber_html = formatear_importe_partida(datos.total_haber, moneda, false);
 		const productos_html = renderizar_tabla_productos(datos.productos, moneda);
+		const info_html = renderizar_info_partida(datos.info);
 		const problemas_html = renderizar_lista_mensajes_partida(
 			datos.problemas,
 			"alert-danger",
@@ -215,6 +228,7 @@
 			`</table>` +
 			`</div>` +
 			`${productos_html}` +
+			`${info_html}` +
 			`${problemas_html}` +
 			`${avisos_html}` +
 			`</div>`;

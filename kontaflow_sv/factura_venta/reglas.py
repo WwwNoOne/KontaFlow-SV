@@ -100,6 +100,7 @@ __all__ = [
 	"truncar_a_centavos",
 	"validar_campos_factura_venta_dte",
 	"validar_filas_producto_factura_venta",
+	"validar_return_against_factura_venta",
 	"verificar_costo_venta_en_gl_y_sle",
 	"verificar_cuadre_gl",
 	"verificar_cxc_en_gl",
@@ -511,7 +512,11 @@ def mapear_partida_a_factura_venta(
 			raise ErrorMapeoFactura(f"La partida contiene una línea no admitida en factura ({clave}).")
 
 	items: list[dict[str, Any]] = []
-	factura_original: str | None = None
+	factura_original: str | None = (
+		(_texto_limpio(return_against) or _texto_limpio(partida.get("factura_venta_original")) or None)
+		if es_nota_credito
+		else None
+	)
 
 	if con_inventario:
 		almacen_limpio = _texto_limpio(almacen_ventas)
@@ -520,9 +525,6 @@ def mapear_partida_a_factura_venta(
 		if not cuenta_costo_venta:
 			raise ErrorMapeoFactura("Falta la cuenta de costo de venta para crear la factura con inventario.")
 
-		factura_original = (
-			_texto_limpio(return_against) or _texto_limpio(partida.get("factura_venta_original")) or None
-		)
 		if es_nota_credito and not factura_original:
 			raise ErrorMapeoFactura(
 				"La nota de crédito con devolución requiere la factura de venta original contabilizada."
@@ -665,8 +667,10 @@ def mapear_partida_a_factura_venta(
 		"items": items,
 		"taxes": taxes,
 	}
-	if con_inventario and es_nota_credito and factura_original:
+	if es_nota_credito and factura_original:
 		resultado["return_against"] = factura_original
+		uofs = partida.get("update_outstanding_for_self")
+		resultado["update_outstanding_for_self"] = 1 if (uofs is not None and int(bool(uofs))) else 0
 	return resultado
 
 
@@ -832,6 +836,47 @@ def validar_campos_factura_venta_dte(
 		problemas.append(
 			f"La «Fecha de contabilización» (Posting Date, {fecha_post.isoformat()}) está fuera del "
 			f"período «{etiqueta_periodo}» ({fecha_ini.isoformat()} a {fecha_fin.isoformat()})."
+		)
+
+	return problemas
+
+
+def validar_return_against_factura_venta(
+	factura: Mapping[str, Any],
+	*,
+	return_against_esperado: str | None,
+	update_outstanding_for_self_esperado: int = 0,
+) -> list[str]:
+	"""Valida ``return_against`` y ``update_outstanding_for_self`` antes de contabilizar (KF-M5 §5)."""
+	problemas: list[str] = []
+	esperado_ra = _texto_limpio(return_against_esperado)
+	actual_ra = _texto_limpio(factura.get("return_against"))
+
+	if esperado_ra:
+		if actual_ra != esperado_ra:
+			problemas.append(
+				f"La nota de crédito debe referenciar la factura original «{esperado_ra}» "
+				f"(actual: «{actual_ra or 'ninguna'}»)."
+			)
+		else:
+			esperado_uofs = 1 if int(bool(update_outstanding_for_self_esperado)) else 0
+			actual_uofs = 1 if int(bool(factura.get("update_outstanding_for_self"))) else 0
+			if actual_uofs != esperado_uofs:
+				if esperado_uofs == 0:
+					problemas.append(
+						"La casilla «Actualización pendiente para mí» "
+						"debe estar desmarcada para rebajar el saldo de la venta original."
+					)
+				else:
+					problemas.append(
+						"La casilla «Actualización pendiente para mí» "
+						"debe estar marcada porque el saldo pendiente de la venta original es menor que la nota."
+					)
+	elif actual_ra:
+		problemas.append(
+			f"La factura no debe referenciar ninguna factura original (actual: «{actual_ra}»). "
+			"Si el saldo de la venta original cambió desde que se creó este borrador, elimínelo "
+			"y créelo de nuevo desde el DTE."
 		)
 
 	return problemas

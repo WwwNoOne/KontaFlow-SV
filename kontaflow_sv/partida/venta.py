@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Iterable, Mapping
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -48,6 +49,7 @@ __all__ = [
 	"es_linea_producto",
 	"evaluar_devolucion_inventario",
 	"evaluar_productos_inventario",
+	"evaluar_venta_original_nota_credito",
 	"extraer_tipo_item_exportacion",
 	"resolver_codigo_venta_original",
 	"resumir_sles_venta_original",
@@ -259,12 +261,12 @@ def resolver_codigo_venta_original(
 	if not electronicos:
 		return (
 			None,
-			"La nota de crédito con devolución no tiene un documento relacionado electrónico.",
+			"La nota de crédito no tiene un documento relacionado electrónico.",
 		)
 	if len(electronicos) > 1:
 		return (
 			None,
-			"La nota de crédito con devolución tiene varios documentos relacionados electrónicos; solo se admite uno.",
+			"La nota de crédito tiene varios documentos relacionados electrónicos; solo se admite uno.",
 		)
 	codigo = _texto_limpio(electronicos[0].get("numero_documento"))
 	if not codigo:
@@ -273,6 +275,271 @@ def resolver_codigo_venta_original(
 			"El documento relacionado electrónico de la nota de crédito no indica el código de generación.",
 		)
 	return codigo, None
+
+
+def _normalizar_fecha_iso(valor: Any) -> str | None:
+	if valor is None or isinstance(valor, bool):
+		return None
+	if isinstance(valor, datetime):
+		return valor.date().isoformat()
+	if isinstance(valor, date):
+		return valor.isoformat()
+	texto = _texto_limpio(valor)
+	if not texto:
+		return None
+	try:
+		return date.fromisoformat(texto[:10]).isoformat()
+	except ValueError:
+		return None
+
+
+def _normalizar_hora_hms(valor: Any, *, por_defecto: str = "00:00:00") -> str:
+	if valor is None or isinstance(valor, bool):
+		return por_defecto
+	if isinstance(valor, timedelta):
+		total_segundos = int(valor.total_seconds())
+		if total_segundos < 0:
+			return por_defecto
+		total_segundos %= 86400
+		horas, resto = divmod(total_segundos, 3600)
+		minutos, segundos = divmod(resto, 60)
+		return f"{horas:02d}:{minutos:02d}:{segundos:02d}"
+	if isinstance(valor, datetime | time):
+		return f"{valor.hour:02d}:{valor.minute:02d}:{valor.second:02d}"
+	texto = _texto_limpio(valor)
+	if not texto:
+		return por_defecto
+	sin_micros = texto.split(".", 1)[0]
+	partes = sin_micros.split(":")
+	if len(partes) not in (2, 3):
+		return por_defecto
+	try:
+		horas = int(partes[0])
+		minutos = int(partes[1])
+		segundos = int(partes[2]) if len(partes) == 3 else 0
+	except ValueError:
+		return por_defecto
+	if not (0 <= horas <= 23 and 0 <= minutos <= 59 and 0 <= segundos <= 59):
+		return por_defecto
+	return f"{horas:02d}:{minutos:02d}:{segundos:02d}"
+
+
+def _normalizar_motivo_caso_e(mensaje: str) -> str:
+	limpio = _texto_limpio(mensaje).rstrip(".")
+	prefijo = "La nota de crédito "
+	if limpio.startswith(prefijo):
+		return limpio[len(prefijo) :]
+	if limpio:
+		return limpio[0].lower() + limpio[1:]
+	return limpio
+
+
+def evaluar_venta_original_nota_credito(
+	*,
+	documentos_relacionados: Iterable[Mapping[str, Any]] | None = None,
+	venta_original: Mapping[str, Any] | None = None,
+	company: str = "",
+	cliente_nota: str | None = None,
+	fecha_hora_nota: tuple[Any, Any] | None = None,
+	total_nota: Decimal | None = None,
+	con_devolucion_inventario: bool = False,
+	ya_contabilizada: bool = False,
+	factura_actual_return_against: str | None = None,
+	factura_actual_update_outstanding_for_self: int | None = None,
+) -> dict[str, Any]:
+	"""Evalúa la relación de una nota de crédito (05) con su venta original (KF-M5 §1, §2 y §3)."""
+	if ya_contabilizada:
+		ra_actual = _texto_limpio(factura_actual_return_against) or None
+		uofs_actual = (
+			int(bool(factura_actual_update_outstanding_for_self))
+			if factura_actual_update_outstanding_for_self is not None
+			else (0 if ra_actual else 1)
+		)
+		if ra_actual and uofs_actual == 0:
+			control_orig = (
+				_texto_limpio((venta_original or {}).get("numero_control"))
+				or _texto_limpio((venta_original or {}).get("name"))
+				or ra_actual
+			)
+			return {
+				"caso": "A",
+				"factura_venta_original": ra_actual,
+				"update_outstanding_for_self": 0,
+				"problemas": [],
+				"avisos": [],
+				"info": [f"Rebaja el saldo de la venta {control_orig} (factura {ra_actual})."],
+			}
+		return {
+			"caso": "E",
+			"factura_venta_original": ra_actual,
+			"update_outstanding_for_self": 1,
+			"problemas": [],
+			"avisos": [],
+			"info": [],
+		}
+
+	codigo_original, error_rel = resolver_codigo_venta_original(documentos_relacionados)
+	if error_rel is not None:
+		if con_devolucion_inventario:
+			return {
+				"caso": "E",
+				"factura_venta_original": None,
+				"update_outstanding_for_self": 1,
+				"problemas": [error_rel],
+				"avisos": [],
+				"info": [],
+			}
+		motivo = _normalizar_motivo_caso_e(error_rel)
+		return {
+			"caso": "E",
+			"factura_venta_original": None,
+			"update_outstanding_for_self": 1,
+			"problemas": [],
+			"avisos": [
+				f"Esta nota de crédito no rebaja el saldo de ninguna venta: {motivo}. "
+				"Quedará como saldo a favor del cliente."
+			],
+			"info": [],
+		}
+
+	if venta_original is None:
+		if con_devolucion_inventario:
+			return {
+				"caso": "E",
+				"factura_venta_original": None,
+				"update_outstanding_for_self": 1,
+				"problemas": [
+					f"No se encontró la venta original ({codigo_original}) en la empresa {company}."
+				],
+				"avisos": [],
+				"info": [],
+			}
+		return {
+			"caso": "E",
+			"factura_venta_original": None,
+			"update_outstanding_for_self": 1,
+			"problemas": [],
+			"avisos": [
+				"Esta nota de crédito no rebaja el saldo de ninguna venta: "
+				f"la venta original ({codigo_original}) no está registrada en KontaFlow. "
+				"Quedará como saldo a favor del cliente."
+			],
+			"info": [],
+		}
+
+	nombre_orig = _texto_limpio(venta_original.get("name")) or codigo_original or ""
+	control_orig = _texto_limpio(venta_original.get("numero_control")) or nombre_orig
+	tipo_orig = _texto_limpio(venta_original.get("tipo_dte"))
+	estado_orig = _texto_limpio(venta_original.get("estado"))
+	factura_orig = _texto_limpio(venta_original.get("factura_venta")) or None
+	docstatus_raw = venta_original.get("factura_docstatus")
+	factura_validada = (docstatus_raw is None) or (int(docstatus_raw) == 1)
+
+	if con_devolucion_inventario and tipo_orig not in TIPOS_DTE_SALIDA_INVENTARIO:
+		return {
+			"caso": "E",
+			"factura_venta_original": None,
+			"update_outstanding_for_self": 1,
+			"problemas": [
+				f"El documento relacionado {nombre_orig} es de tipo {tipo_orig or 'desconocido'}; "
+				"la devolución solo admite ventas de tipo 01, 03 o 11."
+			],
+			"avisos": [],
+			"info": [],
+		}
+	if not con_devolucion_inventario and (
+		tipo_orig == TIPO_NC or int(bool(venta_original.get("factura_is_return")))
+	):
+		return {
+			"caso": "E",
+			"factura_venta_original": None,
+			"update_outstanding_for_self": 1,
+			"problemas": [],
+			"avisos": [
+				"Esta nota de crédito no rebaja el saldo de ninguna venta: "
+				f"el documento relacionado {control_orig} es otra nota de crédito. "
+				"Quedará como saldo a favor del cliente."
+			],
+			"info": [],
+		}
+
+	if estado_orig != _ESTADO_DTE_CONTABILIZADO or not factura_orig or not factura_validada:
+		return {
+			"caso": "B",
+			"factura_venta_original": None,
+			"update_outstanding_for_self": 1,
+			"problemas": [f"Contabilice primero la venta original {control_orig}."],
+			"avisos": [],
+			"info": [],
+		}
+
+	if con_devolucion_inventario and not int(bool(venta_original.get("factura_update_stock"))):
+		return {
+			"caso": "E",
+			"factura_venta_original": None,
+			"update_outstanding_for_self": 1,
+			"problemas": [f"La venta original {nombre_orig} no movió inventario."],
+			"avisos": [],
+			"info": [],
+		}
+
+	cliente_05 = _texto_limpio(cliente_nota)
+	cliente_orig = _texto_limpio(venta_original.get("factura_customer"))
+	if cliente_05 and cliente_orig and cliente_05 != cliente_orig:
+		return {
+			"caso": "C",
+			"factura_venta_original": None,
+			"update_outstanding_for_self": 1,
+			"problemas": [
+				f"El cliente de la nota de crédito ({cliente_05}) no es el de la venta original ({cliente_orig})."
+			],
+			"avisos": [],
+			"info": [],
+		}
+
+	if fecha_hora_nota is not None and venta_original.get("factura_posting_date") is not None:
+		fecha_nc = _normalizar_fecha_iso(fecha_hora_nota[0])
+		hora_nc = _normalizar_hora_hms(fecha_hora_nota[1], por_defecto="23:59:59")
+		fecha_orig = _normalizar_fecha_iso(venta_original.get("factura_posting_date"))
+		hora_orig = _normalizar_hora_hms(venta_original.get("factura_posting_time"), por_defecto="00:00:00")
+		if fecha_nc and fecha_orig and (fecha_nc, hora_nc) < (fecha_orig, hora_orig):
+			return {
+				"caso": "D",
+				"factura_venta_original": None,
+				"update_outstanding_for_self": 1,
+				"problemas": [
+					f"La nota de crédito es anterior a su venta original ({fecha_orig} {hora_orig})."
+				],
+				"avisos": [],
+				"info": [],
+			}
+
+	outstanding_raw = venta_original.get("factura_outstanding_amount")
+	if outstanding_raw is not None and total_nota is not None:
+		outstanding = redondear_importe(outstanding_raw)
+		monto_nota = redondear_importe(total_nota)
+		if outstanding < monto_nota:
+			aviso_saldo = (
+				f"La venta original {control_orig} tiene un saldo pendiente de ${outstanding:.2f}, "
+				f"menor que la nota (${monto_nota:.2f}). La nota quedará como saldo a favor del cliente."
+			)
+			return {
+				"caso": "A_SALDO_INSUFICIENTE",
+				"factura_venta_original": factura_orig if con_devolucion_inventario else None,
+				"update_outstanding_for_self": 1,
+				"problemas": [],
+				"avisos": [aviso_saldo],
+				"info": [],
+			}
+
+	return {
+		"caso": "A",
+		"factura_venta_original": factura_orig,
+		"update_outstanding_for_self": 0,
+		"problemas": [],
+		"avisos": [],
+		"info": [f"Rebaja el saldo de la venta {control_orig} (factura {factura_orig})."],
+	}
 
 
 def resumir_sles_venta_original(
@@ -436,6 +703,9 @@ def evaluar_devolucion_inventario(
 	tasas_promedio_por_item: Mapping[str, Any] | None = None,
 	rates_devolucion_por_linea: Mapping[int, Any] | None = None,
 	formatear_importe: Callable[[Decimal], str] | None = None,
+	cliente_nota: str | None = None,
+	fecha_hora_nota: tuple[Any, Any] | None = None,
+	total_nota: Decimal | None = None,
 ) -> dict[str, Any]:
 	"""Evalúa de forma pura la devolución de inventario de una nota de crédito (05) según el §7.
 
@@ -454,7 +724,10 @@ def evaluar_devolucion_inventario(
 			"productos": [],
 			"costo_total": CERO,
 			"problemas": [],
+			"avisos": [],
+			"info": [],
 			"factura_venta_original": None,
+			"update_outstanding_for_self": 1,
 		}
 
 	mapa_productos = productos_info or {}
@@ -469,35 +742,24 @@ def evaluar_devolucion_inventario(
 	if not almacen_limpio:
 		_agregar_problema_unico(problemas, MENSAJE_SIN_ALMACEN_VENTAS)
 
-	codigo_original, problema_original = resolver_codigo_venta_original(documentos_relacionados)
-	if problema_original is None:
-		if venta_original is None:
-			problema_original = (
-				f"No se encontró la venta original ({codigo_original}) en la empresa {company}."
-			)
-		else:
-			nombre_orig = _texto_limpio(venta_original.get("name")) or codigo_original
-			tipo_orig = _texto_limpio(venta_original.get("tipo_dte"))
-			if tipo_orig not in TIPOS_DTE_SALIDA_INVENTARIO:
-				problema_original = (
-					f"El documento relacionado {nombre_orig} es de tipo {tipo_orig or 'desconocido'}; "
-					"la devolución solo admite ventas de tipo 01, 03 o 11."
-				)
-			elif _texto_limpio(
-				venta_original.get("estado")
-			) != _ESTADO_DTE_CONTABILIZADO or not _texto_limpio(venta_original.get("factura_venta")):
-				problema_original = f"La venta original {nombre_orig} no está contabilizada."
-			elif not int(bool(venta_original.get("factura_update_stock"))):
-				problema_original = f"La venta original {nombre_orig} no movió inventario."
+	eval_original = evaluar_venta_original_nota_credito(
+		documentos_relacionados=documentos_relacionados,
+		venta_original=venta_original,
+		company=company,
+		cliente_nota=cliente_nota,
+		fecha_hora_nota=fecha_hora_nota,
+		total_nota=total_nota,
+		con_devolucion_inventario=True,
+	)
+	problema_original = eval_original["problemas"][0] if eval_original["problemas"] else None
 
 	if problema_original:
 		_agregar_problema_unico(problemas, problema_original)
 
-	factura_venta_original = (
-		_texto_limpio(venta_original.get("factura_venta")) or None
-		if problema_original is None and venta_original is not None
-		else None
-	)
+	factura_venta_original = eval_original["factura_venta_original"]
+	update_outstanding_for_self = eval_original["update_outstanding_for_self"]
+	avisos_original = list(eval_original["avisos"])
+	info_original = list(eval_original["info"])
 	orig_por_item = resumir_sles_venta_original(sles_venta_original) if problema_original is None else {}
 	costo_por_fila = _resumir_sles_por_fila(sles_venta_original) if problema_original is None else {}
 
@@ -650,7 +912,10 @@ def evaluar_devolucion_inventario(
 		"productos": productos_salida,
 		"costo_total": redondear_importe(costo_total),
 		"problemas": problemas,
+		"avisos": avisos_original,
+		"info": info_original,
 		"factura_venta_original": factura_venta_original,
+		"update_outstanding_for_self": update_outstanding_for_self,
 	}
 
 
@@ -791,6 +1056,7 @@ def construir_partida_venta(
 	tiene_cliente: bool = True,
 	formatear_importe: Callable[[Decimal], str] | None = None,
 	inventario: Mapping[str, Any] | None = None,
+	venta_original_nc: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
 	"""Construye la partida propuesta y su diagnóstico para un DTE de venta.
 
@@ -1044,9 +1310,13 @@ def construir_partida_venta(
 				f"({fmt(esperado_pagar)})."
 			)
 
+	problemas_venta_original: list[str] = (
+		list(venta_original_nc.get("problemas") or ()) if venta_original_nc else []
+	)
+
 	debe_igual_haber = total_debe == total_haber
 	cuadra = debe_igual_haber and not problemas_identidad
-	completa = not papeles_faltantes and not problemas_inventario
+	completa = not papeles_faltantes and not problemas_inventario and not problemas_venta_original
 
 	problemas: list[str] = []
 	if not debe_igual_haber:
@@ -1068,6 +1338,9 @@ def construir_partida_venta(
 	for problema_inv in problemas_inventario:
 		_agregar_problema_unico(problemas, problema_inv)
 
+	for problema_vo in problemas_venta_original:
+		_agregar_problema_unico(problemas, problema_vo)
+
 	if not cuadra:
 		estado = ESTADO_DESCUADRADA
 	elif not completa:
@@ -1086,6 +1359,25 @@ def construir_partida_venta(
 			f"El DTE incluye tributos con código desconocido ({lista_codigos}), sumados a la cuenta de "
 			"tributos especiales por pagar. Verifique su clasificación."
 		)
+	for fuente in (inventario, venta_original_nc):
+		if fuente:
+			for aviso_extra in fuente.get("avisos") or ():
+				_agregar_problema_unico(avisos, _texto_limpio(aviso_extra))
+
+	info: list[str] = []
+	for fuente in (inventario, venta_original_nc):
+		if fuente:
+			for linea_info in fuente.get("info") or ():
+				_agregar_problema_unico(info, _texto_limpio(linea_info))
+
+	fuente_vo = venta_original_nc if venta_original_nc is not None else inventario
+	factura_venta_original = (
+		_texto_limpio(fuente_vo.get("factura_venta_original")) or None if fuente_vo else None
+	)
+	if fuente_vo and fuente_vo.get("update_outstanding_for_self") is not None:
+		update_outstanding_for_self = int(bool(fuente_vo.get("update_outstanding_for_self")))
+	else:
+		update_outstanding_for_self = 0 if factura_venta_original else 1
 
 	return {
 		"lineas": lineas,
@@ -1096,8 +1388,8 @@ def construir_partida_venta(
 		"estado": estado,
 		"problemas": problemas,
 		"avisos": avisos,
+		"info": info,
 		"productos": productos_inventario,
-		"factura_venta_original": (
-			_texto_limpio(inventario.get("factura_venta_original")) or None if inventario else None
-		),
+		"factura_venta_original": factura_venta_original,
+		"update_outstanding_for_self": update_outstanding_for_self,
 	}

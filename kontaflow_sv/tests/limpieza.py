@@ -414,6 +414,39 @@ def borrar_facturas_venta(
 	return len(registros)
 
 
+DOCTYPE_PAYMENT_ENTRY = "Payment Entry"
+HIJAS_PAYMENT_ENTRY = (
+	"Payment Entry Reference",
+	"Payment Entry Deduction",
+	"Advance Taxes and Charges",
+)
+
+
+def borrar_pagos(empresas: list[str]) -> int:
+	"""Borra ``Payment Entry`` (y sus tablas hijas), ``GL Entry`` y ``Payment Ledger Entry`` de ``empresas``.
+
+	Exige alcance explícito por empresa. No confirma la transacción.
+	"""
+	if not empresas or not all(isinstance(e, str) and e for e in empresas):
+		raise ValueError("borrar_pagos exige indicar las empresas de prueba; no borra sin alcance")
+
+	lista_empresas = list(empresas)
+	frappe.db.delete("GL Entry", {"company": ["in", lista_empresas]})
+	frappe.db.delete("Payment Ledger Entry", {"company": ["in", lista_empresas]})
+
+	registros = frappe.get_all(
+		DOCTYPE_PAYMENT_ENTRY,
+		filters={"company": ["in", lista_empresas]},
+		pluck="name",
+		limit_page_length=0,
+	)
+	if registros:
+		for hija in HIJAS_PAYMENT_ENTRY:
+			frappe.db.delete(hija, {"parent": ["in", registros], "parenttype": DOCTYPE_PAYMENT_ENTRY})
+		frappe.db.delete(DOCTYPE_PAYMENT_ENTRY, {"name": ["in", registros]})
+	return len(registros)
+
+
 DOCTYPE_STOCK_ENTRY = "Stock Entry"
 HIJAS_STOCK_ENTRY = (
 	"Stock Entry Detail",

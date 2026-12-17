@@ -193,6 +193,20 @@ class TestMotivoNoElegibleVenta(unittest.TestCase):
 			MENSAJE_NO_GRAVADO,
 		)
 
+	def test_motivo_no_elegible_nota_credito_que_no_rebaja_saldo(self):
+		"""Mutación que detecta: aceptar en lote una 05 con el aviso de KF-M5 (no rebaja ninguna venta)."""
+		aviso = (
+			"Esta nota de crédito no rebaja el saldo de ninguna venta: no está registrada en KontaFlow. "
+			"Quedará como saldo a favor del cliente."
+		)
+		self.assertEqual(
+			motivo_no_elegible_venta(
+				estado=ESTADO_RECIBIDO,
+				partida={"estado": ESTADO_CUADRADA, "problemas": [], "avisos": [aviso]},
+			),
+			aviso,
+		)
+
 
 class TestAprobarLoteVentaUnit(unittest.TestCase):
 	def test_lote_mixto_aisla_transacciones_y_limpia_message_log(self):

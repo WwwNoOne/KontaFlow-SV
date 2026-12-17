@@ -35,6 +35,7 @@ from kontaflow_sv.partida.venta import (
 	es_linea_producto,
 	evaluar_devolucion_inventario,
 	evaluar_productos_inventario,
+	evaluar_venta_original_nota_credito,
 	extraer_tipo_item_exportacion,
 	resolver_codigo_venta_original,
 )
@@ -308,6 +309,56 @@ def _evaluar_inventario_contabilizado(
 	}
 
 
+def _cargar_cabecera_venta_original(company: str, codigo_generacion: str) -> dict[str, Any] | None:
+	"""Busca el DTE de venta original de la misma empresa y los datos clave de su factura."""
+	original = frappe.db.get_value(
+		DOCTYPE_DTE_VENTA,
+		{"company": company, "codigo_generacion": codigo_generacion},
+		["name", "numero_control", "tipo_dte", "codigo_generacion", "estado", "factura_venta"],
+		as_dict=True,
+	)
+	if not original:
+		return None
+
+	datos_original = dict(original)
+	factura = (datos_original.get("factura_venta") or "").strip() or None
+	datos_original["factura_docstatus"] = None
+	datos_original["factura_customer"] = None
+	datos_original["factura_posting_date"] = None
+	datos_original["factura_posting_time"] = None
+	datos_original["factura_outstanding_amount"] = None
+	datos_original["factura_update_stock"] = 0
+	datos_original["factura_is_return"] = 0
+
+	if factura:
+		inv_info = frappe.db.get_value(
+			"Sales Invoice",
+			factura,
+			[
+				"docstatus",
+				"customer",
+				"posting_date",
+				"posting_time",
+				"outstanding_amount",
+				"update_stock",
+				"is_return",
+			],
+			as_dict=True,
+		)
+		if inv_info:
+			datos_original["factura_docstatus"] = int(inv_info.get("docstatus", 0))
+			datos_original["factura_customer"] = (inv_info.get("customer") or "").strip() or None
+			datos_original["factura_posting_date"] = inv_info.get("posting_date")
+			datos_original["factura_posting_time"] = inv_info.get("posting_time")
+			datos_original["factura_outstanding_amount"] = inv_info.get("outstanding_amount")
+			datos_original["factura_update_stock"] = int(inv_info.get("update_stock") or 0)
+			datos_original["factura_is_return"] = int(inv_info.get("is_return") or 0)
+		else:
+			datos_original["factura_docstatus"] = -1
+
+	return datos_original
+
+
 def _cargar_venta_original_para_devolucion(
 	company: str,
 	codigo_generacion: str,
@@ -321,26 +372,18 @@ def _cargar_venta_original_para_devolucion(
 	dict[str, Decimal],
 ]:
 	"""Busca el DTE de venta original, sus SLE, sus filas de producto y lo ya devuelto por otras 05."""
-	original = frappe.db.get_value(
-		DOCTYPE_DTE_VENTA,
-		{"company": company, "codigo_generacion": codigo_generacion},
-		["name", "tipo_dte", "codigo_generacion", "estado", "factura_venta"],
-		as_dict=True,
-	)
-	if not original:
+	datos_original = _cargar_cabecera_venta_original(company, codigo_generacion)
+	if not datos_original:
 		return None, [], {}, [], {}
 
-	datos_original = dict(original)
 	factura = (datos_original.get("factura_venta") or "").strip() or None
-	update_stock = 0
-	if factura:
-		update_stock = int(frappe.db.get_value("Sales Invoice", factura, "update_stock") or 0)
-	datos_original["factura_update_stock"] = update_stock
+	update_stock = int(datos_original.get("factura_update_stock") or 0)
 
 	if (
 		(datos_original.get("tipo_dte") or "").strip() not in TIPOS_DTE_SALIDA_INVENTARIO
 		or datos_original.get("estado") != ESTADO_CONTABILIZADO
 		or not factura
+		or datos_original.get("factura_docstatus") != 1
 		or not update_stock
 	):
 		return datos_original, [], {}, [], {}
@@ -406,6 +449,67 @@ def _cargar_venta_original_para_devolucion(
 	)
 
 
+def _evaluar_venta_original_dte_nc(
+	doc: Any,
+	*,
+	total_nota: Decimal,
+) -> dict[str, Any]:
+	"""Evalúa la venta original de una 05 sin devolución de inventario (o ya contabilizada)."""
+	if doc.estado == ESTADO_CONTABILIZADO and doc.get("factura_venta"):
+		inv_nc = (
+			frappe.db.get_value(
+				"Sales Invoice",
+				doc.factura_venta,
+				["return_against", "update_outstanding_for_self"],
+				as_dict=True,
+			)
+			or {}
+		)
+		ra = (inv_nc.get("return_against") or "").strip() or None
+		uofs = inv_nc.get("update_outstanding_for_self")
+		venta_orig: dict[str, Any] | None = None
+		if ra:
+			orig_dte = frappe.db.get_value(
+				DOCTYPE_DTE_VENTA,
+				{"company": doc.company, "factura_venta": ra},
+				["name", "numero_control"],
+				as_dict=True,
+			)
+			if orig_dte:
+				venta_orig = dict(orig_dte)
+		return evaluar_venta_original_nota_credito(
+			venta_original=venta_orig,
+			company=doc.company,
+			ya_contabilizada=True,
+			factura_actual_return_against=ra,
+			factura_actual_update_outstanding_for_self=int(uofs) if uofs is not None else None,
+		)
+
+	relacionados = [
+		{
+			"tipo_documento": fila.get("tipo_documento"),
+			"tipo_generacion": fila.get("tipo_generacion"),
+			"numero_documento": fila.get("numero_documento"),
+		}
+		for fila in (doc.get("documentos_relacionados") or [])
+	]
+	codigo_original, error_rel = resolver_codigo_venta_original(relacionados)
+	venta_original: dict[str, Any] | None = None
+	if error_rel is None and codigo_original:
+		venta_original = _cargar_cabecera_venta_original(doc.company, codigo_original)
+
+	fecha_hora_nota = resolver_fecha_hora_factura(doc)
+	return evaluar_venta_original_nota_credito(
+		documentos_relacionados=relacionados,
+		venta_original=venta_original,
+		company=doc.company,
+		cliente_nota=(doc.get("cliente") or "").strip() or None,
+		fecha_hora_nota=fecha_hora_nota,
+		total_nota=total_nota,
+		con_devolucion_inventario=False,
+	)
+
+
 def _evaluar_devolucion_dte_venta(
 	doc: Any,
 	items_dte: list[dict[str, Any]],
@@ -414,6 +518,7 @@ def _evaluar_devolucion_dte_venta(
 	almacen_ventas: str | None,
 	metodo_valuacion_empresa: str | None,
 	base_ventas: Decimal | None = None,
+	total_nota: Decimal | None = None,
 	formatear_importe: Any = None,
 	moneda: str | None = None,
 ) -> dict[str, Any]:
@@ -468,6 +573,7 @@ def _evaluar_devolucion_dte_venta(
 		and (venta_original.get("tipo_dte") or "").strip() in TIPOS_DTE_SALIDA_INVENTARIO
 		and venta_original.get("estado") == ESTADO_CONTABILIZADO
 		and bool((venta_original.get("factura_venta") or "").strip())
+		and venta_original.get("factura_docstatus") == 1
 		and bool(int(venta_original.get("factura_update_stock") or 0))
 	)
 
@@ -542,6 +648,7 @@ def _evaluar_devolucion_dte_venta(
 				)
 				tasas_promedio_por_item[item_code] = _decimal_exacto(tasa)
 
+	fecha_hora_nota = resolver_fecha_hora_factura(doc)
 	evaluacion = evaluar_devolucion_inventario(
 		items_dte,
 		abbr=abbr,
@@ -558,6 +665,9 @@ def _evaluar_devolucion_dte_venta(
 		tasas_promedio_por_item=tasas_promedio_por_item,
 		rates_devolucion_por_linea=rates_devolucion_por_linea,
 		formatear_importe=formatear_importe,
+		cliente_nota=(doc.get("cliente") or "").strip() or None,
+		fecha_hora_nota=fecha_hora_nota,
+		total_nota=total_nota,
 	)
 	return {**evaluacion, "estimado": True}
 
@@ -569,6 +679,7 @@ def _evaluar_inventario_dte_venta(
 	almacen_ventas: str | None,
 	metodo_valuacion_empresa: str | None,
 	base_ventas: Decimal | None = None,
+	total_nota: Decimal | None = None,
 	formatear_importe: Any = None,
 	moneda: str | None = None,
 ) -> dict[str, Any]:
@@ -594,6 +705,7 @@ def _evaluar_inventario_dte_venta(
 			almacen_ventas=almacen_ventas,
 			metodo_valuacion_empresa=metodo_valuacion_empresa,
 			base_ventas=base_ventas,
+			total_nota=total_nota,
 			formatear_importe=formatear_importe,
 			moneda=moneda,
 		)
@@ -719,6 +831,7 @@ def calcular_partida_dte_venta(doc: Any) -> tuple[dict[str, Any], str]:
 
 	inventario: dict[str, Any] | None = None
 	cuenta_inventario = cuentas_empresa["inventario"]
+	total_nota = redondear_importe(importes["total_pagar"])
 	if dte_mueve_inventario(
 		doc.tipo_dte,
 		lleva_inventario=lleva_inventario,
@@ -735,9 +848,20 @@ def calcular_partida_dte_venta(doc: Any) -> tuple[dict[str, Any], str]:
 			almacen_ventas=almacen_ventas,
 			metodo_valuacion_empresa=company_info.get("valuation_method"),
 			base_ventas=redondear_importe(importes["sub_total"]),
+			total_nota=total_nota,
 			formatear_importe=_formatear,
 			moneda=moneda,
 		)
+
+	venta_original_nc: dict[str, Any] | None = None
+	if doc.tipo_dte == TIPO_NC:
+		evaluado_en_devolucion = (
+			doc.estado != ESTADO_CONTABILIZADO
+			and inventario is not None
+			and bool(inventario.get("tiene_productos"))
+		)
+		if not evaluado_en_devolucion:
+			venta_original_nc = _evaluar_venta_original_dte_nc(doc, total_nota=total_nota)
 
 	cuentas = {
 		"clientes": cuenta_cxc,
@@ -769,6 +893,7 @@ def calcular_partida_dte_venta(doc: Any) -> tuple[dict[str, Any], str]:
 		tiene_cliente=bool(cliente),
 		formatear_importe=_formatear,
 		inventario=inventario,
+		venta_original_nc=venta_original_nc,
 	)
 	return resultado, moneda
 
@@ -851,6 +976,7 @@ def vista_previa_partida_venta(dte: str) -> dict[str, Any]:
 		],
 		"problemas": resultado["problemas"],
 		"avisos": resultado["avisos"],
+		"info": resultado.get("info") or [],
 	}
 	productos = resultado.get("productos") or []
 	if productos:

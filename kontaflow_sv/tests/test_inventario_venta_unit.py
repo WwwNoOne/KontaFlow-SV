@@ -753,7 +753,7 @@ class TestReglasDevolucionVenta05(unittest.TestCase):
 			},
 			productos_info={"CAR-001": _producto_valido("CAR-001")},
 		)
-		self.assertTrue(any("no está contabilizada" in p for p in inv["problemas"]))
+		self.assertTrue(any("Contabilice primero la venta original" in p for p in inv["problemas"]))
 
 	def test_devolucion_05_venta_original_sin_inventario_deja_incompleta(self):
 		"""Mutación que detecta: aceptar una venta original cuya factura tiene ``update_stock`` en 0."""
@@ -1468,7 +1468,15 @@ class TestServicioVentaInventarioMock(unittest.TestCase):
 					"factura_venta": "SINV-ORIG-1",
 				}
 			if doctype == "Sales Invoice":
-				return 1
+				return {
+					"docstatus": 1,
+					"customer": "Cliente Prueba",
+					"posting_date": "2026-09-10",
+					"posting_time": "10:00:00",
+					"outstanding_amount": 100.0,
+					"update_stock": 1,
+					"is_return": 0,
+				}
 			return None
 
 		def _fake_get_all(doctype, filters=None, fields=None, pluck=None, limit_page_length=0):
@@ -1534,7 +1542,15 @@ class TestServicioVentaInventarioMock(unittest.TestCase):
 					"factura_venta": "SINV-ORIG-1",
 				}
 			if doctype == "Sales Invoice":
-				return 1
+				return {
+					"docstatus": 1,
+					"customer": "Cliente Prueba",
+					"posting_date": "2026-09-10",
+					"posting_time": "10:00:00",
+					"outstanding_amount": 100.0,
+					"update_stock": 1,
+					"is_return": 0,
+				}
 			return None
 
 		def _fake_get_all(doctype, filters=None, fields=None, pluck=None, limit_page_length=0):
@@ -1610,7 +1626,15 @@ class TestServicioVentaInventarioMock(unittest.TestCase):
 					"factura_venta": "SINV-ORIG-1",
 				}
 			if doctype == "Sales Invoice":
-				return 1
+				return {
+					"docstatus": 1,
+					"customer": "Cliente Prueba",
+					"posting_date": "2026-09-10",
+					"posting_time": "10:00:00",
+					"outstanding_amount": 100.0,
+					"update_stock": 1,
+					"is_return": 0,
+				}
 			if doctype == "KontaFlow Periodo":
 				return SimpleNamespace(anio=2026, mes=9)
 			return None
@@ -1717,7 +1741,15 @@ class TestServicioVentaInventarioMock(unittest.TestCase):
 					"factura_venta": "SINV-ORIG-PREV",
 				}
 			if doctype == "Sales Invoice":
-				return 1
+				return {
+					"docstatus": 1,
+					"customer": "Cliente Prueba",
+					"posting_date": "2026-09-10",
+					"posting_time": "10:00:00",
+					"outstanding_amount": 100.0,
+					"update_stock": 1,
+					"is_return": 0,
+				}
 			return None
 
 		def _fake_get_all(doctype, filters=None, fields=None, pluck=None, limit_page_length=0):

@@ -47,6 +47,7 @@ from kontaflow_sv.factura_venta.reglas import (
 	resolver_posting_date_y_time,
 	validar_campos_factura_venta_dte,
 	validar_filas_producto_factura_venta,
+	validar_return_against_factura_venta,
 	verificar_costo_venta_en_gl_y_sle,
 	verificar_cuadre_gl,
 	verificar_cxc_en_gl,
@@ -238,6 +239,7 @@ def crear_factura_venta(dte: str) -> dict[str, Any]:
 		}
 		if mapeo.get("return_against"):
 			datos_factura["return_against"] = mapeo["return_against"]
+			datos_factura["update_outstanding_for_self"] = mapeo.get("update_outstanding_for_self", 0)
 		if cost_center:
 			datos_factura["cost_center"] = cost_center
 
@@ -409,14 +411,21 @@ def controlar_factura_venta_antes_de_contabilizar(doc: Any, method: str | None =
 					es_nota_credito=es_nc_esperado,
 				)
 			)
-			if es_nc_esperado and partida.get("factura_venta_original"):
-				actual_ra = (doc.get("return_against") or "").strip()
-				if actual_ra != partida["factura_venta_original"]:
-					problemas.append(
-						_(
-							"La nota de crédito con devolución debe referenciar la factura original «{0}» (actual: «{1}»)."
-						).format(partida["factura_venta_original"], actual_ra or _("ninguna"))
-					)
+
+		return_against_esperado = partida.get("factura_venta_original") if es_nc_esperado else None
+		uofs_esperado = (
+			int(bool(partida.get("update_outstanding_for_self"))) if return_against_esperado else 0
+		)
+		problemas.extend(
+			validar_return_against_factura_venta(
+				{
+					"return_against": doc.get("return_against"),
+					"update_outstanding_for_self": doc.get("update_outstanding_for_self"),
+				},
+				return_against_esperado=return_against_esperado,
+				update_outstanding_for_self_esperado=uofs_esperado,
+			)
+		)
 
 	fmt = _formateador_moneda(moneda)
 	campos_factura = {
@@ -580,6 +589,14 @@ def sincronizar_dte_venta_al_contabilizar(doc: Any, method: str | None = None) -
 				)
 			importe_texto = f"${costo_contabilizado:.2f}" if moneda == "USD" else fmt(costo_contabilizado)
 			motivo_bitacora = f"{doc.name} · Costo de venta contabilizado: {importe_texto}"
+
+		return_against = (doc.get("return_against") or "").strip()
+		if (
+			int(doc.get("is_return") or 0) == 1
+			and return_against
+			and int(doc.get("update_outstanding_for_self") or 0) == 0
+		):
+			motivo_bitacora = f"{motivo_bitacora} · Rebaja el saldo de la factura {return_against}"
 
 		_registrar_transicion_dte_venta_factura(
 			dte_doc,
