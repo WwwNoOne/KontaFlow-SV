@@ -7,6 +7,9 @@ from kontaflow_sv.bandeja.servicio import (
 	cambiar_estado_dte as _cambiar_estado_dte,
 )
 from kontaflow_sv.bandeja.servicio import (
+	marcar_devolucion_dte_venta as _marcar_devolucion_dte_venta,
+)
+from kontaflow_sv.bandeja.servicio import (
 	mover_dte_de_periodo as _mover_dte_de_periodo,
 )
 from kontaflow_sv.bandeja.servicio import (
@@ -53,6 +56,9 @@ from kontaflow_sv.configuracion.cuentas_enlace import (
 )
 from kontaflow_sv.configuracion.impuestos_sv import (
 	instalar_impuestos_sv as _instalar_impuestos_sv,
+)
+from kontaflow_sv.configuracion.inventario import (
+	listar_metodos_valuacion as _listar_metodos_valuacion,
 )
 from kontaflow_sv.configuracion.sitio_sv import (
 	configurar_sitio_sv as _configurar_sitio_sv,
@@ -164,6 +170,13 @@ def definicion_campos_fiscales() -> list[dict]:
 	"""Devuelve la definición de los campos fiscales SV (tipo, opciones, catálogo y filtros)."""
 	frappe.only_for(("Accounts Manager", "System Manager"))
 	return _listar_definicion_campos_fiscales()
+
+
+@frappe.whitelist()
+def metodos_valuacion_inventario() -> list[dict]:
+	"""Devuelve los métodos de valuación de inventario válidos y sus etiquetas en español."""
+	frappe.only_for(("Accounts Manager", "System Manager"))
+	return _listar_metodos_valuacion()
 
 
 @frappe.whitelist()
@@ -312,6 +325,12 @@ def cambiar_estado_dte_venta(dte: str, nuevo_estado: str, motivo: str = "") -> d
 		motivo=motivo,
 		doctype=DOCTYPE_DTE_VENTA,
 	)
+
+
+@frappe.whitelist(methods=["POST"])
+def marcar_devolucion_dte_venta(dte: str, valor: int | bool) -> dict:
+	"""Marca o desmarca la devolución de producto en una nota de crédito (05) de venta."""
+	return _marcar_devolucion_dte_venta(dte=dte, valor=valor)
 
 
 @frappe.whitelist(methods=["POST"])

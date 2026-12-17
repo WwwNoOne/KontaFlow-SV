@@ -24,6 +24,7 @@ from kontaflow_sv.tests.limpieza import (
 )
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B
 from kontaflow_sv.tests.utilidades_venta import (
+	CLAVES_CLIENTES_PRUEBA,
 	construir_ccf_venta,
 	construir_fe_v2,
 	construir_fex_v3,
@@ -116,6 +117,7 @@ class TestVentaBandejaYVistaPreviaIntegracion(IntegrationTestCase):
 		cls.fx = FixturesDePrueba()
 		cls.addClassCleanup(cls._limpiar_todo)
 		cls.fx.preparar()
+		cls.fx.registrar_documentos_cliente(*CLAVES_CLIENTES_PRUEBA)
 		a = cls.fx.empresa("VA", NIT_EMPRESA_A)
 		b = cls.fx.empresa("VB", NIT_EMPRESA_B)
 		cls.empresa_a, cls.abbr_a = a.name, a.abbr

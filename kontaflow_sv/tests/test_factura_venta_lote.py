@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -24,11 +25,13 @@ from kontaflow_sv.factura_venta.reglas import (
 	MENSAJE_LOTE_DESCARTADO,
 	MENSAJE_LOTE_ERROR_INESPERADO,
 	MENSAJE_LOTE_YA_CONTABILIZADO,
+	MENSAJE_SIN_PERMISO_ITEM_INVENTARIO,
 	RESULTADO_CONTABILIZADO,
 	RESULTADO_ERROR,
 	RESULTADO_OMITIDO,
 	RESULTADO_RECHAZADO,
 	motivo_no_elegible_venta,
+	ordenar_dtes_lote_cronologico,
 )
 from kontaflow_sv.partida.reglas import ESTADO_CUADRADA, ESTADO_DESCUADRADA, ESTADO_INCOMPLETA
 from kontaflow_sv.partida.venta import MENSAJE_NO_GRAVADO, MENSAJE_SIN_CLIENTE
@@ -315,6 +318,171 @@ class TestAprobarLoteVentaUnit(unittest.TestCase):
 		):
 			with self.assertRaises(frappe.ValidationError):
 				util_lote._validar_acceso_tanda_doctype(["DTE-1"], doctype="Sales Invoice")
+
+	def test_ordenar_dtes_lote_cronologico_por_fecha_hora_y_numero_control(self):
+		"""Mutación que detecta: procesar el lote en el orden seleccionado en vez de ordenar por fecha, hora y número de control."""
+		cabeceras = {
+			"DTE-3": {
+				"fecha_emision": "2026-09-12",
+				"hora_emision": "09:00:00",
+				"numero_control": "DTE-03-0001",
+			},
+			"DTE-2B": {
+				"fecha_emision": "2026-09-10",
+				"hora_emision": timedelta(hours=14, minutes=30),
+				"numero_control": "DTE-03-0002",
+			},
+			"DTE-2A": {
+				"fecha_emision": "2026-09-10",
+				"hora_emision": timedelta(hours=14, minutes=30),
+				"numero_control": "DTE-03-0001",
+			},
+			"DTE-1": {
+				"fecha_emision": "2026-09-10",
+				"hora_emision": timedelta(hours=8, minutes=15),
+				"numero_control": "DTE-03-0099",
+			},
+		}
+		ordenados = ordenar_dtes_lote_cronologico(["DTE-3", "DTE-2B", "DTE-2A", "DTE-1"], cabeceras)
+		self.assertEqual(ordenados, ["DTE-1", "DTE-2A", "DTE-2B", "DTE-3"])
+
+	def test_aprobar_lote_dte_venta_procesa_en_orden_cronologico(self):
+		"""Mutación que detecta: no aplicar ``ordenar_dtes_lote_cronologico`` dentro de ``aprobar_lote_dte_venta``."""
+		falso = _frappe_falso()
+		cabeceras = {
+			"DTE-TARDE": {
+				"name": "DTE-TARDE",
+				"company": "EMP",
+				"numero_control": "DTE-01-002",
+				"receptor_nombre": "Cliente Dos",
+				"cliente": "CLI-2",
+				"fecha_emision": "2026-09-10",
+				"hora_emision": "15:00:00",
+			},
+			"DTE-TEMPRANO": {
+				"name": "DTE-TEMPRANO",
+				"company": "EMP",
+				"numero_control": "DTE-01-001",
+				"receptor_nombre": "Cliente Uno",
+				"cliente": "CLI-1",
+				"fecha_emision": "2026-09-10",
+				"hora_emision": timedelta(hours=8, minutes=30),
+			},
+		}
+		docs = {
+			nombre: SimpleNamespace(
+				name=nombre,
+				estado=ESTADO_RECIBIDO,
+				factura_venta=None,
+				periodo=None,
+				advertencias="",
+				numero_control=cab["numero_control"],
+				receptor_nombre=cab["receptor_nombre"],
+				cliente=cab["cliente"],
+			)
+			for nombre, cab in cabeceras.items()
+		}
+		orden_procesado: list[str] = []
+
+		def _get_doc(doctype, name):
+			if doctype == "Sales Invoice":
+				return MagicMock()
+			return docs[name]
+
+		falso.get_doc.side_effect = _get_doc
+
+		def _crear(dte_name):
+			orden_procesado.append(dte_name)
+			return {"dte": dte_name, "factura": f"SINV-{dte_name}", "estado": ESTADO_APROBADO}
+
+		with (
+			patch.object(modulo_lote, "frappe", falso),
+			patch.object(modulo_lote, "_", side_effect=lambda t: t),
+			patch.object(modulo_lote, "_validar_acceso_tanda_venta", return_value=cabeceras),
+			patch.object(modulo_lote, "calcular_partida_dte_venta", return_value=(_partida_ok(), "USD")),
+			patch.object(modulo_lote, "crear_factura_venta", side_effect=_crear),
+		):
+			resultados = modulo_lote.aprobar_lote_dte_venta(["DTE-TARDE", "DTE-TEMPRANO"])
+
+		self.assertEqual(orden_procesado, ["DTE-TEMPRANO", "DTE-TARDE"])
+		self.assertEqual([r["dte"] for r in resultados], ["DTE-TEMPRANO", "DTE-TARDE"])
+
+	def test_ordenar_dtes_lote_cronologico_usa_posting_date_resuelta_del_periodo(self):
+		"""Mutación que detecta: ordenar por ``fecha_emision`` cruda en vez de ``resolver_posting_date_y_time``."""
+		periodos = {"PER-2026-09": {"name": "PER-2026-09", "anio": 2026, "mes": 9}}
+		cabeceras = {
+			# Emitido en agosto dentro del período de septiembre -> posting_date resuelta = 2026-09-01 14:00:00
+			"DTE-AJUSTADO": {
+				"periodo": "PER-2026-09",
+				"fecha_emision": "2026-08-31",
+				"hora_emision": "14:00:00",
+				"numero_control": "DTE-03-0001",
+			},
+			# Emitido el 1 de septiembre más temprano -> posting_date resuelta = 2026-09-01 08:00:00
+			"DTE-TEMPRANO": {
+				"periodo": "PER-2026-09",
+				"fecha_emision": "2026-09-01",
+				"hora_emision": "08:00:00",
+				"numero_control": "DTE-03-0002",
+			},
+		}
+		ordenados = ordenar_dtes_lote_cronologico(
+			["DTE-AJUSTADO", "DTE-TEMPRANO"],
+			cabeceras,
+			periodos=periodos,
+		)
+		self.assertEqual(ordenados, ["DTE-TEMPRANO", "DTE-AJUSTADO"])
+
+	def test_lote_rechaza_dte_con_inventario_sin_permiso_item_read(self):
+		"""Mutación que detecta: no rechazar en el lote un DTE con inventario cuando falta permiso ``Item`` ``read``."""
+		falso = _frappe_falso(roles=["Accounts Manager"])
+		falso.has_permission = MagicMock(return_value=False)
+		cabeceras = {
+			"DTE-INV": {
+				"name": "DTE-INV",
+				"company": "EMP",
+				"periodo": None,
+				"numero_control": "DTE-03-001",
+				"receptor_nombre": "Cliente Uno",
+				"cliente": "CLI-1",
+				"fecha_emision": "2026-09-10",
+				"hora_emision": "09:00:00",
+			},
+		}
+		doc_inv = SimpleNamespace(
+			name="DTE-INV",
+			estado=ESTADO_RECIBIDO,
+			factura_venta=None,
+			periodo=None,
+			advertencias="",
+			numero_control="DTE-03-001",
+			receptor_nombre="Cliente Uno",
+			cliente="CLI-1",
+		)
+		falso.get_doc.return_value = doc_inv
+		partida_con_inv = {
+			"estado": ESTADO_CUADRADA,
+			"problemas": [],
+			"avisos": [],
+			"lineas": [
+				{"clave": "costo_venta", "debe": "21.00", "haber": "0.00"},
+				{"clave": "inventario", "debe": "0.00", "haber": "21.00"},
+			],
+		}
+		mock_crear = MagicMock()
+		with (
+			patch.object(modulo_lote, "frappe", falso),
+			patch.object(modulo_lote, "_", side_effect=lambda t: t),
+			patch.object(modulo_lote, "_validar_acceso_tanda_venta", return_value=cabeceras),
+			patch.object(modulo_lote, "calcular_partida_dte_venta", return_value=(partida_con_inv, "USD")),
+			patch.object(modulo_lote, "crear_factura_venta", mock_crear),
+		):
+			resultados = modulo_lote.aprobar_lote_dte_venta(["DTE-INV"])
+
+		self.assertEqual(len(resultados), 1)
+		self.assertEqual(resultados[0]["resultado"], RESULTADO_RECHAZADO)
+		self.assertEqual(resultados[0]["motivo"], MENSAJE_SIN_PERMISO_ITEM_INVENTARIO)
+		mock_crear.assert_not_called()
 
 
 if __name__ == "__main__":

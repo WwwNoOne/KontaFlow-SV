@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 from decimal import Decimal
 
+from kontaflow_sv.clientes.reglas import CLAVE_CONSUMIDOR_FINAL
 from kontaflow_sv.tests.utilidades import (
 	ELIMINAR,
 	NIT_EMPRESA_A,
@@ -20,6 +21,17 @@ NIT_CLIENTE = "00000000000004"
 NIT_CLIENTE_2 = "00000000000005"
 DUI_CLIENTE = "00000004-5"
 DOC_EXTRANJERO = "US-TAX-998877"
+
+# Claves normalizadas (``kf_documento_normalizado``) de los clientes ficticios que crean los constructores
+# de este módulo. Las clases de integración las registran en el fixture para borrar esos clientes aunque
+# sus DTE se hayan borrado antes de la limpieza final (si no, el cliente queda y rompe otras pruebas).
+CLAVES_CLIENTES_PRUEBA = (
+	NIT_CLIENTE,
+	NIT_CLIENTE_2,
+	DUI_CLIENTE.replace("-", ""),
+	CLAVE_CONSUMIDOR_FINAL,
+	f"EXT-9450-{DOC_EXTRANJERO.replace('-', '')}",
+)
 
 D = Decimal
 

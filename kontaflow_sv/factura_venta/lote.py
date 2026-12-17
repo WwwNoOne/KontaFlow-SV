@@ -13,6 +13,7 @@ from kontaflow_sv.factura_venta.reglas import (
 	DOCTYPE_DTE_VENTA,
 	DOCTYPE_FACTURA_VENTA,
 	MAX_DTE_POR_TANDA,
+	MENSAJE_SIN_PERMISO_ITEM_INVENTARIO,
 	RESULTADO_CONTABILIZADO,
 	RESULTADO_ERROR,
 	RESULTADO_OMITIDO,
@@ -21,6 +22,8 @@ from kontaflow_sv.factura_venta.reglas import (
 	mensaje_lote_error_inesperado,
 	motivo_no_elegible_venta,
 	normalizar_lista_dtes_lote,
+	ordenar_dtes_lote_cronologico,
+	partida_tiene_costo_inventario,
 )
 from kontaflow_sv.factura_venta.servicio import crear_factura_venta
 from kontaflow_sv.partida.servicio_venta import calcular_partida_dte_venta
@@ -71,9 +74,31 @@ def aprobar_lote_dte_venta(dtes: list | str) -> list[dict[str, Any]]:
 	if not dtes_unicos:
 		return []
 
+	nombres_periodos = sorted(
+		{
+			(cab.get("periodo") or "").strip()
+			for cab in cabeceras.values()
+			if (cab.get("periodo") or "").strip()
+		}
+	)
+	periodos_por_nombre: dict[str, dict[str, Any]] = {}
+	if nombres_periodos:
+		filas_periodos = frappe.get_all(
+			DOCTYPE_PERIODO,
+			filters={"name": ["in", nombres_periodos]},
+			fields=["name", "anio", "mes"],
+			limit_page_length=0,
+		)
+		periodos_por_nombre = {str(p["name"]): dict(p) for p in filas_periodos}
+
+	dtes_ordenados = ordenar_dtes_lote_cronologico(
+		dtes_unicos,
+		cabeceras,
+		periodos=periodos_por_nombre,
+	)
 	resultados: list[dict[str, Any]] = []
 
-	for dte_name in dtes_unicos:
+	for dte_name in dtes_ordenados:
 		cabecera = cabeceras[dte_name]
 		numero_control = (cabecera.get("numero_control") or "").strip()
 		cliente = (cabecera.get("receptor_nombre") or "").strip() or (cabecera.get("cliente") or "").strip()
@@ -134,6 +159,9 @@ def aprobar_lote_dte_venta(dtes: list | str) -> list[dict[str, Any]]:
 					)
 				)
 				continue
+
+			if partida_tiene_costo_inventario(partida) and not frappe.has_permission("Item", "read"):
+				frappe.throw(_(MENSAJE_SIN_PERMISO_ITEM_INVENTARIO), frappe.PermissionError)
 
 			if doc.estado in ESTADOS_POR_REVISAR:
 				creada = crear_factura_venta(dte_name)

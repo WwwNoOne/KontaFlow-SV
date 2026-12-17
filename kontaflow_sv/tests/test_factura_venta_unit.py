@@ -4,21 +4,35 @@ from __future__ import annotations
 
 import json
 import unittest
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+from frappe.utils import flt
 
 from kontaflow_sv.configuracion.registro_campos import CAMPOS_KF_VIGENTES
+from kontaflow_sv.factura_venta import servicio as servicio_factura_venta
 from kontaflow_sv.factura_venta.reglas import (
+	CONCEPTO_AJUSTE_VENTAS,
 	MENSAJE_IMPORTE_NEGATIVO_VENTA_NO_ADMITIDO,
+	MENSAJE_SIN_PERMISO_ITEM_INVENTARIO,
 	ErrorMapeoFactura,
 	comparar_factura_venta_con_partida,
 	mapear_partida_a_factura_venta,
+	repartir_ingreso_productos,
 	validar_campos_factura_venta_dte,
+	validar_filas_producto_factura_venta,
+	verificar_costo_venta_en_gl_y_sle,
 	verificar_cuadre_gl,
 	verificar_cxc_en_gl,
 )
-from kontaflow_sv.partida.venta import construir_partida_venta
+from kontaflow_sv.partida.venta import (
+	construir_partida_venta,
+	evaluar_devolucion_inventario,
+	evaluar_productos_inventario,
+)
 
 D = Decimal
 
@@ -397,6 +411,766 @@ class TestControlFacturaVenta(unittest.TestCase):
 			len(verificar_cxc_en_gl(partida, gl_mal_cxc, debit_to=CUENTAS_COMPLETAS["clientes"])),
 			1,
 		)
+
+
+CUENTAS_COMPLETAS_INV = {
+	**CUENTAS_COMPLETAS,
+	"costo_venta": "4101 - Costo de venta - EP",
+	"inventario": "1104 - Inventario - EP",
+}
+
+
+class TestInventarioFacturaVentaParte2Unit(unittest.TestCase):
+	@staticmethod
+	def _prod_info(item_code: str = "EP-001", item_name: str = "Lomo de res") -> dict:
+		return {
+			"name": item_code,
+			"item_name": item_name,
+			"stock_uom": "Nos",
+			"disabled": 0,
+			"is_stock_item": 1,
+			"has_serial_no": 0,
+			"has_batch_no": 0,
+			"valuation_method": "",
+		}
+
+	def test_reparto_ingreso_exacto_sin_fila_de_ajuste(self):
+		"""Mutación que detecta: crear una fila de ajuste en 0.00 o errar el reparto exacto de una FE 01."""
+		reparto = repartir_ingreso_productos(
+			D("30.00"),
+			[
+				{
+					"es_producto": True,
+					"num_item": 1,
+					"codigo": "001",
+					"item_code": "EP-001",
+					"item_name": "Lomo de res",
+					"stock_uom": "Nos",
+					"cantidad": D("3"),
+					"venta_gravada": D("33.90"),
+					"venta_exenta": D("0"),
+					"venta_no_suj": D("0"),
+				}
+			],
+		)
+		self.assertEqual(len(reparto["filas_producto"]), 1)
+		self.assertEqual(reparto["filas_producto"][0]["rate"], D("10.00"))
+		self.assertEqual(reparto["filas_producto"][0]["importe"], D("30.00"))
+		self.assertEqual(reparto["importe_ajuste"], D("0.00"))
+
+	def test_reparto_ingreso_trunca_rate_a_centavos_y_nunca_redondea_arriba(self):
+		"""Mutación que detecta: redondear ``rate`` hacia arriba (p. ej. 3.34) en vez de truncar a centavos (3.33)."""
+		reparto = repartir_ingreso_productos(
+			D("10.00"),
+			[
+				{
+					"es_producto": True,
+					"num_item": 1,
+					"codigo": "001",
+					"item_code": "EP-001",
+					"item_name": "Lomo de res",
+					"stock_uom": "Nos",
+					"cantidad": D("3"),
+					"venta_gravada": D("11.30"),
+					"venta_exenta": D("0"),
+					"venta_no_suj": D("0"),
+				}
+			],
+		)
+		self.assertEqual(reparto["filas_producto"][0]["rate"], D("3.33"))
+		self.assertEqual(reparto["filas_producto"][0]["importe"], D("9.99"))
+		self.assertEqual(reparto["importe_ajuste"], D("0.01"))
+		self.assertEqual(
+			reparto["filas_producto"][0]["importe"] + reparto["importe_ajuste"],
+			D("10.00"),
+		)
+
+	def test_reparto_ingreso_con_servicios_y_cantidades_fraccionarias_nunca_es_negativo(self):
+		"""Mutación que detecta: omitir servicios en el denominador o permitir ``importe_ajuste`` negativo."""
+		reparto_mixto = repartir_ingreso_productos(
+			D("100.00"),
+			[
+				{
+					"es_producto": True,
+					"num_item": 1,
+					"item_code": "EP-001",
+					"cantidad": D("3"),
+					"venta_gravada": D("60.00"),
+				},
+				{
+					"es_producto": False,
+					"num_item": 2,
+					"cantidad": D("1"),
+					"venta_gravada": D("40.00"),
+				},
+			],
+		)
+		self.assertEqual(reparto_mixto["filas_producto"][0]["rate"], D("20.00"))
+		self.assertEqual(reparto_mixto["importe_ajuste"], D("40.00"))
+
+		reparto_frac = repartir_ingreso_productos(
+			D("1.01"),
+			[
+				{
+					"es_producto": True,
+					"num_item": 1,
+					"item_code": "EP-001",
+					"cantidad": D("0.5"),
+					"venta_gravada": D("0.505"),
+				},
+				{
+					"es_producto": True,
+					"num_item": 2,
+					"item_code": "EP-002",
+					"cantidad": D("0.5"),
+					"venta_gravada": D("0.505"),
+				},
+			],
+		)
+		self.assertGreaterEqual(reparto_frac["importe_ajuste"], D("0.00"))
+		suma = (
+			sum((f["importe"] for f in reparto_frac["filas_producto"]), D("0.00"))
+			+ reparto_frac["importe_ajuste"]
+		)
+		self.assertEqual(suma, D("1.01"))
+
+	def test_mapear_fe_01_con_inventario_omite_costo_e_inventario_y_crea_fila_producto(self):
+		"""Mutación que detecta: lanzar error por ``costo_venta``/``inventario``, no poner ``update_stock=1`` o no crear fila de ajuste."""
+		inv = evaluar_productos_inventario(
+			"01",
+			[{"num_item": 1, "tipo_item": 1, "codigo": "001", "cantidad": D("3"), "uni_medida": 59}],
+			abbr="EP",
+			company="Empresa Prueba",
+			almacen_ventas="Productos terminados - EP",
+			metodo_valuacion_empresa="FIFO",
+			productos_info={"EP-001": self._prod_info("EP-001")},
+			existencias_por_item={"EP-001": D("10")},
+			tasas_por_item={"EP-001": D("7.00")},
+		)
+		partida = construir_partida_venta(
+			"01",
+			{
+				"sub_total": D("11.30"),
+				"iva": D("1.30"),
+				"monto_total_operacion": D("11.30"),
+				"total_pagar": D("11.30"),
+			},
+			cuentas=CUENTAS_COMPLETAS_INV,
+			inventario=inv,
+		)
+		mapeo = mapear_partida_a_factura_venta(
+			partida,
+			"01",
+			"DTE-01-INV-1",
+			items_dte=[
+				{
+					"num_item": 1,
+					"tipo_item": 1,
+					"codigo": "001",
+					"descripcion": "Lomo de res",
+					"cantidad": D("3"),
+					"venta_gravada": D("11.30"),
+					"venta_exenta": D("0"),
+					"venta_no_suj": D("0"),
+				}
+			],
+			almacen_ventas="Productos terminados - EP",
+		)
+		self.assertEqual(mapeo["update_stock"], 1)
+		self.assertEqual(mapeo["is_return"], 0)
+		self.assertEqual(len(mapeo["items"]), 2)
+		prod_row, ajuste_row = mapeo["items"]
+		self.assertEqual(prod_row["item_code"], "EP-001")
+		self.assertEqual(prod_row["qty"], 3.0)
+		self.assertEqual(prod_row["rate"], 3.33)
+		self.assertEqual(prod_row["warehouse"], "Productos terminados - EP")
+		self.assertEqual(prod_row["income_account"], CUENTAS_COMPLETAS_INV["ventas"])
+		self.assertEqual(prod_row["expense_account"], CUENTAS_COMPLETAS_INV["costo_venta"])
+		self.assertNotIn("item_code", ajuste_row)
+		self.assertEqual(ajuste_row["item_name"], CONCEPTO_AJUSTE_VENTAS)
+		self.assertEqual(ajuste_row["qty"], 1)
+		self.assertEqual(ajuste_row["rate"], 0.01)
+
+	def test_mapear_nc_05_con_devolucion_incluye_return_against_y_qty_negativa(self):
+		"""Mutación que detecta: omitir ``return_against``, poner ``qty`` positiva o no invertir la fila de ajuste en 05."""
+		inv = evaluar_devolucion_inventario(
+			[{"num_item": 1, "tipo_item": 1, "codigo": "001", "cantidad": D("3"), "uni_medida": 59}],
+			abbr="EP",
+			company="Empresa Prueba",
+			almacen_ventas="Productos terminados - EP",
+			metodo_valuacion_empresa="FIFO",
+			documentos_relacionados=[
+				{"tipo_documento": "03", "tipo_generacion": 2, "numero_documento": "UUID-ORIG-1"}
+			],
+			venta_original={
+				"name": "DTEV-ORIG-1",
+				"tipo_dte": "03",
+				"codigo_generacion": "UUID-ORIG-1",
+				"estado": "Contabilizado",
+				"factura_venta": "SINV-ORIG-001",
+				"factura_update_stock": 1,
+			},
+			sles_venta_original=[
+				{"item_code": "EP-001", "actual_qty": -3, "stock_value_difference": -21},
+			],
+			productos_info={"EP-001": self._prod_info("EP-001")},
+		)
+		partida = construir_partida_venta(
+			"05",
+			{
+				"sub_total": D("10.00"),
+				"iva": D("1.30"),
+				"monto_total_operacion": D("11.30"),
+				"total_pagar": D("11.30"),
+			},
+			cuentas=CUENTAS_COMPLETAS_INV,
+			inventario=inv,
+		)
+		mapeo = mapear_partida_a_factura_venta(
+			partida,
+			"05",
+			"DTE-05-DEV-1",
+			items_dte=[
+				{
+					"num_item": 1,
+					"tipo_item": 1,
+					"codigo": "001",
+					"descripcion": "Lomo de res",
+					"cantidad": D("3"),
+					"venta_gravada": D("10.00"),
+					"venta_exenta": D("0"),
+					"venta_no_suj": D("0"),
+				}
+			],
+			almacen_ventas="Productos terminados - EP",
+		)
+		self.assertEqual(mapeo["is_return"], 1)
+		self.assertEqual(mapeo["update_stock"], 1)
+		self.assertEqual(mapeo["return_against"], "SINV-ORIG-001")
+		self.assertEqual(mapeo["items"][0]["qty"], -3.0)
+		self.assertEqual(mapeo["items"][0]["rate"], 3.33)
+		self.assertEqual(mapeo["items"][1]["qty"], -1)
+		self.assertEqual(mapeo["items"][1]["rate"], 0.01)
+
+	def test_validar_campos_update_stock_obligatorio_cuando_partida_tiene_costo(self):
+		"""Mutación que detecta: no exigir ``update_stock=1`` cuando la partida tiene costo o aceptarlo cuando no tiene."""
+		base = {
+			"disable_rounded_total": 1,
+			"rounding_adjustment": 0,
+			"is_pos": 0,
+			"update_stock": 0,
+			"write_off_amount": 0,
+			"apply_tds": 0,
+			"discount_amount": 0,
+			"advances": [],
+			"posting_date": "2026-09-10",
+		}
+		prob_falta = validar_campos_factura_venta_dte(base, espera_update_stock=True)
+		self.assertEqual(len(prob_falta), 1)
+		self.assertIn("debe estar marcada", prob_falta[0])
+
+		con_stock = {**base, "update_stock": 1}
+		self.assertEqual(validar_campos_factura_venta_dte(con_stock, espera_update_stock=True), [])
+		prob_sobra = validar_campos_factura_venta_dte(con_stock, espera_update_stock=False)
+		self.assertEqual(len(prob_sobra), 1)
+		self.assertIn("debe estar desmarcada", prob_sobra[0])
+
+	def test_validar_filas_producto_detecta_producto_cantidad_almacen_o_conteo_alterado(self):
+		"""Mutación que detecta: omitir la validación de producto, cantidad, almacén o número de filas en ``before_submit``."""
+		esperados = [{"item_code": "EP-001", "cantidad": D("3")}]
+		ok = [
+			{"item_code": "EP-001", "qty": 3, "warehouse": "Productos terminados - EP"},
+			{"item_code": "", "qty": 1, "warehouse": ""},
+		]
+		self.assertEqual(
+			validar_filas_producto_factura_venta(
+				esperados, ok, almacen_esperado="Productos terminados - EP", es_nota_credito=False
+			),
+			[],
+		)
+		self.assertTrue(
+			validar_filas_producto_factura_venta(
+				esperados,
+				[{"item_code": "EP-002", "qty": 3, "warehouse": "Productos terminados - EP"}],
+				almacen_esperado="Productos terminados - EP",
+			)
+		)
+		self.assertTrue(
+			validar_filas_producto_factura_venta(
+				esperados,
+				[{"item_code": "EP-001", "qty": 2, "warehouse": "Productos terminados - EP"}],
+				almacen_esperado="Productos terminados - EP",
+			)
+		)
+		self.assertTrue(
+			validar_filas_producto_factura_venta(
+				esperados,
+				[{"item_code": "EP-001", "qty": 3, "warehouse": "Otro Almacen - EP"}],
+				almacen_esperado="Productos terminados - EP",
+			)
+		)
+		self.assertEqual(
+			validar_filas_producto_factura_venta(
+				esperados,
+				[{"item_code": "EP-001", "qty": -3, "warehouse": "Productos terminados - EP"}],
+				almacen_esperado="Productos terminados - EP",
+				es_nota_credito=True,
+			),
+			[],
+		)
+
+	def test_verificar_costo_venta_en_gl_y_sle_cuadra_y_detecta_descuadres(self):
+		"""Mutación que detecta: omitir el cuadre entre Debe de costo, Haber de inventario y ``stock_value_difference`` en ``on_submit``."""
+		costo_ok, probs_ok = verificar_costo_venta_en_gl_y_sle(
+			[
+				{"account": CUENTAS_COMPLETAS_INV["costo_venta"], "debit": 21.00, "credit": 0.00},
+				{"account": CUENTAS_COMPLETAS_INV["inventario"], "debit": 0.00, "credit": 21.00},
+			],
+			[{"stock_value_difference": -21.00}],
+			cuenta_costo_venta=CUENTAS_COMPLETAS_INV["costo_venta"],
+			cuenta_inventario=CUENTAS_COMPLETAS_INV["inventario"],
+			es_nota_credito=False,
+		)
+		self.assertEqual(costo_ok, D("21.00"))
+		self.assertEqual(probs_ok, [])
+
+		costo_nc, probs_nc = verificar_costo_venta_en_gl_y_sle(
+			[
+				{"account": CUENTAS_COMPLETAS_INV["costo_venta"], "debit": 0.00, "credit": 14.00},
+				{"account": CUENTAS_COMPLETAS_INV["inventario"], "debit": 14.00, "credit": 0.00},
+			],
+			[{"stock_value_difference": 14.00}],
+			cuenta_costo_venta=CUENTAS_COMPLETAS_INV["costo_venta"],
+			cuenta_inventario=CUENTAS_COMPLETAS_INV["inventario"],
+			es_nota_credito=True,
+		)
+		self.assertEqual(costo_nc, D("14.00"))
+		self.assertEqual(probs_nc, [])
+
+		_, probs_mal = verificar_costo_venta_en_gl_y_sle(
+			[
+				{"account": CUENTAS_COMPLETAS_INV["costo_venta"], "debit": 20.00, "credit": 0.00},
+				{"account": CUENTAS_COMPLETAS_INV["inventario"], "debit": 0.00, "credit": 21.00},
+			],
+			[{"stock_value_difference": -21.00}],
+			cuenta_costo_venta=CUENTAS_COMPLETAS_INV["costo_venta"],
+			cuenta_inventario=CUENTAS_COMPLETAS_INV["inventario"],
+		)
+		self.assertGreaterEqual(len(probs_mal), 2)
+
+	def test_crear_factura_venta_pasa_set_posting_time_y_posting_time_normalizado(self):
+		"""Mutación que detecta: no pasar ``posting_time`` de ``resolver_posting_date_y_time`` al crear la ``Sales Invoice``."""
+		dte_doc = SimpleNamespace(
+			name="DTEV-TIME-1",
+			company="Empresa Prueba",
+			cliente="Cliente Prueba",
+			tipo_dte="03",
+			numero_control="DTE-03-TIME-1",
+			estado="Recibido",
+			factura_venta=None,
+			periodo="PER-2026-09",
+			fecha_emision="2026-09-10",
+			hora_emision=timedelta(hours=8, minutes=30),
+			items=[],
+			flags=SimpleNamespace(),
+			append=MagicMock(),
+			save=MagicMock(),
+			get=lambda k, default=None: getattr(dte_doc, k, default),
+		)
+		info_periodo = SimpleNamespace(
+			name="PER-2026-09", estado="Abierto", titulo="Septiembre 2026", anio=2026, mes=9
+		)
+		capturado: dict = {}
+
+		def _fake_get_doc(datos):
+			capturado.update(datos)
+			return SimpleNamespace(name="ACC-SINV-TIME-1", flags=SimpleNamespace(), insert=MagicMock())
+
+		fake_frappe = SimpleNamespace(
+			session=SimpleNamespace(user="Administrator"),
+			get_roles=MagicMock(return_value=["Accounts Manager"]),
+			db=SimpleNamespace(
+				get_value=MagicMock(return_value={"cost_center": "Main - EP", "kf_almacen_ventas": None}),
+				rollback=MagicMock(),
+			),
+			get_doc=MagicMock(side_effect=_fake_get_doc),
+			throw=MagicMock(side_effect=AssertionError("No debió lanzar error")),
+			QueryDeadlockError=RuntimeError,
+		)
+
+		with (
+			patch.object(servicio_factura_venta, "frappe", fake_frappe),
+			patch.object(servicio_factura_venta, "now_datetime", return_value=datetime(2026, 9, 10, 8, 30)),
+			patch.object(
+				servicio_factura_venta,
+				"_leer_cabecera_dte_autorizado",
+				return_value=SimpleNamespace(periodo="PER-2026-09"),
+			),
+			patch.object(
+				servicio_factura_venta,
+				"_bloquear_periodos",
+				return_value={"PER-2026-09": info_periodo},
+			),
+			patch.object(servicio_factura_venta, "_cargar_dte_bloqueado_coherente", return_value=dte_doc),
+			patch.object(
+				servicio_factura_venta,
+				"calcular_partida_dte_venta",
+				return_value=(_partida_ccf_simple(), "USD"),
+			),
+		):
+			servicio_factura_venta.crear_factura_venta("DTEV-TIME-1")
+
+		self.assertEqual(capturado["set_posting_time"], 1)
+		self.assertEqual(capturado["posting_date"], "2026-09-10")
+		self.assertEqual(capturado["posting_time"], "08:30:00")
+		self.assertEqual(capturado["update_stock"], 0)
+
+	def test_repartir_ingreso_productos_cantidad_fraccionaria_sigue_flt_y_rounding_method(self):
+		"""Mutación que detecta: redondear ``rate * cantidad`` con HALF_UP fijo en vez de ``frappe.utils.flt`` y el ``rounding_method`` del sistema."""
+		lineas = [
+			{
+				"es_producto": True,
+				"num_item": 1,
+				"codigo": "001",
+				"item_code": "EP-001",
+				"item_name": "Granel",
+				"stock_uom": "Kg",
+				"cantidad": D("0.5"),
+				"venta_gravada": D("0.029"),
+				"venta_exenta": D("0"),
+				"venta_no_suj": D("0"),
+			},
+			{
+				"es_producto": False,
+				"venta_gravada": D("0.021"),
+				"venta_exenta": D("0"),
+				"venta_no_suj": D("0"),
+			},
+		]
+		rep_bankers = repartir_ingreso_productos(
+			D("0.05"),
+			lineas,
+			precision_importe=2,
+			rounding_method="Banker's Rounding",
+		)
+		self.assertEqual(rep_bankers["filas_producto"][0]["rate"], D("0.05"))
+		self.assertEqual(rep_bankers["filas_producto"][0]["importe"], D("0.02"))
+		self.assertEqual(rep_bankers["importe_ajuste"], D("0.03"))
+		net_bankers = flt(0.05 * 0.5, 2, "Banker's Rounding") + float(rep_bankers["importe_ajuste"])
+		self.assertAlmostEqual(net_bankers, 0.05, places=2)
+
+		rep_comercial = repartir_ingreso_productos(
+			D("0.05"),
+			lineas,
+			precision_importe=2,
+			rounding_method="Commercial Rounding",
+		)
+		self.assertEqual(rep_comercial["filas_producto"][0]["rate"], D("0.05"))
+		self.assertEqual(rep_comercial["filas_producto"][0]["importe"], D("0.03"))
+		self.assertEqual(rep_comercial["importe_ajuste"], D("0.02"))
+		net_comercial = flt(0.05 * 0.5, 2, "Commercial Rounding") + float(rep_comercial["importe_ajuste"])
+		self.assertAlmostEqual(net_comercial, 0.05, places=2)
+
+	def test_repartir_ingreso_productos_redondeo_por_asignaciones_difiere_del_total(self):
+		"""Mutación que detecta: ignorar ``asignaciones_original`` en ``_importe_fila_reparto`` y redondear solo la cantidad total."""
+		lineas = [
+			{
+				"es_producto": True,
+				"num_item": 1,
+				"codigo": "001",
+				"item_code": "EP-001",
+				"item_name": "Granel",
+				"stock_uom": "Kg",
+				"cantidad": D("1.0"),
+				"venta_gravada": D("0.05"),
+				"venta_exenta": D("0"),
+				"venta_no_suj": D("0"),
+				"asignaciones_original": [
+					{"sales_invoice_item": "SII-1", "cantidad": D("0.5")},
+					{"sales_invoice_item": "SII-2", "cantidad": D("0.5")},
+				],
+			},
+		]
+		# Sin asignaciones, 0.05 * 1.0 = 0.05 (cabe). Con dos asignaciones de 0.5 y Commercial Rounding,
+		# flt(0.05 * 0.5, 2) + flt(0.05 * 0.5, 2) = 0.03 + 0.03 = 0.06 > 0.05 -> debe bajar rate a 0.04.
+		rep = repartir_ingreso_productos(
+			D("0.05"),
+			lineas,
+			precision_importe=2,
+			rounding_method="Commercial Rounding",
+		)
+		self.assertEqual(rep["filas_producto"][0]["rate"], D("0.04"))
+		self.assertEqual(rep["filas_producto"][0]["importe"], D("0.04"))
+		self.assertEqual(rep["importe_ajuste"], D("0.01"))
+		suma_erpnext = (
+			flt(0.04 * 0.5, 2, "Commercial Rounding")
+			+ flt(0.04 * 0.5, 2, "Commercial Rounding")
+			+ float(rep["importe_ajuste"])
+		)
+		self.assertAlmostEqual(suma_erpnext, 0.05, places=2)
+
+	def test_mapeo_05_llena_sales_invoice_item_en_una_y_varias_filas_y_valida_en_before_submit(self):
+		"""Mutación que detecta: omitir ``sales_invoice_item`` en la 05, no repartir entre varias filas originales o rechazar filas partidas en ``before_submit``."""
+		inv = evaluar_devolucion_inventario(
+			[{"num_item": 1, "tipo_item": 1, "codigo": "001", "cantidad": D("4"), "uni_medida": 59}],
+			abbr="EP",
+			company="Empresa Prueba",
+			almacen_ventas="Productos terminados - EP",
+			metodo_valuacion_empresa="FIFO",
+			documentos_relacionados=[
+				{"tipo_documento": "03", "tipo_generacion": 2, "numero_documento": "UUID-ORIG-MULTI"}
+			],
+			venta_original={
+				"name": "DTEV-ORIG-M",
+				"tipo_dte": "03",
+				"codigo_generacion": "UUID-ORIG-MULTI",
+				"estado": "Contabilizado",
+				"factura_venta": "SINV-ORIG-M",
+				"factura_update_stock": 1,
+			},
+			sles_venta_original=[
+				{"item_code": "EP-001", "actual_qty": -5, "stock_value_difference": -35},
+			],
+			productos_info={"EP-001": self._prod_info("EP-001")},
+			filas_factura_original=[
+				{"name": "SII-ROW-1", "idx": 1, "item_code": "EP-001", "qty": 2, "rate": 10.0},
+				{"name": "SII-ROW-2", "idx": 2, "item_code": "EP-001", "qty": 3, "rate": 10.0},
+			],
+			rates_devolucion_por_linea={1: D("10.00")},
+		)
+		partida = construir_partida_venta(
+			"05",
+			{
+				"sub_total": D("40.00"),
+				"iva": D("5.20"),
+				"monto_total_operacion": D("45.20"),
+				"total_pagar": D("45.20"),
+			},
+			cuentas=CUENTAS_COMPLETAS_INV,
+			inventario=inv,
+		)
+		mapeo = mapear_partida_a_factura_venta(
+			partida,
+			"05",
+			"DTE-05-MULTI",
+			items_dte=[
+				{
+					"num_item": 1,
+					"tipo_item": 1,
+					"codigo": "001",
+					"descripcion": "Lomo de res",
+					"cantidad": D("4"),
+					"venta_gravada": D("40.00"),
+					"venta_exenta": D("0"),
+					"venta_no_suj": D("0"),
+				}
+			],
+			almacen_ventas="Productos terminados - EP",
+		)
+		self.assertEqual(len(mapeo["items"]), 2)
+		self.assertEqual(mapeo["items"][0]["sales_invoice_item"], "SII-ROW-1")
+		self.assertEqual(mapeo["items"][0]["qty"], -2.0)
+		self.assertEqual(mapeo["items"][0]["rate"], 10.0)
+		self.assertEqual(mapeo["items"][1]["sales_invoice_item"], "SII-ROW-2")
+		self.assertEqual(mapeo["items"][1]["qty"], -2.0)
+		self.assertEqual(mapeo["items"][1]["rate"], 10.0)
+
+		self.assertEqual(
+			validar_filas_producto_factura_venta(
+				partida["productos"],
+				mapeo["items"],
+				almacen_esperado="Productos terminados - EP",
+				es_nota_credito=True,
+			),
+			[],
+		)
+		alterados = [dict(mapeo["items"][0], sales_invoice_item="SII-OTRA"), mapeo["items"][1]]
+		probs = validar_filas_producto_factura_venta(
+			partida["productos"],
+			alterados,
+			almacen_esperado="Productos terminados - EP",
+			es_nota_credito=True,
+		)
+		self.assertEqual(len(probs), 1)
+		self.assertIn("SII-ROW-1", probs[0])
+
+	def test_verificar_costo_venta_en_gl_y_sle_rechaza_signo_invertido(self):
+		"""Mutación que detecta: usar ``abs()`` sobre ``stock_value_difference`` en vez de comprobar el signo esperado."""
+		_, probs_venta_pos = verificar_costo_venta_en_gl_y_sle(
+			[
+				{"account": CUENTAS_COMPLETAS_INV["costo_venta"], "debit": 21.00, "credit": 0.00},
+				{"account": CUENTAS_COMPLETAS_INV["inventario"], "debit": 0.00, "credit": 21.00},
+			],
+			[{"stock_value_difference": 21.00}],
+			cuenta_costo_venta=CUENTAS_COMPLETAS_INV["costo_venta"],
+			cuenta_inventario=CUENTAS_COMPLETAS_INV["inventario"],
+			es_nota_credito=False,
+		)
+		self.assertTrue(any("signo positivo" in p for p in probs_venta_pos))
+
+		_, probs_nc_neg = verificar_costo_venta_en_gl_y_sle(
+			[
+				{"account": CUENTAS_COMPLETAS_INV["costo_venta"], "debit": 0.00, "credit": 14.00},
+				{"account": CUENTAS_COMPLETAS_INV["inventario"], "debit": 14.00, "credit": 0.00},
+			],
+			[{"stock_value_difference": -14.00}],
+			cuenta_costo_venta=CUENTAS_COMPLETAS_INV["costo_venta"],
+			cuenta_inventario=CUENTAS_COMPLETAS_INV["inventario"],
+			es_nota_credito=True,
+		)
+		self.assertTrue(any("signo negativo" in p for p in probs_nc_neg))
+
+	def test_mapeo_fe_01_varias_lineas_fila_ajuste_conserva_suma_exacta(self):
+		"""Mutación que detecta: perder centavos del truncado al repartir una FE (01) con varias líneas de producto."""
+		inv = evaluar_productos_inventario(
+			"01",
+			[
+				{"num_item": 1, "tipo_item": 1, "codigo": "001", "cantidad": D("3"), "uni_medida": 59},
+				{"num_item": 2, "tipo_item": 1, "codigo": "002", "cantidad": D("3"), "uni_medida": 59},
+			],
+			abbr="EP",
+			company="Empresa Prueba",
+			almacen_ventas="Productos terminados - EP",
+			metodo_valuacion_empresa="FIFO",
+			productos_info={
+				"EP-001": self._prod_info("EP-001", "Producto A"),
+				"EP-002": self._prod_info("EP-002", "Producto B"),
+			},
+			existencias_por_item={"EP-001": D("10"), "EP-002": D("10")},
+			tasas_por_item={"EP-001": D("2.00"), "EP-002": D("4.00")},
+		)
+		# FE: sub_total=21.00, iva=2.42 -> base_ventas = 18.58 (reparto trunca a 2.94*3 + 3.24*3 = 18.54, ajuste 0.04)
+		partida = construir_partida_venta(
+			"01",
+			{
+				"sub_total": D("21.00"),
+				"iva": D("2.42"),
+				"monto_total_operacion": D("21.00"),
+				"total_pagar": D("21.00"),
+			},
+			cuentas=CUENTAS_COMPLETAS_INV,
+			inventario=inv,
+		)
+		mapeo = mapear_partida_a_factura_venta(
+			partida,
+			"01",
+			"DTE-01-MULTI",
+			items_dte=[
+				{
+					"num_item": 1,
+					"tipo_item": 1,
+					"codigo": "001",
+					"descripcion": "Producto A",
+					"cantidad": D("3"),
+					"venta_gravada": D("10.00"),
+					"venta_exenta": D("0"),
+					"venta_no_suj": D("0"),
+				},
+				{
+					"num_item": 2,
+					"tipo_item": 1,
+					"codigo": "002",
+					"descripcion": "Producto B",
+					"cantidad": D("3"),
+					"venta_gravada": D("11.00"),
+					"venta_exenta": D("0"),
+					"venta_no_suj": D("0"),
+				},
+			],
+			almacen_ventas="Productos terminados - EP",
+		)
+		self.assertEqual(len(mapeo["items"]), 3)
+		self.assertEqual(mapeo["items"][2]["item_name"], CONCEPTO_AJUSTE_VENTAS)
+		self.assertEqual(mapeo["items"][2]["rate"], 0.04)
+		metodo = "Banker's Rounding (legacy)"
+		suma_items = sum(D(f"{flt(f['rate'] * f['qty'], 2, metodo):.2f}") for f in mapeo["items"])
+		self.assertEqual(suma_items, D("18.58"))
+
+	def test_crear_factura_venta_rechaza_sin_permiso_item_read_si_hay_inventario(self):
+		"""Mutación que detecta: no comprobar ``frappe.has_permission('Item', 'read')`` antes de crear factura con inventario."""
+		inv = evaluar_productos_inventario(
+			"03",
+			[{"num_item": 1, "tipo_item": 1, "codigo": "001", "cantidad": D("3"), "uni_medida": 59}],
+			abbr="EP",
+			company="Empresa Prueba",
+			almacen_ventas="Productos terminados - EP",
+			metodo_valuacion_empresa="FIFO",
+			productos_info={"EP-001": self._prod_info("EP-001")},
+			existencias_por_item={"EP-001": D("10")},
+			tasas_por_item={"EP-001": D("7.00")},
+		)
+		partida_inv = construir_partida_venta(
+			"03",
+			{
+				"sub_total": D("30.00"),
+				"iva": D("3.90"),
+				"monto_total_operacion": D("33.90"),
+				"total_pagar": D("33.90"),
+			},
+			cuentas=CUENTAS_COMPLETAS_INV,
+			inventario=inv,
+		)
+		dte_doc = SimpleNamespace(
+			name="DTEV-PERM-1",
+			company="Empresa Prueba",
+			cliente="Cliente Prueba",
+			tipo_dte="03",
+			numero_control="DTE-03-PERM-1",
+			estado="Recibido",
+			factura_venta=None,
+			periodo="PER-2026-09",
+			fecha_emision="2026-09-10",
+			hora_emision="09:00:00",
+			items=[],
+			flags=SimpleNamespace(),
+			get=lambda k, default=None: getattr(dte_doc, k, default),
+		)
+		info_periodo = SimpleNamespace(
+			name="PER-2026-09", estado="Abierto", titulo="Septiembre 2026", anio=2026, mes=9
+		)
+
+		class _PermErr(Exception):
+			pass
+
+		def _throw(msg, exc=None, title=None):
+			raise (exc or RuntimeError)(str(msg))
+
+		fake_frappe = SimpleNamespace(
+			session=SimpleNamespace(user="manager@example.com"),
+			get_roles=MagicMock(return_value=["Accounts Manager"]),
+			has_permission=MagicMock(return_value=False),
+			PermissionError=_PermErr,
+			QueryDeadlockError=RuntimeError,
+			db=SimpleNamespace(get_value=MagicMock(), rollback=MagicMock()),
+			get_doc=MagicMock(),
+			throw=_throw,
+		)
+		with (
+			patch.object(servicio_factura_venta, "frappe", fake_frappe),
+			patch.object(servicio_factura_venta, "_", side_effect=lambda t: t),
+			patch.object(
+				servicio_factura_venta,
+				"_leer_cabecera_dte_autorizado",
+				return_value=SimpleNamespace(periodo="PER-2026-09"),
+			),
+			patch.object(
+				servicio_factura_venta,
+				"_bloquear_periodos",
+				return_value={"PER-2026-09": info_periodo},
+			),
+			patch.object(servicio_factura_venta, "_cargar_dte_bloqueado_coherente", return_value=dte_doc),
+			patch.object(
+				servicio_factura_venta,
+				"calcular_partida_dte_venta",
+				return_value=(partida_inv, "USD"),
+			),
+		):
+			with self.assertRaises(_PermErr) as ctx:
+				servicio_factura_venta.crear_factura_venta("DTEV-PERM-1")
+
+		self.assertEqual(str(ctx.exception), MENSAJE_SIN_PERMISO_ITEM_INVENTARIO)
+		fake_frappe.has_permission.assert_called_once_with("Item", "read")
+		fake_frappe.get_doc.assert_not_called()
 
 
 class TestRegistroYUiFacturaVenta(unittest.TestCase):

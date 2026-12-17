@@ -16,7 +16,16 @@ from kontaflow_sv.ingesta.servicio import _tiene_acceso
 DOCTYPE_DTE_COMPRA = "KontaFlow DTE Compra"
 _CAMPOS_CABECERA_POR_DOCTYPE: dict[str, list[str]] = {
 	DOCTYPE_DTE_COMPRA: ["name", "company", "numero_control", "emisor_nombre", "proveedor"],
-	DOCTYPE_DTE_VENTA: ["name", "company", "numero_control", "receptor_nombre", "cliente"],
+	DOCTYPE_DTE_VENTA: [
+		"name",
+		"company",
+		"periodo",
+		"numero_control",
+		"receptor_nombre",
+		"cliente",
+		"fecha_emision",
+		"hora_emision",
+	],
 }
 
 _RE_ETIQUETAS_HTML = re.compile(r"<[^>]+>")

@@ -86,6 +86,8 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 		this.papeles_cache = null;
 		this.campos_fiscales_cache = null;
 		this._campos_fiscales_promesa = null;
+		this.metodos_valuacion_cache = null;
+		this._metodos_valuacion_promesa = null;
 		this._abriendo_nueva_empresa = false;
 		this._actualizando_selector = false;
 		this._cargando_company = null;
@@ -390,14 +392,26 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 			"kf_municipio",
 			"kf_distrito",
 			"enable_perpetual_inventory",
+			"valuation_method",
+			"kf_almacen_ventas",
 		];
 
 		try {
-			const res = await frappe.db.get_value("Company", empresa, campos);
+			const [res, metodos_valuacion] = await Promise.all([
+				frappe.db.get_value("Company", empresa, campos),
+				this.obtener_metodos_valuacion().catch(() => []),
+			]);
 			if (this.company !== empresa || this.paso_activo !== "empresa") {
 				return;
 			}
 			const doc = res?.message || {};
+			const etiqueta_metodo = (valor) => {
+				if (!valor) {
+					return "—";
+				}
+				const encontrado = metodos_valuacion.find((m) => m.valor === valor);
+				return encontrado ? encontrado.etiqueta : valor;
+			};
 			const campos_catalogo = [
 				"kf_tipo_documento",
 				"kf_actividad_economica",
@@ -462,6 +476,13 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 				[__("Distrito"), valor_catalogo("kf_distrito")],
 				[__("Lleva inventario"), doc.enable_perpetual_inventory ? __("Sí") : __("No")],
 			];
+			if (doc.enable_perpetual_inventory) {
+				filas.push([
+					__("Método de valuación del inventario"),
+					etiqueta_metodo(doc.valuation_method),
+				]);
+				filas.push([__("Almacén de ventas"), doc.kf_almacen_ventas || "—"]);
+			}
 
 			const tarjetas = filas
 				.map(
@@ -506,6 +527,27 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 			})();
 		}
 		return this._campos_fiscales_promesa;
+	}
+
+	obtener_metodos_valuacion() {
+		if (this.metodos_valuacion_cache) {
+			return Promise.resolve(this.metodos_valuacion_cache);
+		}
+		if (!this._metodos_valuacion_promesa) {
+			this._metodos_valuacion_promesa = (async () => {
+				try {
+					const res = await frappe.call({
+						method: "kontaflow_sv.api.metodos_valuacion_inventario",
+						type: "GET",
+					});
+					this.metodos_valuacion_cache = res.message || [];
+					return this.metodos_valuacion_cache;
+				} finally {
+					this._metodos_valuacion_promesa = null;
+				}
+			})();
+		}
+		return this._metodos_valuacion_promesa;
 	}
 
 	construir_campos_fiscales_dialogo(campos_fiscales, obtener_dialogo) {
@@ -584,12 +626,31 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 		this._abriendo_nueva_empresa = true;
 		try {
 			let campos_fiscales = [];
+			let metodos_valuacion = [];
 			try {
-				campos_fiscales = await this.obtener_campos_fiscales();
+				[campos_fiscales, metodos_valuacion] = await Promise.all([
+					this.obtener_campos_fiscales(),
+					this.obtener_metodos_valuacion(),
+				]);
 			} catch {
 				frappe.msgprint(__("No se pudo cargar el formulario de la empresa. Intente de nuevo."));
 				return;
 			}
+
+			const etiqueta_metodo = (valor) => {
+				if (!valor) {
+					return "—";
+				}
+				const encontrado = metodos_valuacion.find((m) => m.valor === valor);
+				return encontrado ? encontrado.etiqueta : valor;
+			};
+			const opciones_valuacion = [
+				{ value: "", label: "" },
+				...metodos_valuacion.map((m) => ({
+					value: m.valor,
+					label: m.etiqueta,
+				})),
+			];
 
 			let dialogo = null;
 			const campos_fiscales_ui = this.construir_campos_fiscales_dialogo(campos_fiscales, () => dialogo);
@@ -627,6 +688,20 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 						label: __("Lleva inventario"),
 						fieldtype: "Check",
 						default: 0,
+						onchange: () => {
+							if (!dialogo?.get_value("lleva_inventario") && dialogo?.get_value("valuation_method")) {
+								dialogo.set_value("valuation_method", "");
+							}
+						},
+					},
+					{
+						fieldname: "valuation_method",
+						label: __("Método de valuación del inventario"),
+						fieldtype: "Select",
+						options: opciones_valuacion,
+						default: "",
+						depends_on: "eval:doc.lleva_inventario",
+						mandatory_depends_on: "eval:doc.lleva_inventario",
 					},
 					{
 						fieldname: "vista_previa_html",
@@ -640,8 +715,15 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 						frappe.msgprint(__("El nombre de la empresa es obligatorio."));
 						return;
 					}
+					if (datos.lleva_inventario && !datos.valuation_method) {
+						frappe.msgprint(__("Seleccione el método de valuación del inventario."));
+						return;
+					}
+					const detalle_inventario = datos.lleva_inventario
+						? `<br>${escapar(__("Método de valuación del inventario"))}: ${escapar(etiqueta_metodo(datos.valuation_method))}`
+						: "";
 					frappe.confirm(
-						__("¿Desea crear la empresa «{0}»?", [escapar(datos.company_name)]),
+						`${__("¿Desea crear la empresa «{0}»?", [escapar(datos.company_name)])}${detalle_inventario}`,
 						async () => {
 							try {
 								const res = await frappe.call({
@@ -657,6 +739,13 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 										message: __("Empresa «{0}» creada.", [escapar(salida.company)]),
 										indicator: "green",
 									});
+									if (Array.isArray(salida.advertencias) && salida.advertencias.length) {
+										frappe.msgprint({
+											title: __("Advertencias"),
+											indicator: "orange",
+											message: salida.advertencias.map((a) => escapar(a)).join("<br>"),
+										});
+									}
 									this.seleccionar_empresa(salida.company, {
 										actualizar_ruta: true,
 										forzar: true,
@@ -680,6 +769,9 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 						});
 						const salida = res.message || {};
 						const datos_plan = salida.datos || {};
+						const fila_valuacion = datos_plan.enable_perpetual_inventory
+							? `<li>${escapar(__("Método de valuación del inventario"))}: ${escapar(etiqueta_metodo(datos_plan.valuation_method))}</li>`
+							: "";
 						const resumen = `
 							<div class="kf-alta-preview">
 								<div><strong>${escapar(__("Vista previa de la empresa"))}</strong></div>
@@ -689,6 +781,7 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 									<li>${escapar(__("País"))}: ${escapar(datos_plan.country || "—")}</li>
 									<li>${escapar(__("Moneda"))}: ${escapar(datos_plan.default_currency || "—")}</li>
 									<li>${escapar(__("Lleva inventario"))}: ${escapar(datos_plan.enable_perpetual_inventory ? __("Sí") : __("No"))}</li>
+									${fila_valuacion}
 								</ul>
 								${renderizar_errores(salida.errores)}
 							</div>
@@ -708,12 +801,16 @@ kontaflow.AltaEmpresaSV = class AltaEmpresaSV {
 
 	leer_datos_dialogo_empresa(dialogo, campos_fiscales = []) {
 		const v = dialogo.get_values(true) || {};
+		const lleva_inventario = v.lleva_inventario ? 1 : 0;
 		const datos = {
 			company_name: (v.company_name || "").trim(),
 			abbr: (v.abbr || "").trim(),
 			tax_id: (v.tax_id || "").trim(),
-			lleva_inventario: v.lleva_inventario ? 1 : 0,
+			lleva_inventario,
 		};
+		if (lleva_inventario) {
+			datos.valuation_method = (v.valuation_method || "").trim();
+		}
 		for (const campo of campos_fiscales) {
 			datos[campo.fieldname] = (v[campo.fieldname] || "").trim();
 		}

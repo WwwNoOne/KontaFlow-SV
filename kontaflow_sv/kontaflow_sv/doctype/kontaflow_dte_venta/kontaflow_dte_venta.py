@@ -27,6 +27,7 @@ _CAMPOS_FLUJO = {
 	"fuera_de_periodo",
 	"cliente",
 	"factura_venta",
+	"devolucion_producto",
 	"bitacora",
 }
 
@@ -95,6 +96,11 @@ class KontaFlowDTEVenta(Document):
 					_("Un DTE de venta nuevo no puede registrarse con una factura de venta enlazada."),
 					title=_("Factura no permitida"),
 				)
+			if self.get("devolucion_producto"):
+				frappe.throw(
+					_("Un DTE de venta nuevo no puede registrarse con la devolución de producto marcada."),
+					title=_("Devolución no permitida"),
+				)
 			return
 
 		if self.estado not in ESTADOS_VALIDOS:
@@ -120,6 +126,7 @@ class KontaFlowDTEVenta(Document):
 				or bool(antes.fuera_de_periodo) != bool(self.fuera_de_periodo)
 				or (antes.cliente or "") != (self.cliente or "")
 				or (antes.factura_venta or "") != (self.factura_venta or "")
+				or bool(antes.get("devolucion_producto")) != bool(self.get("devolucion_producto"))
 				or _instantanea_bitacora(antes) != _instantanea_bitacora(self)
 			)
 			if cambio_flujo:

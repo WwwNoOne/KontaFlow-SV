@@ -230,6 +230,21 @@ function crear_factura_venta_dte(frm) {
 	});
 }
 
+function ejecutar_marca_devolucion_dte_venta(frm, valor) {
+	frappe.call({
+		method: "kontaflow_sv.api.marcar_devolucion_dte_venta",
+		args: {
+			dte: frm.doc.name,
+			valor: valor ? 1 : 0,
+		},
+		freeze: true,
+		freeze_message: __("Actualizando la devolución de producto..."),
+		callback() {
+			frm.reload_doc();
+		},
+	});
+}
+
 function agregar_acciones_lectura_venta(frm) {
 	if (frm.doc.factura_venta) {
 		frm.add_custom_button(__("Ver factura de venta"), () => {
@@ -311,6 +326,27 @@ function agregar_acciones_flujo_venta(frm, seq, dte_actual) {
 	}
 
 	if (revisor && ESTADOS_DTE_VENTA_TRASLADABLES.includes(estado)) {
+		if (frm.doc.tipo_dte === "05" && frm.doc.company) {
+			frappe.db
+				.get_value("Company", frm.doc.company, "enable_perpetual_inventory")
+				.then((r) => {
+					if (frm._kf_refresh_seq !== seq || !frm.doc || frm.doc.name !== dte_actual) {
+						return;
+					}
+					if (!r?.message?.enable_perpetual_inventory) {
+						return;
+					}
+					const marcada = Boolean(frm.doc.devolucion_producto);
+					const etiqueta = marcada
+						? __("Quitar devolución de producto")
+						: __("Marcar devolución de producto");
+					frm.add_custom_button(etiqueta, () => {
+						ejecutar_marca_devolucion_dte_venta(frm, !marcada);
+					});
+				})
+				.catch(() => {});
+		}
+
 		frappe.call({
 			method: "kontaflow_sv.api.periodos_destino_dte_venta",
 			type: "GET",

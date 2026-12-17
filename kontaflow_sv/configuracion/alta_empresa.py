@@ -30,6 +30,10 @@ from kontaflow_sv.configuracion.impuestos_sv import (
 	_cargar_plantillas_existentes,
 	planificar_impuestos_sv,
 )
+from kontaflow_sv.configuracion.inventario import (
+	CAMPO_ALMACEN_VENTAS,
+	METODOS_VALUACION_VALIDOS,
+)
 from kontaflow_sv.configuracion.sitio_sv import (
 	MONEDA_SV,
 	PAIS_SV,
@@ -171,6 +175,7 @@ def planificar_creacion_empresa(
 	abbr_entrada = _texto(datos.get("abbr"))
 	abbr_efectiva = abbr_entrada or (generar_abreviatura(company_name) if company_name else "")
 	lleva_inventario = _bandera(datos.get("lleva_inventario", 0))
+	valuation_method = _texto(datos.get("valuation_method"))
 
 	if not company_name:
 		errores.append("El nombre de la empresa es obligatorio.")
@@ -181,6 +186,12 @@ def planificar_creacion_empresa(
 		errores.append("No se pudo determinar una abreviatura válida para la empresa.")
 	elif abbr_efectiva and abbr_en_uso:
 		errores.append(f"La abreviatura «{abbr_efectiva}» ya está en uso por otra empresa.")
+
+	if lleva_inventario:
+		if not valuation_method:
+			errores.append("Seleccione el método de valuación del inventario.")
+		elif valuation_method not in METODOS_VALUACION_VALIDOS:
+			errores.append(f"Método de valuación del inventario no válido: «{valuation_method}».")
 
 	datos_fiscales = {campo: _texto(datos.get(campo)) for campo in CAMPOS_FISCALES_ENTRADA}
 	try:
@@ -201,6 +212,8 @@ def planificar_creacion_empresa(
 		"chart_of_accounts": "Standard",
 		"enable_perpetual_inventory": lleva_inventario,
 	}
+	if lleva_inventario and valuation_method in METODOS_VALUACION_VALIDOS:
+		payload["valuation_method"] = valuation_method
 	for campo, valor in datos_fiscales.items():
 		if valor:
 			payload[campo] = valor
@@ -945,11 +958,40 @@ def crear_empresa_sv(datos: Mapping[str, Any] | str, confirmar: int | bool = 0) 
 		frappe.throw("\n".join(plan["errores"]), frappe.ValidationError)
 
 	default_company_fijada = False
+	almacen_ventas: str | None = None
+	advertencias_alta: list[str] = []
 	savepoint = "kf_crear_empresa_sv"
 	frappe.db.savepoint(savepoint)
 	try:
 		doc = frappe.get_doc(dict(plan["datos"]))
 		doc.insert()
+
+		if _bandera(doc.get("enable_perpetual_inventory")):
+			from frappe import _
+
+			almacen_ventas = (
+				frappe.db.get_value(
+					"Warehouse",
+					{
+						"company": doc.name,
+						"warehouse_name": _("Finished Goods"),
+						"is_group": 0,
+					},
+					"name",
+				)
+				or None
+			)
+			if almacen_ventas:
+				doc.reload()
+				doc.set(CAMPO_ALMACEN_VENTAS, almacen_ventas)
+				doc.save()
+			else:
+				advertencias_alta.append(
+					_(
+						"No se encontró el almacén «{0}» para asignarlo como almacén de ventas; "
+						"configúrelo manualmente en la empresa."
+					).format(_("Finished Goods"))
+				)
 
 		default_actual = _texto(frappe.db.get_single_value("Global Defaults", "default_company"))
 		if not default_actual:
@@ -969,8 +1011,10 @@ def crear_empresa_sv(datos: Mapping[str, Any] | str, confirmar: int | bool = 0) 
 		"creada": True,
 		"valido": True,
 		"errores": [],
+		"advertencias": advertencias_alta,
 		"company": doc.name,
 		"abbr": doc.abbr,
+		"almacen_ventas": almacen_ventas,
 		"default_company_fijada": default_company_fijada,
 		"datos": plan["datos"],
 		"estado_alta": estado,

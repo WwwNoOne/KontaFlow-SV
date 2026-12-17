@@ -412,3 +412,86 @@ def borrar_facturas_venta(
 			{"deleted_doctype": DOCTYPE_SALES_INVOICE, "deleted_name": ["in", nombres_papelera]},
 		)
 	return len(registros)
+
+
+DOCTYPE_STOCK_ENTRY = "Stock Entry"
+HIJAS_STOCK_ENTRY = (
+	"Stock Entry Detail",
+	"Landed Cost Taxes and Charges",
+)
+HIJAS_ITEM = (
+	"Item Default",
+	"UOM Conversion Detail",
+	"Item Tax",
+	"Item Barcode",
+	"Item Supplier",
+	"Item Customer Detail",
+	"Item Reorder",
+	"Item Variant Attribute",
+	"Company Restriction",
+)
+
+
+def borrar_inventario_prueba(
+	empresas: list[str],
+	items: Iterable[str] | None = None,
+) -> dict[str, int]:
+	"""Borra ``Stock Entry``, ``Stock Ledger Entry``, ``Bin``, ``Repost Item Valuation``, ``GL Entry``
+	de ``empresas`` y los ``Item`` explícitamente indicados en ``items``.
+
+	Exige alcance explícito por empresa. No confirma la transacción.
+	"""
+	if not empresas or not all(isinstance(e, str) and e for e in empresas):
+		raise ValueError(
+			"borrar_inventario_prueba exige indicar las empresas de prueba; no borra sin alcance"
+		)
+
+	lista_empresas = list(empresas)
+	almacenes = frappe.get_all(
+		"Warehouse",
+		filters={"company": ["in", lista_empresas]},
+		pluck="name",
+		limit_page_length=0,
+	)
+
+	frappe.db.delete("Repost Item Valuation", {"company": ["in", lista_empresas]})
+	frappe.db.delete("Stock Ledger Entry", {"company": ["in", lista_empresas]})
+	frappe.db.delete("GL Entry", {"company": ["in", lista_empresas]})
+	if almacenes:
+		frappe.db.delete("Bin", {"warehouse": ["in", almacenes]})
+
+	bundles = frappe.get_all(
+		"Serial and Batch Bundle",
+		filters={"company": ["in", lista_empresas]},
+		pluck="name",
+		limit_page_length=0,
+	)
+	if bundles:
+		frappe.db.delete(
+			"Serial and Batch Entry",
+			{"parent": ["in", bundles], "parenttype": "Serial and Batch Bundle"},
+		)
+		frappe.db.delete("Serial and Batch Bundle", {"name": ["in", bundles]})
+
+	entradas = frappe.get_all(
+		DOCTYPE_STOCK_ENTRY,
+		filters={"company": ["in", lista_empresas]},
+		pluck="name",
+		limit_page_length=0,
+	)
+	if entradas:
+		for hija in HIJAS_STOCK_ENTRY:
+			frappe.db.delete(hija, {"parent": ["in", entradas], "parenttype": DOCTYPE_STOCK_ENTRY})
+		frappe.db.delete(DOCTYPE_STOCK_ENTRY, {"name": ["in", entradas]})
+
+	lista_items = sorted({i for i in (items or ()) if isinstance(i, str) and i})
+	items_borrados = 0
+	if lista_items:
+		frappe.db.delete("Bin", {"item_code": ["in", lista_items]})
+		frappe.db.delete("Stock Ledger Entry", {"item_code": ["in", lista_items]})
+		for hija in HIJAS_ITEM:
+			frappe.db.delete(hija, {"parent": ["in", lista_items], "parenttype": "Item"})
+		frappe.db.delete("Item", {"name": ["in", lista_items]})
+		items_borrados = len(lista_items)
+
+	return {"stock_entries": len(entradas), "items": items_borrados}

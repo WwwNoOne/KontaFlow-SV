@@ -127,6 +127,7 @@ after_install = [
 	"kontaflow_sv.factura_compra.servicio.instalar_campos_factura_compra",
 	"kontaflow_sv.factura_venta.servicio.instalar_campos_factura_venta",
 	"kontaflow_sv.configuracion.cuentas_enlace.instalar_cuentas_enlace_campos",
+	"kontaflow_sv.configuracion.inventario.instalar_campos_inventario",
 	"kontaflow_sv.configuracion.impuestos_sv.instalar_campos_plantillas_impuesto",
 	"kontaflow_sv.configuracion.alta_empresa.instalar_campos_alta_empresa",
 	"kontaflow_sv.clasificacion.servicio.instalar_campos_clasificacion",
@@ -140,6 +141,7 @@ after_migrate = [
 	"kontaflow_sv.factura_compra.servicio.instalar_campos_factura_compra",
 	"kontaflow_sv.factura_venta.servicio.instalar_campos_factura_venta",
 	"kontaflow_sv.configuracion.cuentas_enlace.instalar_cuentas_enlace_campos",
+	"kontaflow_sv.configuracion.inventario.instalar_campos_inventario",
 	"kontaflow_sv.configuracion.impuestos_sv.instalar_campos_plantillas_impuesto",
 	"kontaflow_sv.configuracion.alta_empresa.instalar_campos_alta_empresa",
 	"kontaflow_sv.clasificacion.servicio.instalar_campos_clasificacion",
@@ -223,6 +225,7 @@ doc_events = {
 		"validate": [
 			"kontaflow_sv.configuracion.campos_fiscales.validar_campos_fiscales_doc",
 			"kontaflow_sv.configuracion.cuentas_enlace.validar_cuentas_enlace_doc",
+			"kontaflow_sv.configuracion.inventario.validar_inventario_company_doc",
 			"kontaflow_sv.clasificacion.servicio.validar_clasificacion_company_doc",
 		],
 		"on_update": "kontaflow_sv.configuracion.cuentas_enlace.asignar_tipos_cuenta_doc",

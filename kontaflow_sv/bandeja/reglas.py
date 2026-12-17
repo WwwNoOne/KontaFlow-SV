@@ -34,6 +34,8 @@ ACCION_FACTURA_CREADA = "Factura creada"
 ACCION_CONTABILIZACION = "Contabilización"
 ACCION_FACTURA_CANCELADA = "Factura cancelada"
 ACCION_FACTURA_ELIMINADA = "Factura eliminada"
+ACCION_DEVOLUCION_MARCADA = "Devolución marcada"
+ACCION_DEVOLUCION_DESMARCADA = "Devolución desmarcada"
 
 ROLES_REVISION: frozenset[str] = frozenset({"Accounts User", "Accounts Manager", "System Manager"})
 ROLES_GESTION: frozenset[str] = frozenset({"Accounts Manager", "System Manager"})
@@ -218,3 +220,43 @@ def validar_traslado_periodo(
 		)
 
 	return motivo_limpio, meses != 0
+
+
+def validar_marca_devolucion_venta(
+	*,
+	tipo_dte: str,
+	lleva_inventario: bool,
+	estado_dte: str,
+	roles_usuario: Collection[str],
+	es_admin: bool = False,
+	periodo_actual: str | None = None,
+	estado_periodo_actual: str | None = None,
+	titulo_periodo_actual: str | None = None,
+	nuevo_valor: bool = True,
+) -> str:
+	"""Valida las reglas puras para marcar o desmarcar la devolución de producto en un DTE de venta."""
+	if not es_admin and not (ROLES_REVISION & set(roles_usuario)):
+		raise ErrorPermisoDTE(
+			"Su rol no tiene permiso para cambiar la marca de devolución de producto del DTE."
+		)
+
+	if tipo_dte != "05":
+		raise ErrorTransicionDTE(
+			"Solo las notas de crédito (tipo 05) admiten la marca de devolución de producto."
+		)
+
+	if not lleva_inventario:
+		raise ErrorTransicionDTE(
+			"La empresa no lleva inventario: no aplica la marca de devolución de producto."
+		)
+
+	if estado_dte not in ESTADOS_POR_REVISAR:
+		raise ErrorTransicionDTE(
+			f"No puede cambiar la devolución de producto de un DTE en estado «{estado_dte}»; "
+			"solo se admiten DTE en «Recibido» o «En revisión»."
+		)
+
+	if periodo_actual and estado_periodo_actual:
+		validar_periodo_editable(periodo_actual, estado_periodo_actual, titulo_periodo_actual)
+
+	return ACCION_DEVOLUCION_MARCADA if nuevo_valor else ACCION_DEVOLUCION_DESMARCADA

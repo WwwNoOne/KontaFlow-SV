@@ -58,6 +58,7 @@
   "total_pagar",
   "sb_partida_propuesta",
   "factura_venta",
+  "devolucion_producto",
   "partida_propuesta_html",
   "sb_tributos",
   "tributos",
@@ -486,6 +487,15 @@
    "label": "Factura de venta",
    "no_copy": 1,
    "options": "Sales Invoice",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.tipo_dte==\"05\"",
+   "fieldname": "devolucion_producto",
+   "fieldtype": "Check",
+   "label": "Hubo devolución de producto",
+   "no_copy": 1,
    "read_only": 1
   },
   {

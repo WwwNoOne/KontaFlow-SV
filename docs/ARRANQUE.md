@@ -145,7 +145,7 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-10.3 | Gemini (ejecutor) | **Hecha y publicada (2026-12-10, `7e9fe79`)**; ver «KF-10.3 · Entrega y revisión» ([`KF-10.3.md`](encargos/KF-10.3.md)); separada de KF-10.2 el 2026-12-10 (fase 1) | **Aprobación en lote** desde la bandeja (pedido de la auditoría): crear y validar las facturas de los DTE sin advertencias y con la partida cuadrada; los que no califican se saltan con su motivo. Anotado para esta tarea: que la lista de comprobación del período avise de DTE «Aprobado» sin contabilizar. |
 | KF-11 | Gemini (ejecutor) | **Hecha y publicada** (`73c7d2e`) (2026-12-08; ver «KF-11 · Entrega y revisión»; encargo [`KF-11.md`](encargos/KF-11.md)). Decisiones del 2026-12-08: solo `.json` (sin ZIP), hasta 500 por subida, enviados en tandas de 10 desde el navegador, cada DTE en su propia transacción | Subida web de JSON para contadores (varios archivos, por empresa y período, con resumen de creados, existentes, rechazados y advertencias). Es la acción principal de la bandeja (KF-27) y la entrada de los DTE emitidos de KF-13.1. Es también la entrada de lo que produzca Oculus v2. |
 | KF-12 | Claude (planifica) | Pendiente, sin encargo | DTE recibidos que faltan: 01 Factura (compra sin crédito fiscal, el IVA va al gasto) y 07 Comprobante de retención (IVA retenido por cobrar contra Clientes; alimenta el anexo 7 art. 162). |
-| KF-13 | Claude (planifica) / Gemini (ejecutor) | **KF-13.1 dividida el 2026-12-16 en 13.1a, 13.1b y 13.1c.** **13.1a publicada** (`a326160`, 2026-12-16; ver «KF-13.1a · Entrega y revisión»; encargo [`KF-13.1a.md`](encargos/KF-13.1a.md): DTE de venta, cliente y página «Subir DTE de venta»). **13.1b publicada** (`9a3da8e`, 2026-12-16; ver «KF-13.1b · Entrega y revisión»; encargo [`KF-13.1b.md`](encargos/KF-13.1b.md), en dos partes: 1, cuentas nuevas, partida, vista previa, bandeja y checklist; 2, factura de venta, control y lote). **13.1c con encargo** ([`KF-13.1c.md`](encargos/KF-13.1c.md), 2026-12-16, en dos partes: 1, método de valuación y almacén en el alta, costo en la partida, vista previa y marca de devolución; 2, factura con salida de inventario, control, devolución contra la venta original y lote cronológico). 13.2 después (fase 2). **Sin emisión propia** (2026-12-07): las ventas entran como los DTE que emite el sistema actual del cliente, subidos por KF-11 | **13.1** Ventas desde los DTE emitidos (01, 03, 05, 06, 11) como factura de venta: Debe **Clientes (CxC)**, Haber Ventas + IVA débito; si hay inventario, la partida aparte de **Costo de venta contra Inventario**. **13.2** Libro de Ventas a Contribuyentes y a Consumidor Final con el formato de los libros del despacho. |
+| KF-13 | Claude (planifica) / Gemini (ejecutor) | **KF-13.1 dividida el 2026-12-16 en 13.1a, 13.1b y 13.1c.** **13.1a publicada** (`a326160`, 2026-12-16; ver «KF-13.1a · Entrega y revisión»; encargo [`KF-13.1a.md`](encargos/KF-13.1a.md): DTE de venta, cliente y página «Subir DTE de venta»). **13.1b publicada** (`9a3da8e`, 2026-12-16; ver «KF-13.1b · Entrega y revisión»; encargo [`KF-13.1b.md`](encargos/KF-13.1b.md), en dos partes: 1, cuentas nuevas, partida, vista previa, bandeja y checklist; 2, factura de venta, control y lote). **13.1c en curso: partes 1 y 2 implementadas y revisadas, sin commit; faltan la suite final y el recorrido en la demo** (ver «KF-13.1c · Entrega y revisión»; [`KF-13.1c.md`](encargos/KF-13.1c.md), 2026-12-16, en dos partes: 1, método de valuación y almacén en el alta, costo en la partida, vista previa y marca de devolución; 2, factura con salida de inventario, control, devolución contra la venta original y lote cronológico). 13.2 después (fase 2). **Sin emisión propia** (2026-12-07): las ventas entran como los DTE que emite el sistema actual del cliente, subidos por KF-11 | **13.1** Ventas desde los DTE emitidos (01, 03, 05, 06, 11) como factura de venta: Debe **Clientes (CxC)**, Haber Ventas + IVA débito; si hay inventario, la partida aparte de **Costo de venta contra Inventario**. **13.2** Libro de Ventas a Contribuyentes y a Consumidor Final con el formato de los libros del despacho. |
 | KF-14 | Claude (planifica) | Dividida el 2026-12-07 en KF-14.1 (sala de impuestos y anexos 1, 2, 3 y 5, para la próxima demo) y KF-14.2 (resto, tras confirmar el anexo 7 con el auditor) | Anexos del F-07 en el **formato exacto de los archivos del auditor** (CSV/Excel sin encabezados): anexo 1 ventas a contribuyentes, consumidor final, anexo 3 compras, anexo 5 sujetos excluidos, anexo 7 retenciones art. 162 y retenciones de renta; informe F-930 según el manual de la DGII. |
 | KF-05-6 | Gemini (ejecutor) | **KF-05-6.1 hecha y publicada (`8d7d3b4`); KF-05-6.2 hecha y publicada (`2d346ba`)** (2026-12-14; ver «KF-05-6.2 · Entrega y revisión»; doble revisión «aprobado con menores», suite, mutaciones y navegador OK; ver «KF-05-6.1 · Entrega y revisión»; encargo [`KF-05-6.md`](encargos/KF-05-6.md)). Decisiones del 2026-12-14: propuesta desde el proveedor en la empresa y, si no, desde la empresa; sin clasificar **no se aprueba ni se contabiliza** (tampoco en lote); desde el DTE se puede guardar como predeterminada del proveedor en esa empresa. Anexo 5 (DTE 14) lleva las mismas columnas. KF-05-6.2 (clasificar en lote desde la bandeja) va después | Clasificación de cada compra para el anexo 3 y el libro del despacho: **tipo de operación, clasificación, sector y costo/gasto** (columnas Q, R, S y T del anexo), con los códigos del manual de anexos de la DGII (ver «Códigos del anexo 3»). Por defecto desde el proveedor, editables por compra. |
 | KF-18 | Claude (planifica) | Pendiente, sin encargo (nueva, 2026-12-01) | **Reportes contables con el formato del despacho** (modelos 2025 del auditor): 18.1 Balanza de comprobación; 18.2 Balance general y Estado de resultados comparativos; 18.3 Libro diario de partidas **por módulo** (compras, ventas, bancos, caja); 18.4 Resumen de impuestos del mes (IVA a pagar = débito − crédito − percibido − retenido; pago a cuenta 1,75 % + retenciones de renta). |
@@ -335,6 +335,101 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
+
+### KF-13.1c · Entrega y revisión · 2026-12-16 y 2026-12-17 (verificada, sin commit)
+
+**Parte 1** (método de valuación y almacén de ventas en el alta, costo en la partida, vista previa con la tabla «Productos» y marca de devolución en la 05). Ejecutor: Gemini, dos iteraciones.
+
+**Revisión.** Sin bloqueantes. Los dos revisores coincidieron en un mayor:
+- `get_stock_balance` exige permiso de lectura sobre `Item`, que Accounts Manager no tiene, así que la vista previa fallaba para un contador. Se cambió por `get_previous_sle`, que no comprueba permisos, y una prueba lo cubre con un usuario que solo tiene Accounts Manager y Accounts User.
+
+Sonnet añadió otro mayor:
+- la 05 con devolución estimaba el costo como una salida. Se adelantó la regla del §7: el costo sale de los `Stock Ledger Entry` de la venta original.
+
+Menores resueltos en la iteración 2:
+- un 11 sin `tipoItemExpor` deja la partida incompleta;
+- también la deja incompleta un producto con costo cero;
+- la hora se normaliza en una función única;
+- los mensajes usan etiquetas cortas;
+- las pruebas se dividieron, una regla por prueba, con una prueba simulada que fija los argumentos de `_get_incoming_rate`;
+- se quitó una rama redundante del JS.
+
+Pasan a la parte 2:
+- la factura debe usar la misma `posting_time` que la vista previa;
+- en la 05, descontar lo ya devuelto por otras notas de crédito;
+- la venta original debe ser de tipo 01, 03 o 11;
+- faltan pruebas de la 05 con varias filas y de capas de costo.
+
+**Verificación del orquestador:**
+- **Inventario por defecto en las empresas de prueba:** ERPNext crea las empresas con `enable_perpetual_inventory` 1 por defecto. Las empresas de prueba de 13.1b quedaban como empresas con inventario y fallaban 19 pruebas. El fixture ahora las crea con 0; el alta real ya lo fija según lo que elige el contador (en la demo solo Carnitas tiene 1).
+- **Limpieza de clientes:** el fixture solo borraba los clientes que seguían enlazados a un DTE, y las pruebas de facturas e inventario borran sus DTE antes. Quedaban clientes de prueba que rompían dos pruebas de 13.1a según el orden de la suite. Ahora las clases de integración de ventas registran las claves de los clientes ficticios (`CLAVES_CLIENTES_PRUEBA`) y se borraron los restos.
+- **Integración:** inventario 13, alta 4, bandeja de ventas 6, facturas de venta 25, partida 8 y subida de ventas 15, todo OK.
+- **Suite completa:** 152, 444 y 607, todo OK y sin restos.
+- **Mutaciones:** 11 de 12 detectadas (clasificación de líneas, 06, 05 sin marca, sin inventario, prefijo, espacios, existencias, devuelto mayor que vendido, lado y signo del costo). Sobrevive el costo cero en la 05 con devolución; su prueba pasa a la parte 2.
+
+**Parte 2** (factura con salida de inventario, control antes y después de contabilizar, devolución contra la venta original y lote cronológico). Ejecutor: Gemini, tres iteraciones.
+
+**Primera entrega.** En la integración fallaron 9 pruebas nuevas de inventario, sin errores de lógica contable:
+- **Permiso:** ERPNext exige permiso de lectura sobre `Item` para crear una `Sales Invoice` con productos (`get_item_details.py:132`); Accounts Manager no lo tiene y Accounts User sí.
+- **Datos de prueba:** un JSON de nota de crédito era inválido.
+- **Prueba del lote:** creaba los DTE sin confirmarlos (commit).
+
+**Revisión.** Sonnet y Gemini low, sin bloqueantes, coinciden en dos mayores:
+- sin `sales_invoice_item`, ERPNext mostraba un aviso falso («Returned Item … does not exist») y no validaba cantidades por fila;
+- con promedio ponderado, ERPNext devuelve al promedio vigente y no al costo de la venta original.
+
+**Iteración 2:**
+- el permiso se comprueba antes de crear la factura, con un mensaje claro (rol «Accounts User» o «Stock User»), también en el lote;
+- `sales_invoice_item` se llena repartiendo la cantidad entre las filas originales;
+- un precio devuelto mayor que el original deja la partida incompleta, salvo con promedio ponderado;
+- la vista previa con promedio ponderado estima igual que ERPNext;
+- el redondeo usa `flt` igual que ERPNext;
+- el lote se ordena por la fecha y hora contables;
+- el control comprueba el signo de los `Stock Ledger Entry`;
+- se añadieron pruebas;
+- el orquestador corrigió una clave de cuenta en una prueba.
+
+**Iteración 3.** Sonnet, en su segunda ronda, pidió que la 05 tome el costo del `Stock Ledger Entry` de su fila original (`voucher_detail_no`) y no el promedio del producto. Además se añadieron dos pruebas cuyas mutaciones sobrevivían, y la vista previa usa el mismo redondeo que la factura.
+
+**Verificación del orquestador:**
+- **Integración, tras la iteración 3:** inventario 27 y facturas de venta 25, todo OK y sin restos. Antes ya habían pasado, tras la iteración 2, bandeja de ventas, subida de ventas, lote de compras y fixtures.
+- **Suite completa tras la iteración 2:** 152, 458 y 635, todo OK y sin restos.
+- **Mutaciones de la parte 2:** 9 de 9 detectadas (truncado, salto de las líneas de costo en el mapeo, `update_stock`, control de `update_stock`, orden del lote, hora en el orden, `return_against`, fila de ajuste y costo por fila).
+- La **suite completa final tras la iteración 3** la detuvo la persona responsable al cerrar la sesión: está **pendiente**.
+
+**Demo** (`demo.localhost`, copia `20261216_183935` antes de migrar):
+- migrada con el código de 13.1c;
+- en Carnitas: método PEPS, almacén de ventas «Productos terminados - CAR» y la cuenta ficticia nueva «3107 - AJUSTES DE INVENTARIO INICIAL - CAR» (patrimonio, contrapartida de las existencias iniciales);
+- productos CAR-001 Lomo de res, CAR-002 Costilla de res y CAR-003 Carne molida (unidad libra);
+- existencias iniciales: `MAT-STE-2026-00001` del 1 de noviembre (lomo 50 a $7.00, costilla 40 a $5.50, molida 60 a $4.25) y `MAT-STE-2026-00002` del 5 de noviembre (lomo 20 a $7.60, para mostrar PEPS);
+- todavía no se ha subido ninguna venta.
+
+**Cierre del 2026-12-17 (orquestador):**
+- **Suite completa final, primera pasada:** 152 y 458 OK, pero 1 error en la última fase (639). La prueba `test_servicio_05_moving_average_llama_get_incoming_rate_y_usa_respaldo_si_da_cero` (iteración 3) simulaba `frappe.db` sin simular `precision_y_redondeo_factura_venta`. Con el meta de `Sales Invoice Item` fuera de la caché, `frappe.get_meta` lo carga con `frappe.db.get_value(fieldname=…)` y la simulación falla. Se reprodujo siempre con `clear-cache` y el módulo solo. Corrección solo en la prueba: simula esa función, como la prueba vecina. Con la caché fría pasa, y la mutación (anular la rama de promedio ponderado) se sigue detectando.
+- **Suite completa final, tras la corrección:** 152, 458 y 639, todo OK y sin restos (empresas, usuarios, clientes, proveedores, artículos y contactos en cero).
+- **Recorrido en el navegador** (`demo.localhost`, copia `20261217_120705` antes de empezar; capturas en `KF_Workspace/demo/capturas_ventas_inventario_2026-12-16/`):
+  - **Subida:** el 03 de lomo, el 01 de costilla y el 03 de molida y lomo se crean. La 05 fue rechazada porque su `resumen.totalIva` quedó en 13.00, el valor de la plantilla. La regla está bien: en las notas, el IVA sale de `totalIva`. Se corrigió el generador ficticio (`generar_ventas_carnitas.py`) y la 05 se creó al volver a subirla. Los otros tres salen como «Ya existía».
+  - **Vista previa del 03:** partida cuadrada, costo $21.00 (3 × $7.00), existencias 70.
+  - **Factura** `ACC-SINV-2026-00033`, a las 09:00 del DTE: lomo de 70 a 67 y de $502 a $481.
+  - **05 marcada como devolución**, partida con costo $7.00. Nota de crédito `ACC-SINV-2026-00034` contra la 00033:
+    - el `Stock Ledger Entry` entra 1 lb a $7.00 (lomo 68, $488);
+    - en el mayor: Ventas $10 y IVA $1.30 al debe, Clientes $11.30 al haber, Inventario $7 al debe y Costo $7 al haber.
+  - **Lote** del 01 y el 03 restantes: 2 contabilizados, `00035` y `00036`, con la hora de cada DTE. PEPS cuadra:
+    - costilla 38, −$11.00;
+    - molida 56, −$17.00;
+    - lomo 66, −$14.00 (2 × $7.00).
+- **Hallazgos menores del recorrido** (no bloquean):
+  - (a) Al validar la nota de crédito, ERPNext muestra «Vemos que Credit Note se ha creado contra… desmarque la casilla “Actualización pendiente para mí”». Mezcla inglés y confunde al contador. Sale porque la nota se crea con `update_outstanding_for_self` = 1: la devolución queda como saldo propio y no rebaja el pendiente de la factura original. **Decisión contable pendiente de la persona responsable.**
+  - (b) La tabla «Productos» muestra la unidad del producto en inglés («Pound»); va a KF-21.3.
+  - (c) Las ventas ficticias traen como emisor «EMPRESA DE PRUEBA, S.A. DE C.V.» (plantilla de las pruebas), no Carnitas. Hay que cuidarlo en los datos de KF-30.
+
+**Decisiones de la persona responsable (2026-12-17):**
+- **Datos de la demo:** se quedan todos, es decir, las existencias iniciales y las cuatro ventas de Carnitas con la devolución. Anotado en `KF_Workspace/demo/GUION_DEMO.md`.
+- **Punto (a):** la 05 debe rebajar el saldo pendiente de la venta original (`update_outstanding_for_self` = 0). Va a un encargo menor, **KF-M5**, junto con los demás menores.
+- **Commit y push** de KF-13.1c autorizados. El borrador `docs/VISION_SISTEMA_E_IA.md` queda fuera, sin seguimiento.
+
+**Para KF-29:** los contadores de empresas con inventario necesitan el rol «Accounts User» además de «Accounts Manager».
+
 
 ### KF-13.1b · Entrega y revisión · 2026-12-16 · publicada (`9a3da8e`)
 

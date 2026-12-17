@@ -8,6 +8,7 @@ ella misma creó.
 
 import json
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -229,6 +230,9 @@ class FixturesDePrueba:
 			"default_currency": "USD",
 			"country": "El Salvador",
 			"tax_id": nit,
+			# ERPNext crea las empresas con inventario perpetuo por defecto; el alta de KontaFlow lo fija
+			# explícitamente y las empresas de prueba no llevan inventario salvo que la prueba lo active.
+			"enable_perpetual_inventory": 0,
 		}
 		if clasificacion is not None:
 			q, r, s, t = clasificacion
@@ -294,18 +298,31 @@ class FixturesDePrueba:
 		self.anios_fiscales_creados.append(fy.name)
 		return fy.name
 
-	def usuario(self, etiqueta: str, empresa: str, rol: str) -> str:
-		"""Usuario con un único rol y permiso solo sobre ``empresa``. Devuelve su correo."""
+	def usuario(
+		self,
+		etiqueta: str,
+		empresa: str,
+		rol: str,
+		*,
+		roles_adicionales: Iterable[str] | None = None,
+	) -> str:
+		"""Usuario con ``rol`` (y ``roles_adicionales`` si se indican) y permiso solo sobre ``empresa``."""
 		correo = f"kf.{etiqueta}.{self.token.lower()}@example.com"
 		if frappe.db.exists("User", correo):
 			raise FixtureYaExiste(f"El usuario {correo} ya existe; no se reutiliza ni se modifica.")
+		roles = [{"role": rol}]
+		vistos = {rol}
+		for rol_extra in roles_adicionales or ():
+			if rol_extra and rol_extra not in vistos:
+				roles.append({"role": rol_extra})
+				vistos.add(rol_extra)
 		frappe.get_doc(
 			{
 				"doctype": "User",
 				"email": correo,
 				"first_name": "Prueba",
 				"send_welcome_email": 0,
-				"roles": [{"role": rol}],
+				"roles": roles,
 			}
 		).insert(ignore_permissions=True)
 		self.usuarios.append(correo)

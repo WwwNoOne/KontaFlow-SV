@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from datetime import date
-from decimal import Decimal
+from datetime import date, datetime, time, timedelta
+from decimal import ROUND_DOWN, Decimal
 from typing import Any
+
+from frappe.utils import flt
 
 from kontaflow_sv.bandeja.reglas import (
 	ESTADO_APROBADO,
@@ -46,12 +48,19 @@ from kontaflow_sv.factura_compra.reglas import (
 )
 from kontaflow_sv.ingesta.dte_venta import DOCTYPE_DTE_VENTA
 from kontaflow_sv.partida.reglas import CERO, ESTADO_CUADRADA, redondear_importe
-from kontaflow_sv.partida.venta import signo_venta
+from kontaflow_sv.partida.venta import (
+	_decimal_exacto,
+	_formatear_cantidad,
+	es_linea_producto,
+	signo_venta,
+)
 from kontaflow_sv.util_traduccion import _
 
 __all__ = [
 	"CAMPOS_FACTURA_VENTA",
 	"CLAVES_INGRESO_VENTA",
+	"CLAVES_INVENTARIO_VENTA",
+	"CONCEPTO_AJUSTE_VENTAS",
 	"DOCTYPE_DTE_VENTA",
 	"DOCTYPE_FACTURA_VENTA",
 	"MAX_DTE_POR_TANDA",
@@ -64,6 +73,7 @@ __all__ = [
 	"MENSAJE_LOTE_YA_CONTABILIZADO",
 	"MENSAJE_PIE_NO_CONTABILIZO",
 	"MENSAJE_SIN_CLIENTE_FACTURA",
+	"MENSAJE_SIN_PERMISO_ITEM_INVENTARIO",
 	"RESULTADO_CONTABILIZADO",
 	"RESULTADO_ERROR",
 	"RESULTADO_OMITIDO",
@@ -81,8 +91,16 @@ __all__ = [
 	"mensaje_lote_error_inesperado",
 	"motivo_no_elegible_venta",
 	"normalizar_lista_dtes_lote",
+	"normalizar_posting_time",
+	"ordenar_dtes_lote_cronologico",
+	"partida_tiene_costo_inventario",
+	"repartir_ingreso_productos",
 	"resolver_posting_date",
+	"resolver_posting_date_y_time",
+	"truncar_a_centavos",
 	"validar_campos_factura_venta_dte",
+	"validar_filas_producto_factura_venta",
+	"verificar_costo_venta_en_gl_y_sle",
 	"verificar_cuadre_gl",
 	"verificar_cxc_en_gl",
 ]
@@ -90,6 +108,8 @@ __all__ = [
 DOCTYPE_FACTURA_VENTA = "Sales Invoice"
 
 CLAVES_INGRESO_VENTA: frozenset[str] = frozenset({"ventas", "flete", "seguro", "no_gravado"})
+CLAVES_INVENTARIO_VENTA: frozenset[str] = frozenset({"costo_venta", "inventario"})
+CONCEPTO_AJUSTE_VENTAS = "Ventas (servicios y ajuste)"
 
 # Signo en ``Sales Taxes and Charges`` para venta normal (+1 queda en Haber, -1 queda en Debe).
 # En nota de crédito (tipo 05) se invierten ambos signos.
@@ -115,12 +135,69 @@ CAMPOS_FACTURA_VENTA: dict[str, list[dict[str, Any]]] = {
 }
 
 MENSAJE_SIN_CLIENTE_FACTURA = "Enlace el cliente del DTE antes de crear la factura."
+MENSAJE_SIN_PERMISO_ITEM_INVENTARIO = (
+	"Para facturar ventas con inventario su usuario necesita permiso para leer productos "
+	"(rol «Accounts User» o «Stock User»)."
+)
 MENSAJE_IMPORTE_NEGATIVO_VENTA_NO_ADMITIDO = (
 	"El DTE tiene importes negativos que la factura de venta no admite; regístrelo a mano."
 )
 MENSAJE_LOTE_APROBADO_SIN_BORRADOR_VENTA = (
 	"Está en «Aprobado» pero no tiene una factura de venta en borrador."
 )
+
+HORA_CONTABILIZACION_POR_DEFECTO = "23:59:59"
+
+
+def normalizar_posting_time(hora: Any, *, por_defecto: str = HORA_CONTABILIZACION_POR_DEFECTO) -> str:
+	"""Normaliza una hora de emisión (``timedelta``, ``time``, ``datetime`` o ``str``) a ``HH:MM:SS``.
+
+	Un campo ``Time`` de Frappe suele llegar como ``datetime.timedelta`` (cuyo ``str`` es
+	``'8:30:00'`` sin cero inicial). Esta función devuelve siempre ``HH:MM:SS`` o ``por_defecto``
+	si falta o no es interpretable.
+	"""
+	if hora is None:
+		return por_defecto
+	if isinstance(hora, timedelta):
+		total_segundos = int(hora.total_seconds())
+		if total_segundos < 0:
+			return por_defecto
+		total_segundos %= 86400
+		horas, resto = divmod(total_segundos, 3600)
+		minutos, segundos = divmod(resto, 60)
+		return f"{horas:02d}:{minutos:02d}:{segundos:02d}"
+	if isinstance(hora, datetime | time):
+		return f"{hora.hour:02d}:{hora.minute:02d}:{hora.second:02d}"
+
+	texto = _texto_limpio(hora)
+	if not texto:
+		return por_defecto
+	sin_micros = texto.split(".", 1)[0]
+	partes = sin_micros.split(":")
+	if len(partes) not in (2, 3):
+		return por_defecto
+	try:
+		horas = int(partes[0])
+		minutos = int(partes[1])
+		segundos = int(partes[2]) if len(partes) == 3 else 0
+	except ValueError:
+		return por_defecto
+	if not (0 <= horas <= 23 and 0 <= minutos <= 59 and 0 <= segundos <= 59):
+		return por_defecto
+	return f"{horas:02d}:{minutos:02d}:{segundos:02d}"
+
+
+def resolver_posting_date_y_time(
+	fecha_emision: date | str | None,
+	hora_emision: Any,
+	anio_periodo: int | None = None,
+	mes_periodo: int | None = None,
+) -> tuple[str, str]:
+	"""Resuelve en un único lugar ``(posting_date, posting_time)`` de la factura de venta del DTE."""
+	return (
+		resolver_posting_date(fecha_emision, anio_periodo, mes_periodo),
+		normalizar_posting_time(hora_emision),
+	)
 
 
 def es_clave_ingreso_venta(clave: str) -> bool:
@@ -155,23 +232,209 @@ def _extraer_importe_venta_en_lado_esperado(
 	raise ErrorMapeoFactura(MENSAJE_IMPORTE_NEGATIVO_VENTA_NO_ADMITIDO)
 
 
+def truncar_a_centavos(valor: Decimal) -> Decimal:
+	"""Trunca un importe ``Decimal`` a dos decimales hacia cero (nunca redondea hacia arriba)."""
+	return valor.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+
+
+def partida_tiene_costo_inventario(partida: Mapping[str, Any] | None) -> bool:
+	"""Indica si la partida incluye líneas activas de ``costo_venta`` e ``inventario``."""
+	if not partida:
+		return False
+	claves_activas: set[str] = set()
+	for linea in partida.get("lineas") or ():
+		clave = _texto_limpio(linea.get("clave"))
+		if clave not in CLAVES_INVENTARIO_VENTA:
+			continue
+		debe = redondear_importe(linea.get("debe"))
+		haber = redondear_importe(linea.get("haber"))
+		if debe != CERO or haber != CERO:
+			claves_activas.add(clave)
+	return claves_activas == CLAVES_INVENTARIO_VENTA
+
+
+def _redondear_importe_erpnext(
+	rate: Decimal,
+	cantidad: Decimal,
+	*,
+	precision: int = 2,
+	rounding_method: str | None = None,
+) -> Decimal:
+	"""Calcula ``rate * cantidad`` con el mismo ``flt`` (precisión y ``rounding_method``) de ERPNext."""
+	metodo = rounding_method
+	if not metodo:
+		try:
+			import frappe
+
+			if getattr(getattr(frappe, "local", None), "site", None):
+				metodo = frappe.get_system_settings("rounding_method") or None
+		except Exception:
+			metodo = None
+	if not metodo:
+		metodo = "Banker's Rounding (legacy)"
+	prec = max(0, int(precision))
+	valor = flt(float(rate) * float(cantidad), prec, rounding_method=metodo)
+	if prec == 0:
+		return Decimal(int(valor))
+	return _decimal_exacto(f"{valor:.{prec}f}")
+
+
+def _importe_fila_reparto(
+	rate: Decimal,
+	cantidad: Decimal,
+	asignaciones: Sequence[Mapping[str, Any]],
+	*,
+	precision_importe: int,
+	rounding_method: str | None,
+) -> Decimal:
+	if asignaciones:
+		return sum(
+			(
+				_redondear_importe_erpnext(
+					rate,
+					_decimal_exacto(asig.get("cantidad")),
+					precision=precision_importe,
+					rounding_method=rounding_method,
+				)
+				for asig in asignaciones
+			),
+			CERO,
+		)
+	return _redondear_importe_erpnext(
+		rate,
+		cantidad,
+		precision=precision_importe,
+		rounding_method=rounding_method,
+	)
+
+
+def repartir_ingreso_productos(
+	base_ventas: Decimal,
+	lineas_dte: Sequence[Mapping[str, Any]],
+	*,
+	precision_importe: int = 2,
+	rounding_method: str | None = None,
+) -> dict[str, Any]:
+	"""Reparte ``base_ventas`` entre las líneas de producto del DTE con ``rate`` truncado a centavos (§5).
+
+	Cada línea aporta ``venta_gravada + venta_exenta + venta_no_suj`` al total de referencia.
+	La parte proporcional de cada línea de producto se divide entre su cantidad y se trunca a centavos;
+	el importe por fila usa ``frappe.utils.flt`` con la precisión y método de redondeo de ERPNext, y
+	el resto (servicios y centavos del truncado) queda en ``importe_ajuste``, siempre ``>= 0.00``.
+	"""
+	base = redondear_importe(base_ventas)
+	if base < CERO:
+		raise ErrorMapeoFactura(MENSAJE_IMPORTE_NEGATIVO_VENTA_NO_ADMITIDO)
+
+	lineas_lista = list(lineas_dte or ())
+	montos: list[Decimal] = []
+	for fila in lineas_lista:
+		monto = (
+			_decimal_exacto(fila.get("venta_gravada"))
+			+ _decimal_exacto(fila.get("venta_exenta"))
+			+ _decimal_exacto(fila.get("venta_no_suj"))
+		)
+		montos.append(monto if monto > Decimal("0") else Decimal("0"))
+
+	monto_total = sum(montos, Decimal("0"))
+	filas_producto: list[dict[str, Any]] = []
+
+	for fila, monto_linea in zip(lineas_lista, montos, strict=False):
+		if not fila.get("es_producto"):
+			continue
+		cantidad = _decimal_exacto(fila.get("cantidad"))
+		asignaciones = list(fila.get("asignaciones_original") or ())
+		if (
+			base > CERO
+			and monto_total > Decimal("0")
+			and monto_linea > Decimal("0")
+			and cantidad > Decimal("0")
+		):
+			neto_linea = (base * monto_linea) / monto_total
+			rate = truncar_a_centavos(neto_linea / cantidad)
+			if rate < CERO:
+				rate = CERO
+		else:
+			rate = CERO
+
+		importe_fila = _importe_fila_reparto(
+			rate,
+			cantidad,
+			asignaciones,
+			precision_importe=precision_importe,
+			rounding_method=rounding_method,
+		)
+		filas_producto.append(
+			{
+				"num_item": fila.get("num_item"),
+				"codigo": _texto_limpio(fila.get("codigo")),
+				"item_code": _texto_limpio(fila.get("item_code")),
+				"item_name": _texto_limpio(fila.get("item_name")),
+				"descripcion": _texto_limpio(fila.get("descripcion")),
+				"stock_uom": _texto_limpio(fila.get("stock_uom")) or UOM_POR_DEFECTO,
+				"cantidad": cantidad,
+				"rate": rate,
+				"importe": importe_fila,
+				"asignaciones_original": asignaciones,
+			}
+		)
+
+	# Resguardo para cantidades fraccionarias cuyo redondeo por fila supere la base en algún centavo.
+	while sum((f["importe"] for f in filas_producto), CERO) > base:
+		candidata = next(
+			(f for f in filas_producto if f["rate"] > CERO and f["importe"] > f["rate"] * f["cantidad"]),
+			None,
+		) or next((f for f in filas_producto if f["rate"] > CERO), None)
+		if candidata is None:
+			break
+		candidata["rate"] = candidata["rate"] - Decimal("0.01")
+		candidata["importe"] = _importe_fila_reparto(
+			candidata["rate"],
+			candidata["cantidad"],
+			candidata["asignaciones_original"],
+			precision_importe=precision_importe,
+			rounding_method=rounding_method,
+		)
+
+	suma_productos = sum((f["importe"] for f in filas_producto), CERO)
+	importe_ajuste = redondear_importe(base - suma_productos)
+
+	return {
+		"filas_producto": filas_producto,
+		"importe_ajuste": importe_ajuste,
+	}
+
+
 def mapear_partida_a_factura_venta(
 	partida: Mapping[str, Any],
 	tipo_dte: str,
 	numero_control: str = "",
+	*,
+	items_dte: Sequence[Mapping[str, Any]] | None = None,
+	almacen_ventas: str | None = None,
+	tipo_item_expor: Any = None,
+	return_against: str | None = None,
+	precision_importe: int = 2,
+	rounding_method: str | None = None,
 ) -> dict[str, Any]:
-	"""Traduce una partida cuadrada de venta a filas ``items``, ``taxes`` y ``debit_to``.
+	"""Traduce una partida cuadrada de venta a filas ``items``, ``taxes``, ``debit_to`` y banderas.
 
+	Si la partida incluye ``costo_venta`` e ``inventario``, genera ``update_stock = 1``, una fila por
+	cada línea de producto con el ingreso repartido según el §5 y la fila de ajuste si corresponde.
 	Lanza ``ErrorMapeoFactura`` si alguna línea quedó en el lado contrario al habitual o si no hay
 	líneas de ingreso.
 	"""
 	factor = signo_venta(tipo_dte)
 	es_nota_credito = factor < 0
 	control_limpio = _texto_limpio(numero_control)
+	con_inventario = partida_tiene_costo_inventario(partida)
 
-	items: list[dict[str, Any]] = []
+	items_otros: list[dict[str, Any]] = []
 	taxes: list[dict[str, Any]] = []
 	debit_to: str | None = None
+	base_ventas: Decimal = CERO
+	cuenta_ventas: str | None = None
+	cuenta_costo_venta: str | None = None
 
 	for linea in partida.get("lineas") or ():
 		clave = _texto_limpio(linea.get("clave"))
@@ -183,6 +446,18 @@ def mapear_partida_a_factura_venta(
 		if debe == CERO and haber == CERO:
 			continue
 
+		if clave in CLAVES_INVENTARIO_VENTA:
+			lado_natural = "debe" if clave == "costo_venta" else "haber"
+			_extraer_importe_venta_en_lado_esperado(
+				debe,
+				haber,
+				lado_natural=lado_natural,
+				es_nota_credito=es_nota_credito,
+			)
+			if clave == "costo_venta":
+				cuenta_costo_venta = cuenta
+			continue
+
 		if es_clave_ingreso_venta(clave):
 			importe = _extraer_importe_venta_en_lado_esperado(
 				debe,
@@ -190,8 +465,12 @@ def mapear_partida_a_factura_venta(
 				lado_natural="haber",
 				es_nota_credito=es_nota_credito,
 			)
+			if con_inventario and clave == "ventas":
+				base_ventas += importe
+				cuenta_ventas = cuenta
+				continue
 			descripcion = f"{concepto} - {control_limpio}" if control_limpio else concepto
-			items.append(
+			items_otros.append(
 				{
 					"item_name": descripcion[:MAX_LARGO_ITEM_NAME],
 					"description": descripcion,
@@ -231,15 +510,164 @@ def mapear_partida_a_factura_venta(
 		else:
 			raise ErrorMapeoFactura(f"La partida contiene una línea no admitida en factura ({clave}).")
 
+	items: list[dict[str, Any]] = []
+	factura_original: str | None = None
+
+	if con_inventario:
+		almacen_limpio = _texto_limpio(almacen_ventas)
+		if not almacen_limpio:
+			raise ErrorMapeoFactura("Configure el almacén de ventas de la empresa.")
+		if not cuenta_costo_venta:
+			raise ErrorMapeoFactura("Falta la cuenta de costo de venta para crear la factura con inventario.")
+
+		factura_original = (
+			_texto_limpio(return_against) or _texto_limpio(partida.get("factura_venta_original")) or None
+		)
+		if es_nota_credito and not factura_original:
+			raise ErrorMapeoFactura(
+				"La nota de crédito con devolución requiere la factura de venta original contabilizada."
+			)
+
+		productos_partida = list(partida.get("productos") or ())
+		if not productos_partida:
+			raise ErrorMapeoFactura(
+				"La partida tiene costo de venta pero no detalla productos de inventario."
+			)
+
+		lineas_reparto: list[dict[str, Any]] = []
+		if items_dte is not None:
+			iter_productos = iter(productos_partida)
+			for indice, fila in enumerate(items_dte, start=1):
+				es_prod = es_linea_producto(tipo_dte, fila.get("tipo_item"), tipo_item_expor=tipo_item_expor)
+				if es_prod:
+					try:
+						prod = next(iter_productos)
+					except StopIteration as exc:
+						raise ErrorMapeoFactura(
+							"Las líneas de producto del DTE no coinciden con las de la partida."
+						) from exc
+					lineas_reparto.append(
+						{
+							"es_producto": True,
+							"num_item": prod.get("num_item") or fila.get("num_item") or indice,
+							"codigo": prod.get("codigo") or fila.get("codigo"),
+							"item_code": prod.get("item_code"),
+							"item_name": prod.get("item_name"),
+							"stock_uom": prod.get("stock_uom"),
+							"descripcion": fila.get("descripcion") or prod.get("item_name"),
+							"cantidad": prod.get("cantidad"),
+							"venta_gravada": fila.get("venta_gravada"),
+							"venta_exenta": fila.get("venta_exenta"),
+							"venta_no_suj": fila.get("venta_no_suj"),
+							"asignaciones_original": prod.get("asignaciones_original"),
+						}
+					)
+				else:
+					lineas_reparto.append(
+						{
+							"es_producto": False,
+							"venta_gravada": fila.get("venta_gravada"),
+							"venta_exenta": fila.get("venta_exenta"),
+							"venta_no_suj": fila.get("venta_no_suj"),
+						}
+					)
+			if next(iter_productos, None) is not None:
+				raise ErrorMapeoFactura("Las líneas de producto del DTE no coinciden con las de la partida.")
+		else:
+			for prod in productos_partida:
+				lineas_reparto.append(
+					{
+						"es_producto": True,
+						"num_item": prod.get("num_item"),
+						"codigo": prod.get("codigo"),
+						"item_code": prod.get("item_code"),
+						"item_name": prod.get("item_name"),
+						"stock_uom": prod.get("stock_uom"),
+						"descripcion": prod.get("item_name"),
+						"cantidad": prod.get("cantidad"),
+						"venta_gravada": prod.get("venta_gravada") or Decimal("1"),
+						"venta_exenta": prod.get("venta_exenta") or Decimal("0"),
+						"venta_no_suj": prod.get("venta_no_suj") or Decimal("0"),
+						"asignaciones_original": prod.get("asignaciones_original"),
+					}
+				)
+
+		reparto = repartir_ingreso_productos(
+			base_ventas,
+			lineas_reparto,
+			precision_importe=precision_importe,
+			rounding_method=rounding_method,
+		)
+		for fp in reparto["filas_producto"]:
+			nombre_item = fp["item_name"] or fp["item_code"]
+			desc_base = fp["descripcion"] or nombre_item
+			descripcion = f"{desc_base} - {control_limpio}" if control_limpio else desc_base
+			asignaciones = fp.get("asignaciones_original") if es_nota_credito else None
+			if asignaciones:
+				for asig in asignaciones:
+					qty_asig = _decimal_exacto(asig.get("cantidad"))
+					items.append(
+						{
+							"item_code": fp["item_code"],
+							"item_name": nombre_item[:MAX_LARGO_ITEM_NAME],
+							"description": descripcion,
+							"qty": -float(qty_asig),
+							"rate": float(fp["rate"]),
+							"uom": fp["stock_uom"] or UOM_POR_DEFECTO,
+							"conversion_factor": 1,
+							"warehouse": almacen_limpio,
+							"income_account": cuenta_ventas,
+							"expense_account": cuenta_costo_venta,
+							"sales_invoice_item": _texto_limpio(asig.get("sales_invoice_item")),
+						}
+					)
+			else:
+				qty_signo = -float(fp["cantidad"]) if es_nota_credito else float(fp["cantidad"])
+				items.append(
+					{
+						"item_code": fp["item_code"],
+						"item_name": nombre_item[:MAX_LARGO_ITEM_NAME],
+						"description": descripcion,
+						"qty": qty_signo,
+						"rate": float(fp["rate"]),
+						"uom": fp["stock_uom"] or UOM_POR_DEFECTO,
+						"conversion_factor": 1,
+						"warehouse": almacen_limpio,
+						"income_account": cuenta_ventas,
+						"expense_account": cuenta_costo_venta,
+					}
+				)
+
+		if reparto["importe_ajuste"] > CERO:
+			desc_ajuste = (
+				f"{CONCEPTO_AJUSTE_VENTAS} - {control_limpio}" if control_limpio else CONCEPTO_AJUSTE_VENTAS
+			)
+			items.append(
+				{
+					"item_name": CONCEPTO_AJUSTE_VENTAS[:MAX_LARGO_ITEM_NAME],
+					"description": desc_ajuste,
+					"qty": -1 if es_nota_credito else 1,
+					"rate": float(reparto["importe_ajuste"]),
+					"income_account": cuenta_ventas,
+					"uom": UOM_POR_DEFECTO,
+				}
+			)
+
+	items.extend(items_otros)
+
 	if not items:
 		raise ErrorMapeoFactura("El DTE no tiene líneas de ingreso para crear la factura de venta.")
 
-	return {
+	resultado: dict[str, Any] = {
 		"is_return": 1 if es_nota_credito else 0,
+		"update_stock": 1 if con_inventario else 0,
 		"debit_to": debit_to,
 		"items": items,
 		"taxes": taxes,
 	}
+	if con_inventario and es_nota_credito and factura_original:
+		resultado["return_against"] = factura_original
+	return resultado
 
 
 def comparar_factura_venta_con_partida(
@@ -334,6 +762,7 @@ def comparar_factura_venta_con_partida(
 def validar_campos_factura_venta_dte(
 	factura: Mapping[str, Any],
 	*,
+	espera_update_stock: bool = False,
 	fecha_inicio_periodo: date | str | None = None,
 	fecha_fin_periodo: date | str | None = None,
 	titulo_periodo: str | None = None,
@@ -362,7 +791,10 @@ def validar_campos_factura_venta_dte(
 			"La casilla «Punto de venta» (Is POS) debe estar desmarcada; registre el cobro en un asiento aparte."
 		)
 
-	if int(factura.get("update_stock") or 0):
+	update_stock_actual = bool(int(factura.get("update_stock") or 0))
+	if espera_update_stock and not update_stock_actual:
+		problemas.append("La casilla «Actualizar inventario» (Update Stock) debe estar marcada.")
+	elif not espera_update_stock and update_stock_actual:
 		problemas.append("La casilla «Actualizar inventario» (Update Stock) debe estar desmarcada.")
 
 	write_off = redondear_importe(factura.get("write_off_amount"))
@@ -471,6 +903,180 @@ def verificar_cxc_en_gl(
 			)
 
 	return problemas
+
+
+def validar_filas_producto_factura_venta(
+	productos_esperados: Sequence[Mapping[str, Any]],
+	items_factura: Sequence[Mapping[str, Any]],
+	*,
+	almacen_esperado: str | None,
+	es_nota_credito: bool = False,
+) -> list[str]:
+	"""Comprueba que las filas de producto de la factura coincidan en producto, cantidad y almacén con el DTE (§6)."""
+	problemas: list[str] = []
+	almacen_limpio = _texto_limpio(almacen_esperado)
+	esperadas: list[Mapping[str, Any]] = []
+	for prod in productos_esperados or ():
+		asignaciones = prod.get("asignaciones_original") if es_nota_credito else None
+		if asignaciones:
+			for asig in asignaciones:
+				esperadas.append(
+					{
+						"item_code": prod.get("item_code"),
+						"cantidad": asig.get("cantidad"),
+						"sales_invoice_item": asig.get("sales_invoice_item"),
+					}
+				)
+		else:
+			esperadas.append(prod)
+	actuales = [fila for fila in (items_factura or ()) if _texto_limpio(fila.get("item_code"))]
+
+	if len(actuales) != len(esperadas):
+		problemas.append(
+			f"La factura tiene {len(actuales)} fila(s) de producto y el DTE tiene {len(esperadas)}."
+		)
+		return problemas
+
+	for indice, (esp, act) in enumerate(zip(esperadas, actuales, strict=False), start=1):
+		esp_code = _texto_limpio(esp.get("item_code"))
+		act_code = _texto_limpio(act.get("item_code"))
+		if act_code != esp_code:
+			problemas.append(f"La fila {indice} de producto tiene «{act_code}» y el DTE indica «{esp_code}».")
+			continue
+
+		esp_qty = _decimal_exacto(esp.get("cantidad"))
+		if es_nota_credito:
+			esp_qty = -esp_qty
+		act_qty = _decimal_exacto(act.get("qty"))
+		if act_qty != esp_qty:
+			problemas.append(
+				f"La fila {indice} de «{esp_code}» tiene cantidad {_formatear_cantidad(act_qty)} "
+				f"y el DTE indica {_formatear_cantidad(esp_qty)}."
+			)
+
+		act_wh = _texto_limpio(act.get("warehouse"))
+		if almacen_limpio and act_wh != almacen_limpio:
+			problemas.append(
+				f"La fila {indice} de «{esp_code}» tiene almacén «{act_wh or '(vacío)'}» "
+				f"y debe usar «{almacen_limpio}»."
+			)
+
+		esp_sii = _texto_limpio(esp.get("sales_invoice_item")) if es_nota_credito else ""
+		if esp_sii:
+			act_sii = _texto_limpio(act.get("sales_invoice_item"))
+			if act_sii != esp_sii:
+				problemas.append(
+					f"La fila {indice} de «{esp_code}» referencia la fila original «{act_sii or '(vacía)'}» "
+					f"y debe referenciar «{esp_sii}»."
+				)
+
+	return problemas
+
+
+def verificar_costo_venta_en_gl_y_sle(
+	gl_entries: Iterable[Mapping[str, Any]],
+	sles: Iterable[Mapping[str, Any]],
+	*,
+	cuenta_costo_venta: str | None,
+	cuenta_inventario: str | None,
+	es_nota_credito: bool = False,
+	formatear_importe: Callable[[Decimal], str] | None = None,
+) -> tuple[Decimal, list[str]]:
+	"""Comprueba tras contabilizar que el GL de costo de venta e inventario cuadre con los SLE (§6)."""
+	fmt = formatear_importe or _formatear_por_defecto
+	problemas: list[str] = []
+	entradas_gl = list(gl_entries or ())
+	entradas_sle = list(sles or ())
+
+	suma_sle = redondear_importe(
+		sum((_decimal_exacto(sle.get("stock_value_difference")) for sle in entradas_sle), Decimal("0"))
+	)
+	total_sle = suma_sle if es_nota_credito else -suma_sle
+	if not entradas_sle:
+		problemas.append("La factura con actualización de inventario no generó movimientos de existencias.")
+		return total_sle, problemas
+
+	cuenta_costo = _texto_limpio(cuenta_costo_venta)
+	cuenta_inv = _texto_limpio(cuenta_inventario)
+	if not cuenta_costo:
+		problemas.append("Falta la cuenta de costo de venta de la empresa para verificar el libro mayor.")
+	if not cuenta_inv:
+		problemas.append("Falta la cuenta de inventario del almacén de ventas para verificar el libro mayor.")
+	if problemas:
+		return total_sle, problemas
+
+	monto_costo = CERO
+	monto_inventario = CERO
+	for entry in entradas_gl:
+		cuenta = _texto_limpio(entry.get("account"))
+		debe = redondear_importe(entry.get("debit"))
+		haber = redondear_importe(entry.get("credit"))
+		if cuenta == cuenta_costo:
+			monto_costo += (haber - debe) if es_nota_credito else (debe - haber)
+		if cuenta == cuenta_inv:
+			monto_inventario += (debe - haber) if es_nota_credito else (haber - debe)
+
+	if monto_costo != monto_inventario:
+		if es_nota_credito:
+			problemas.append(
+				f"El Haber de costo de venta ({fmt(monto_costo)}) no coincide con "
+				f"el Debe de inventario ({fmt(monto_inventario)})."
+			)
+		else:
+			problemas.append(
+				f"El Debe de costo de venta ({fmt(monto_costo)}) no coincide con "
+				f"el Haber de inventario ({fmt(monto_inventario)})."
+			)
+
+	if monto_costo != total_sle or monto_inventario != total_sle:
+		problemas.append(
+			f"El costo de venta en el libro mayor ({fmt(monto_costo)}) no coincide con "
+			f"el valor de los movimientos de inventario ({fmt(total_sle)})."
+		)
+
+	if suma_sle == CERO:
+		problemas.append("El valor de los movimientos de inventario de la factura es cero.")
+	elif not es_nota_credito and suma_sle > CERO:
+		problemas.append(
+			"Los movimientos de inventario de la venta tienen signo positivo en lugar de salida de existencias."
+		)
+	elif es_nota_credito and suma_sle < CERO:
+		problemas.append(
+			"Los movimientos de inventario de la devolución tienen signo negativo en lugar de entrada de existencias."
+		)
+
+	return total_sle, problemas
+
+
+def ordenar_dtes_lote_cronologico(
+	dtes: Sequence[str],
+	cabeceras: Mapping[str, Mapping[str, Any]],
+	*,
+	periodos: Mapping[str, Mapping[str, Any]] | None = None,
+) -> list[str]:
+	"""Ordena los DTE de venta de una tanda por ``posting_date``/``posting_time`` resueltas y ``numero_control`` (§8)."""
+	mapa_periodos = periodos or {}
+
+	def _clave(dte_name: str) -> tuple[str, str, str, str]:
+		cab = cabeceras.get(dte_name) or {}
+		periodo_nombre = _texto_limpio(cab.get("periodo"))
+		per = mapa_periodos.get(periodo_nombre) if periodo_nombre else None
+		anio = int(per["anio"]) if per and per.get("anio") is not None else None
+		mes = int(per["mes"]) if per and per.get("mes") is not None else None
+		try:
+			posting_date, posting_time = resolver_posting_date_y_time(
+				cab.get("fecha_emision"),
+				cab.get("hora_emision"),
+				anio,
+				mes,
+			)
+		except ErrorMapeoFactura:
+			posting_date = "9999-12-31"
+			posting_time = normalizar_posting_time(cab.get("hora_emision"))
+		control = _texto_limpio(cab.get("numero_control"))
+		return (posting_date, posting_time, control, dte_name)
+
+	return sorted(dtes, key=_clave)
 
 
 def motivo_no_elegible_venta(

@@ -28,26 +28,40 @@ from kontaflow_sv.bandeja.servicio import (
 	_cargar_dte_bloqueado_coherente,
 	_leer_cabecera_dte_autorizado,
 )
+from kontaflow_sv.configuracion.cuentas_enlace import PAPELES_POR_CLAVE
+from kontaflow_sv.configuracion.inventario import CAMPO_ALMACEN_VENTAS
 from kontaflow_sv.factura_venta.reglas import (
 	CAMPOS_FACTURA_VENTA,
 	DOCTYPE_DTE_VENTA,
 	DOCTYPE_FACTURA_VENTA,
 	MENSAJE_ENLACE_MANUAL,
 	MENSAJE_SIN_CLIENTE_FACTURA,
+	MENSAJE_SIN_PERMISO_ITEM_INVENTARIO,
 	TITULO_FACTURA_NO_COINCIDE,
 	ErrorMapeoFactura,
 	comparar_factura_venta_con_partida,
 	formatear_lista_problemas_html,
 	formatear_mensaje_rechazo_contabilizacion,
 	mapear_partida_a_factura_venta,
-	resolver_posting_date,
+	partida_tiene_costo_inventario,
+	resolver_posting_date_y_time,
 	validar_campos_factura_venta_dte,
+	validar_filas_producto_factura_venta,
+	verificar_costo_venta_en_gl_y_sle,
 	verificar_cuadre_gl,
 	verificar_cxc_en_gl,
 )
+from kontaflow_sv.ingesta.dte_venta import TIPO_FEX
 from kontaflow_sv.partida.reglas import ESTADO_CUADRADA
-from kontaflow_sv.partida.servicio_venta import calcular_partida_dte_venta
-from kontaflow_sv.partida.venta import signo_venta
+from kontaflow_sv.partida.servicio_venta import (
+	_resolver_cuenta_inventario,
+	calcular_partida_dte_venta,
+	precision_y_redondeo_factura_venta,
+)
+from kontaflow_sv.partida.venta import (
+	extraer_tipo_item_exportacion,
+	signo_venta,
+)
 from kontaflow_sv.periodo.servicio import mensaje_conflicto_concurrente
 
 
@@ -127,23 +141,67 @@ def crear_factura_venta(dte: str) -> dict[str, Any]:
 		if not cliente:
 			frappe.throw(_(MENSAJE_SIN_CLIENTE_FACTURA), title=_("Cliente obligatorio"))
 
-		partida, _moneda = calcular_partida_dte_venta(doc)
+		partida, moneda = calcular_partida_dte_venta(doc)
 		if partida["estado"] != ESTADO_CUADRADA:
 			problemas_partida = partida["problemas"] or [_("La partida del DTE no está cuadrada.")]
 			detalle = formatear_lista_problemas_html(problemas_partida)
 			frappe.throw(detalle, title=_("Partida no válida"))
 
+		con_inventario = partida_tiene_costo_inventario(partida)
+		if con_inventario and not frappe.has_permission("Item", "read"):
+			frappe.throw(_(MENSAJE_SIN_PERMISO_ITEM_INVENTARIO), frappe.PermissionError)
+
+		company_info = (
+			frappe.db.get_value(
+				"Company",
+				doc.company,
+				["cost_center", CAMPO_ALMACEN_VENTAS],
+				as_dict=True,
+			)
+			or {}
+		)
+		cost_center = company_info.get("cost_center") or None
+		almacen_ventas = (company_info.get(CAMPO_ALMACEN_VENTAS) or "").strip() or None
+		tipo_item_expor = (
+			extraer_tipo_item_exportacion(doc.get("dte_original")) if doc.tipo_dte == TIPO_FEX else None
+		)
+		items_dte = [
+			{
+				"num_item": fila.get("num_item"),
+				"tipo_item": fila.get("tipo_item"),
+				"codigo": fila.get("codigo"),
+				"descripcion": fila.get("descripcion"),
+				"cantidad": fila.get("cantidad"),
+				"venta_gravada": fila.get("venta_gravada"),
+				"venta_exenta": fila.get("venta_exenta"),
+				"venta_no_suj": fila.get("venta_no_suj"),
+			}
+			for fila in (doc.get("items") or [])
+		]
+
+		precision_importe, rounding_method = (
+			precision_y_redondeo_factura_venta(moneda) if con_inventario else (2, None)
+		)
 		try:
-			mapeo = mapear_partida_a_factura_venta(partida, doc.tipo_dte, doc.numero_control or "")
-			posting_date = resolver_posting_date(
+			mapeo = mapear_partida_a_factura_venta(
+				partida,
+				doc.tipo_dte,
+				doc.numero_control or "",
+				items_dte=items_dte,
+				almacen_ventas=almacen_ventas,
+				tipo_item_expor=tipo_item_expor,
+				precision_importe=precision_importe,
+				rounding_method=rounding_method,
+			)
+			posting_date, posting_time = resolver_posting_date_y_time(
 				doc.fecha_emision,
+				doc.get("hora_emision"),
 				int(info_periodo.anio) if info_periodo else None,
 				int(info_periodo.mes) if info_periodo else None,
 			)
 		except ErrorMapeoFactura as exc:
 			frappe.throw(str(exc), title=_("Factura no admitida"))
 
-		cost_center = frappe.get_cached_value("Company", doc.company, "cost_center") or None
 		items = []
 		for fila in mapeo["items"]:
 			item_fila = dict(fila)
@@ -164,6 +222,7 @@ def crear_factura_venta(dte: str) -> dict[str, Any]:
 			"customer": cliente,
 			"kf_dte_venta": doc.name,
 			"posting_date": posting_date,
+			"posting_time": posting_time,
 			"set_posting_time": 1,
 			"due_date": posting_date,
 			"debit_to": mapeo["debit_to"],
@@ -171,12 +230,14 @@ def crear_factura_venta(dte: str) -> dict[str, Any]:
 			"disable_rounded_total": 1,
 			"taxes_and_charges": "",
 			"apply_tds": 0,
-			"update_stock": 0,
+			"update_stock": mapeo["update_stock"],
 			"is_pos": 0,
 			"ignore_pricing_rule": 1,
 			"items": items,
 			"taxes": taxes,
 		}
+		if mapeo.get("return_against"):
+			datos_factura["return_against"] = mapeo["return_against"]
 		if cost_center:
 			datos_factura["cost_center"] = cost_center
 
@@ -252,6 +313,8 @@ def controlar_factura_venta_antes_de_contabilizar(doc: Any, method: str | None =
 	moneda = frappe.get_cached_value("Company", doc.company, "default_currency") or doc.currency or "USD"
 	partida: dict[str, Any] | None = None
 	periodo_info: Any = None
+	espera_update_stock = False
+	es_nc_esperado = False
 
 	if not frappe.db.exists(DOCTYPE_DTE_VENTA, dte_name):
 		problemas.append(_("El DTE de venta enlazado («{0}») no existe.").format(dte_name))
@@ -299,6 +362,7 @@ def controlar_factura_venta_antes_de_contabilizar(doc: Any, method: str | None =
 		partida, moneda_partida = calcular_partida_dte_venta(dte_doc)
 		moneda = moneda_partida
 		fmt = _formateador_moneda(moneda)
+		espera_update_stock = partida_tiene_costo_inventario(partida)
 
 		if partida["estado"] != ESTADO_CUADRADA:
 			problemas.extend(partida["problemas"])
@@ -324,6 +388,36 @@ def controlar_factura_venta_antes_de_contabilizar(doc: Any, method: str | None =
 		)
 		problemas.extend(problemas_comparacion)
 
+		if espera_update_stock:
+			almacen_ventas = (
+				frappe.db.get_value("Company", doc.company, CAMPO_ALMACEN_VENTAS) or ""
+			).strip() or None
+			items_factura = [
+				{
+					"item_code": fila.get("item_code"),
+					"qty": fila.get("qty"),
+					"warehouse": fila.get("warehouse"),
+					"sales_invoice_item": fila.get("sales_invoice_item"),
+				}
+				for fila in (doc.get("items") or [])
+			]
+			problemas.extend(
+				validar_filas_producto_factura_venta(
+					partida.get("productos") or [],
+					items_factura,
+					almacen_esperado=almacen_ventas,
+					es_nota_credito=es_nc_esperado,
+				)
+			)
+			if es_nc_esperado and partida.get("factura_venta_original"):
+				actual_ra = (doc.get("return_against") or "").strip()
+				if actual_ra != partida["factura_venta_original"]:
+					problemas.append(
+						_(
+							"La nota de crédito con devolución debe referenciar la factura original «{0}» (actual: «{1}»)."
+						).format(partida["factura_venta_original"], actual_ra or _("ninguna"))
+					)
+
 	fmt = _formateador_moneda(moneda)
 	campos_factura = {
 		"disable_rounded_total": doc.get("disable_rounded_total"),
@@ -340,6 +434,7 @@ def controlar_factura_venta_antes_de_contabilizar(doc: Any, method: str | None =
 	}
 	problemas_campos = validar_campos_factura_venta_dte(
 		campos_factura,
+		espera_update_stock=espera_update_stock,
 		fecha_inicio_periodo=periodo_info.fecha_inicio if periodo_info else None,
 		fecha_fin_periodo=periodo_info.fecha_fin if periodo_info else None,
 		titulo_periodo=periodo_info.titulo if periodo_info else None,
@@ -425,11 +520,72 @@ def sincronizar_dte_venta_al_contabilizar(doc: Any, method: str | None = None) -
 				title=_(TITULO_FACTURA_NO_COINCIDE),
 			)
 		_validar_periodo_info_editable(info_periodo)
+		motivo_bitacora = doc.name
+		if int(doc.get("update_stock") or 0) == 1:
+			company_info = (
+				frappe.db.get_value(
+					"Company",
+					doc.company,
+					[
+						PAPELES_POR_CLAVE["costo_venta"].campo,
+						PAPELES_POR_CLAVE["inventario"].campo,
+						CAMPO_ALMACEN_VENTAS,
+						"default_currency",
+					],
+					as_dict=True,
+				)
+				or {}
+			)
+			moneda = company_info.get("default_currency") or doc.currency or "USD"
+			fmt = _formateador_moneda(moneda)
+			almacen_ventas = (company_info.get(CAMPO_ALMACEN_VENTAS) or "").strip() or None
+			cuenta_costo_venta = company_info.get(PAPELES_POR_CLAVE["costo_venta"].campo) or None
+			cuenta_inventario = _resolver_cuenta_inventario(
+				doc.company,
+				almacen_ventas,
+				company_info.get(PAPELES_POR_CLAVE["inventario"].campo) or None,
+			)
+			gl_entries = frappe.get_all(
+				"GL Entry",
+				filters={
+					"voucher_type": DOCTYPE_FACTURA_VENTA,
+					"voucher_no": doc.name,
+					"is_cancelled": 0,
+				},
+				fields=["account", "debit", "credit"],
+				limit_page_length=0,
+			)
+			sles = frappe.get_all(
+				"Stock Ledger Entry",
+				filters={
+					"voucher_type": DOCTYPE_FACTURA_VENTA,
+					"voucher_no": doc.name,
+					"is_cancelled": 0,
+				},
+				fields=["stock_value_difference"],
+				limit_page_length=0,
+			)
+			costo_contabilizado, problemas_costo = verificar_costo_venta_en_gl_y_sle(
+				gl_entries,
+				sles,
+				cuenta_costo_venta=cuenta_costo_venta,
+				cuenta_inventario=cuenta_inventario,
+				es_nota_credito=bool(int(doc.get("is_return") or 0)),
+				formatear_importe=fmt,
+			)
+			if problemas_costo:
+				frappe.throw(
+					formatear_mensaje_rechazo_contabilizacion(problemas_costo),
+					title=_(TITULO_FACTURA_NO_COINCIDE),
+				)
+			importe_texto = f"${costo_contabilizado:.2f}" if moneda == "USD" else fmt(costo_contabilizado)
+			motivo_bitacora = f"{doc.name} · Costo de venta contabilizado: {importe_texto}"
+
 		_registrar_transicion_dte_venta_factura(
 			dte_doc,
 			nuevo_estado=ESTADO_CONTABILIZADO,
 			accion=ACCION_CONTABILIZACION,
-			motivo=doc.name,
+			motivo=motivo_bitacora,
 		)
 	except frappe.QueryDeadlockError:
 		frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))

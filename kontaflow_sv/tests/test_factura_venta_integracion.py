@@ -40,6 +40,7 @@ from kontaflow_sv.tests.limpieza import (
 from kontaflow_sv.tests.test_venta_bandeja_integracion import _asignar_cuentas_enlace_venta
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B
 from kontaflow_sv.tests.utilidades_venta import (
+	CLAVES_CLIENTES_PRUEBA,
 	construir_ccf_venta,
 	construir_ccf_venta_con_percepcion_y_retenciones,
 	construir_fe_v2,
@@ -88,6 +89,7 @@ class TestFacturaVentaIntegracion(IntegrationTestCase):
 		cls.fx = FixturesDePrueba()
 		cls.addClassCleanup(cls._limpiar_todo)
 		cls.fx.preparar()
+		cls.fx.registrar_documentos_cliente(*CLAVES_CLIENTES_PRUEBA)
 		a = cls.fx.empresa("FVA", NIT_EMPRESA_A)
 		b = cls.fx.empresa("FVB", NIT_EMPRESA_B)
 		cls.empresa_a, cls.abbr_a = a.name, a.abbr

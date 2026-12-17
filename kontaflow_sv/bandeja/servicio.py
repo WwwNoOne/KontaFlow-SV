@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
-from frappe.utils import now_datetime
+from frappe.utils import cint, now_datetime
 
 from kontaflow_sv.bandeja.reglas import (
 	ACCION_CAMBIO_PERIODO,
@@ -14,6 +14,7 @@ from kontaflow_sv.bandeja.reglas import (
 	ErrorTransicionDTE,
 	en_plazo_traslado,
 	es_fuera_de_periodo,
+	validar_marca_devolucion_venta,
 	validar_periodo_editable,
 	validar_transicion_dte,
 	validar_traslado_periodo,
@@ -328,3 +329,70 @@ def obtener_dte_original(dte: str, doctype: str = DOCTYPE_DTE_COMPRA) -> tuple[s
 	contenido = (registro.dte_original or "").encode("utf-8")
 	nombre = f"{registro.codigo_generacion}.json"
 	return nombre, contenido
+
+
+def marcar_devolucion_dte_venta(dte: str, valor: int | bool) -> dict:
+	"""Marca o desmarca ``devolucion_producto`` en una nota de crédito (05) de una empresa con inventario."""
+	nuevo_valor = 1 if cint(valor) else 0
+	try:
+		previo = _leer_cabecera_dte_autorizado(dte, doctype=DOCTYPE_DTE_VENTA)
+		periodos = _bloquear_periodos([previo.periodo])
+		doc = _cargar_dte_bloqueado_coherente(dte, previo.periodo, doctype=DOCTYPE_DTE_VENTA)
+
+		usuario = frappe.session.user
+		es_admin = usuario == "Administrator"
+		roles = frappe.get_roles(usuario)
+		lleva_inventario = bool(
+			int(frappe.db.get_value("Company", doc.company, "enable_perpetual_inventory") or 0)
+		)
+		info_periodo = periodos.get(doc.periodo) if doc.periodo else None
+
+		try:
+			accion = validar_marca_devolucion_venta(
+				tipo_dte=doc.tipo_dte,
+				lleva_inventario=lleva_inventario,
+				estado_dte=doc.estado,
+				roles_usuario=roles,
+				es_admin=es_admin,
+				periodo_actual=info_periodo.name if info_periodo else None,
+				estado_periodo_actual=info_periodo.estado if info_periodo else None,
+				titulo_periodo_actual=info_periodo.titulo if info_periodo else None,
+				nuevo_valor=bool(nuevo_valor),
+			)
+		except ErrorPermisoDTE as exc:
+			frappe.throw(str(exc), frappe.PermissionError)
+		except ErrorTransicionDTE as exc:
+			frappe.throw(str(exc), title=_("Devolución no permitida"))
+
+		valor_anterior = 1 if cint(doc.get("devolucion_producto")) else 0
+		if valor_anterior == nuevo_valor:
+			return {
+				"name": doc.name,
+				"company": doc.company,
+				"devolucion_producto": nuevo_valor,
+				"sin_cambios": True,
+			}
+
+		doc.devolucion_producto = nuevo_valor
+		doc.append(
+			"bitacora",
+			{
+				"fecha": now_datetime(),
+				"usuario": usuario,
+				"accion": accion,
+				"estado_anterior": doc.estado,
+				"estado_nuevo": doc.estado,
+			},
+		)
+		doc.flags.cambio_flujo_autorizado = True
+		doc.save(ignore_permissions=True)
+	except frappe.QueryDeadlockError:
+		frappe.db.rollback()
+		frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))
+
+	return {
+		"name": doc.name,
+		"company": doc.company,
+		"devolucion_producto": int(doc.devolucion_producto),
+		"accion": accion,
+	}

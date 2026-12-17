@@ -40,7 +40,7 @@
    "in_list_view": 1,
    "label": "Acción",
    "no_copy": 1,
-   "options": "Cambio de estado\nDescarte\nRestauración\nCambio de período\nFactura creada\nContabilización\nFactura cancelada\nFactura eliminada",
+   "options": "Cambio de estado\nDescarte\nRestauración\nCambio de período\nFactura creada\nContabilización\nFactura cancelada\nFactura eliminada\nDevolución marcada\nDevolución desmarcada",
    "read_only": 1,
    "reqd": 1
   },

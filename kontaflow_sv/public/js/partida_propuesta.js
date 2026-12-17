@@ -18,6 +18,14 @@
 		return frappe.utils.escape_html(format_currency(numero, moneda, 2));
 	}
 
+	function formatear_costo_unitario(valor, moneda) {
+		const numero = flt(valor);
+		const texto = String(valor ?? "").trim();
+		const parte_dec = texto.includes(".") ? texto.split(".")[1].replace(/0+$/, "") : "";
+		const precision = Math.min(4, Math.max(2, parte_dec.length));
+		return frappe.utils.escape_html(format_currency(numero, moneda, precision));
+	}
+
 	function renderizar_lista_mensajes_partida(mensajes, clase_alerta, titulo) {
 		if (!Array.isArray(mensajes) || !mensajes.length) {
 			return "";
@@ -29,6 +37,109 @@
 			`<div class="alert ${clase_alerta} mt-2 mb-0">` +
 			`<div class="font-weight-bold mb-1">${frappe.utils.escape_html(titulo)}</div>` +
 			`<ul class="mb-0 pl-3">${elementos}</ul>` +
+			`</div>`
+		);
+	}
+
+	function formatear_unidades_producto(producto) {
+		const cantidad = producto.cantidad != null ? String(producto.cantidad) : "";
+		const unidad_dte = producto.uni_medida_nombre
+			? producto.uni_medida_nombre
+			: producto.uni_medida != null && producto.uni_medida !== ""
+				? String(producto.uni_medida)
+				: "";
+		const unidad_prod = producto.stock_uom || "";
+		const partes = [];
+		if (unidad_dte) {
+			partes.push(`${__("DTE")}: ${unidad_dte}`);
+		}
+		if (unidad_prod) {
+			partes.push(`${__("Producto")}: ${unidad_prod}`);
+		}
+		if (!partes.length) {
+			return frappe.utils.escape_html(cantidad);
+		}
+		return `${frappe.utils.escape_html(cantidad)} <span class="text-muted small">(${frappe.utils.escape_html(
+			partes.join(" · ")
+		)})</span>`;
+	}
+
+	function renderizar_tabla_productos(productos, moneda) {
+		if (!Array.isArray(productos) || !productos.length) {
+			return "";
+		}
+		const filas = productos
+			.map((prod) => {
+				const linea_html = frappe.utils.escape_html(
+					prod.num_item != null ? String(prod.num_item) : ""
+				);
+				const codigo_html = prod.codigo
+					? frappe.utils.escape_html(prod.codigo)
+					: `<span class="text-muted">—</span>`;
+				const etiqueta_producto =
+					prod.item_code && prod.item_name
+						? `${prod.item_code} · ${prod.item_name}`
+						: prod.item_code || "";
+				const producto_html = etiqueta_producto
+					? frappe.utils.escape_html(etiqueta_producto)
+					: `<span class="text-muted">—</span>`;
+
+				if (prod.problema) {
+					return (
+						`<tr>` +
+						`<td class="text-nowrap">${linea_html}</td>` +
+						`<td class="text-nowrap">${codigo_html}</td>` +
+						`<td>${producto_html}</td>` +
+						`<td colspan="4" class="text-danger">${frappe.utils.escape_html(prod.problema)}</td>` +
+						`</tr>`
+					);
+				}
+
+				const cantidad_html = formatear_unidades_producto(prod);
+				const existencias_html =
+					prod.existencias != null
+						? frappe.utils.escape_html(String(prod.existencias))
+						: `<span class="text-muted">—</span>`;
+				const costo_unit_html =
+					prod.costo_unitario != null
+						? formatear_costo_unitario(prod.costo_unitario, moneda)
+						: `<span class="text-muted">—</span>`;
+				const costo_total_html =
+					prod.costo_total != null
+						? formatear_importe_partida(prod.costo_total, moneda, false)
+						: `<span class="text-muted">—</span>`;
+
+				return (
+					`<tr>` +
+					`<td class="text-nowrap">${linea_html}</td>` +
+					`<td class="text-nowrap">${codigo_html}</td>` +
+					`<td>${producto_html}</td>` +
+					`<td class="text-right text-nowrap">${cantidad_html}</td>` +
+					`<td class="text-right text-nowrap">${existencias_html}</td>` +
+					`<td class="text-right text-nowrap">${costo_unit_html}</td>` +
+					`<td class="text-right text-nowrap">${costo_total_html}</td>` +
+					`</tr>`
+				);
+			})
+			.join("");
+
+		return (
+			`<div class="kf-partida-productos mt-3">` +
+			`<div class="font-weight-bold mb-1">${frappe.utils.escape_html(__("Productos"))}</div>` +
+			`<div class="table-responsive">` +
+			`<table class="table table-bordered table-sm mb-0">` +
+			`<thead><tr>` +
+			`<th>${frappe.utils.escape_html(__("Línea"))}</th>` +
+			`<th>${frappe.utils.escape_html(__("Código del DTE"))}</th>` +
+			`<th>${frappe.utils.escape_html(__("Producto"))}</th>` +
+			`<th class="text-right">${frappe.utils.escape_html(__("Cantidad"))}</th>` +
+			`<th class="text-right">${frappe.utils.escape_html(__("Existencias"))}</th>` +
+			`<th class="text-right">${frappe.utils.escape_html(__("Costo unitario"))}</th>` +
+			`<th class="text-right">${frappe.utils.escape_html(__("Costo total"))}</th>` +
+			`</tr></thead>` +
+			`<tbody>${filas}</tbody>` +
+			`</table>` +
+			`</div>` +
 			`</div>`
 		);
 	}
@@ -72,6 +183,7 @@
 
 		const total_debe_html = formatear_importe_partida(datos.total_debe, moneda, false);
 		const total_haber_html = formatear_importe_partida(datos.total_haber, moneda, false);
+		const productos_html = renderizar_tabla_productos(datos.productos, moneda);
 		const problemas_html = renderizar_lista_mensajes_partida(
 			datos.problemas,
 			"alert-danger",
@@ -102,6 +214,7 @@
 			`</tr></tfoot>` +
 			`</table>` +
 			`</div>` +
+			`${productos_html}` +
 			`${problemas_html}` +
 			`${avisos_html}` +
 			`</div>`;
