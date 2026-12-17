@@ -31,9 +31,14 @@ Antes, el 2026-12-10: KF-09 (`c4ee068`), KF-10.1 (`1b0576a`), KF-10.2 (`d5b098d`
      - (a) Con `bench serve` y sin worker, cada alta con catálogo deja unos 200 trabajos `delete_dynamic_links`. Al pasar de 600 en la cola compartida, guardar la empresa falla («Demasiados trabajos en segundo plano en cola»). En la demo hace falta un worker. `kf.localhost` acumula 450 trabajos sin procesar.
      - (b) En el paso 3 no se proponen «IVA percibido (1 %)» ni «IVA retenido a favor (1 %)» aunque existan cuentas con esos nombres. Si no se asignan a mano, las plantillas de percepción y retención se omiten en silencio, con solo una advertencia.
      - (c) La ficha del paso 1 muestra los códigos del catálogo (`CAT-019-47300`, `CAT-012-06`) en lugar de su descripción.
-2. **Fase 2, ventas**, sin encargo todavía. Siguiente tarea: **redactar KF-13.1**.
-   - **KF-13.1:** ventas a partir de los DTE emitidos por el sistema actual del cliente, sin emisión propia.
-   - **KF-13.2:** libro de ventas.
+2. **Fase 2, ventas.**
+   - **KF-13.1** (ventas desde los DTE emitidos por el sistema del cliente, sin emisión propia): publicada. 13.1a `a326160`, 13.1b `9a3da8e` y 13.1c `103ec9c`.
+   - **KF-M5** (la 05 rebaja el saldo de la venta original): publicada (`83ba826`, 2026-12-17). Encargo [`KF-M5.md`](encargos/KF-M5.md).
+   - **KF-13.2** (libros de ventas a contribuyentes y a consumidor final): encargo [`KF-13.2.md`](encargos/KF-13.2.md), redactado el 2026-12-17, en dos partes. **Siguiente tarea:** la parte 1. Decisiones de la persona responsable del 2026-12-17:
+     - consumidor final: una fila por día, como el formato del despacho;
+     - columna «IVA percibido (1 %)» junto a la retención;
+     - los libros de ventas se congelan al cerrar el período, igual que el de compras, en la parte 2.
+   - Una 05 cuya venta original no está en KontaFlow queda como saldo a favor del cliente, con aviso (decisión del 2026-12-17).
 3. **Fase 3: KF-14.1**, sala de impuestos con los anexos 1, 2, 3 y 5 del F-07. Hacen falta **las plantillas de los anexos**, que pasará la persona responsable.
    - Si traen datos reales, se usan solo su estructura (columnas y formato) y se guardan fuera del repo, nunca con NIT ni nombres.
 4. **Fase 4:**
@@ -145,7 +150,7 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-10.3 | Gemini (ejecutor) | **Hecha y publicada (2026-12-10, `7e9fe79`)**; ver «KF-10.3 · Entrega y revisión» ([`KF-10.3.md`](encargos/KF-10.3.md)); separada de KF-10.2 el 2026-12-10 (fase 1) | **Aprobación en lote** desde la bandeja (pedido de la auditoría): crear y validar las facturas de los DTE sin advertencias y con la partida cuadrada; los que no califican se saltan con su motivo. Anotado para esta tarea: que la lista de comprobación del período avise de DTE «Aprobado» sin contabilizar. |
 | KF-11 | Gemini (ejecutor) | **Hecha y publicada** (`73c7d2e`) (2026-12-08; ver «KF-11 · Entrega y revisión»; encargo [`KF-11.md`](encargos/KF-11.md)). Decisiones del 2026-12-08: solo `.json` (sin ZIP), hasta 500 por subida, enviados en tandas de 10 desde el navegador, cada DTE en su propia transacción | Subida web de JSON para contadores (varios archivos, por empresa y período, con resumen de creados, existentes, rechazados y advertencias). Es la acción principal de la bandeja (KF-27) y la entrada de los DTE emitidos de KF-13.1. Es también la entrada de lo que produzca Oculus v2. |
 | KF-12 | Claude (planifica) | Pendiente, sin encargo | DTE recibidos que faltan: 01 Factura (compra sin crédito fiscal, el IVA va al gasto) y 07 Comprobante de retención (IVA retenido por cobrar contra Clientes; alimenta el anexo 7 art. 162). |
-| KF-13 | Claude (planifica) / Gemini (ejecutor) | **KF-13.1 dividida el 2026-12-16 en 13.1a, 13.1b y 13.1c.** **13.1a publicada** (`a326160`, 2026-12-16; ver «KF-13.1a · Entrega y revisión»; encargo [`KF-13.1a.md`](encargos/KF-13.1a.md): DTE de venta, cliente y página «Subir DTE de venta»). **13.1b publicada** (`9a3da8e`, 2026-12-16; ver «KF-13.1b · Entrega y revisión»; encargo [`KF-13.1b.md`](encargos/KF-13.1b.md), en dos partes: 1, cuentas nuevas, partida, vista previa, bandeja y checklist; 2, factura de venta, control y lote). **13.1c en curso: partes 1 y 2 implementadas y revisadas, sin commit; faltan la suite final y el recorrido en la demo** (ver «KF-13.1c · Entrega y revisión»; [`KF-13.1c.md`](encargos/KF-13.1c.md), 2026-12-16, en dos partes: 1, método de valuación y almacén en el alta, costo en la partida, vista previa y marca de devolución; 2, factura con salida de inventario, control, devolución contra la venta original y lote cronológico). 13.2 después (fase 2). **Sin emisión propia** (2026-12-07): las ventas entran como los DTE que emite el sistema actual del cliente, subidos por KF-11 | **13.1** Ventas desde los DTE emitidos (01, 03, 05, 06, 11) como factura de venta: Debe **Clientes (CxC)**, Haber Ventas + IVA débito; si hay inventario, la partida aparte de **Costo de venta contra Inventario**. **13.2** Libro de Ventas a Contribuyentes y a Consumidor Final con el formato de los libros del despacho. |
+| KF-13 | Claude (planifica) / Gemini (ejecutor) | **KF-13.1 dividida el 2026-12-16 en 13.1a, 13.1b y 13.1c.** **13.1a publicada** (`a326160`, 2026-12-16; ver «KF-13.1a · Entrega y revisión»; encargo [`KF-13.1a.md`](encargos/KF-13.1a.md): DTE de venta, cliente y página «Subir DTE de venta»). **13.1b publicada** (`9a3da8e`, 2026-12-16; ver «KF-13.1b · Entrega y revisión»; encargo [`KF-13.1b.md`](encargos/KF-13.1b.md), en dos partes: 1, cuentas nuevas, partida, vista previa, bandeja y checklist; 2, factura de venta, control y lote). **13.1c publicada** (`103ec9c`, 2026-12-17) (ver «KF-13.1c · Entrega y revisión»; [`KF-13.1c.md`](encargos/KF-13.1c.md), 2026-12-16, en dos partes: 1, método de valuación y almacén en el alta, costo en la partida, vista previa y marca de devolución; 2, factura con salida de inventario, control, devolución contra la venta original y lote cronológico). KF-M5 publicada (`83ba826`). Siguiente: 13.2 ([`KF-13.2.md`](encargos/KF-13.2.md)), redactados el 2026-12-17 (fase 2). **Sin emisión propia** (2026-12-07): las ventas entran como los DTE que emite el sistema actual del cliente, subidos por KF-11 | **13.1** Ventas desde los DTE emitidos (01, 03, 05, 06, 11) como factura de venta: Debe **Clientes (CxC)**, Haber Ventas + IVA débito; si hay inventario, la partida aparte de **Costo de venta contra Inventario**. **13.2** Libro de Ventas a Contribuyentes y a Consumidor Final con el formato de los libros del despacho. |
 | KF-14 | Claude (planifica) | Dividida el 2026-12-07 en KF-14.1 (sala de impuestos y anexos 1, 2, 3 y 5, para la próxima demo) y KF-14.2 (resto, tras confirmar el anexo 7 con el auditor) | Anexos del F-07 en el **formato exacto de los archivos del auditor** (CSV/Excel sin encabezados): anexo 1 ventas a contribuyentes, consumidor final, anexo 3 compras, anexo 5 sujetos excluidos, anexo 7 retenciones art. 162 y retenciones de renta; informe F-930 según el manual de la DGII. |
 | KF-05-6 | Gemini (ejecutor) | **KF-05-6.1 hecha y publicada (`8d7d3b4`); KF-05-6.2 hecha y publicada (`2d346ba`)** (2026-12-14; ver «KF-05-6.2 · Entrega y revisión»; doble revisión «aprobado con menores», suite, mutaciones y navegador OK; ver «KF-05-6.1 · Entrega y revisión»; encargo [`KF-05-6.md`](encargos/KF-05-6.md)). Decisiones del 2026-12-14: propuesta desde el proveedor en la empresa y, si no, desde la empresa; sin clasificar **no se aprueba ni se contabiliza** (tampoco en lote); desde el DTE se puede guardar como predeterminada del proveedor en esa empresa. Anexo 5 (DTE 14) lleva las mismas columnas. KF-05-6.2 (clasificar en lote desde la bandeja) va después | Clasificación de cada compra para el anexo 3 y el libro del despacho: **tipo de operación, clasificación, sector y costo/gasto** (columnas Q, R, S y T del anexo), con los códigos del manual de anexos de la DGII (ver «Códigos del anexo 3»). Por defecto desde el proveedor, editables por compra. |
 | KF-18 | Claude (planifica) | Pendiente, sin encargo (nueva, 2026-12-01) | **Reportes contables con el formato del despacho** (modelos 2025 del auditor): 18.1 Balanza de comprobación; 18.2 Balance general y Estado de resultados comparativos; 18.3 Libro diario de partidas **por módulo** (compras, ventas, bancos, caja); 18.4 Resumen de impuestos del mes (IVA a pagar = débito − crédito − percibido − retenido; pago a cuenta 1,75 % + retenciones de renta). |
@@ -336,7 +341,45 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
 
-### KF-13.1c · Entrega y revisión · 2026-12-16 y 2026-12-17 (verificada, sin commit)
+### KF-M5 · Entrega y revisión · 2026-12-17 · publicada (`83ba826`)
+
+Encargo [`KF-M5.md`](encargos/KF-M5.md): la 05 rebaja el saldo de la venta original. Ejecutor: Gemini, dos iteraciones.
+
+**Iteración 1.** Gemini implementó:
+- la resolución de la venta original para toda 05 (casos A a E y §3);
+- `return_against` con `update_outstanding_for_self` = 0;
+- avisos y línea informativa en la vista previa;
+- el control antes de contabilizar y la bitácora;
+- 559 líneas de unitarias y 556 de integración.
+
+Problemas que corrigió el orquestador:
+- **Regresión:** el §4 del encargo decía, por error de redacción del orquestador, que el lote no omite DTE con avisos. Gemini quitó la regla de 13.1b (el lote omite los DTE con avisos: revisión por excepción) y borró sus dos pruebas. Se restauraron la regla y las pruebas, se añadió el caso del aviso nuevo y se corrigió el encargo.
+- El módulo de integración importaba dos auxiliares inexistentes. Se cambiaron por `_habilitar_inventario_empresa` y `_crear_producto_prueba`.
+
+**Iteración 2.** La integración daba 3 de 7. Gemini corrigió los datos de las pruebas (importes de la plantilla y cuentas de enlace de la empresa con inventario): 7 de 7.
+
+**Revisión.** Sonnet y Gemini low, sin bloqueantes ni mayores. Menores verificados contra el código:
+- Los dos revisores coinciden en un menor: los mensajes del control llevaban «(Update Outstanding for Self)». Se quitó el inglés.
+- Sonnet:
+  - si dos borradores de 05 se crean contra la misma venta y la suma supera su saldo, el segundo se rechaza sin explicar la causa. El mensaje ahora indica que se elimine el borrador y se cree de nuevo;
+  - faltaba la integración de una 05 sin devolución contra un 03 que movió inventario. El orquestador la añadió: rebaja el saldo y no mueve existencias. 8 de 8;
+  - una 05 ya contabilizada sin rebajar saldo no muestra aviso en la vista previa. Se acepta: coherente con «no migrar»;
+  - `borrar_pagos` borra todo el libro mayor de las empresas de prueba. Se acepta: está acotado a ellas y la suite queda sin restos.
+
+**Verificación del orquestador:**
+- **Integración:**
+  - `test_nc_rebaja_saldo_integracion` 8 de 8;
+  - facturas de venta 25, inventario 27 y bandeja de ventas 6, todo OK.
+- **Suite completa:** 152, 466 y 652, todo OK y sin restos (empresas, usuarios, clientes, artículos, facturas, pagos y contactos).
+- **Mutaciones, 5 de 5 detectadas en unitarias e integración:**
+  - marca a 1 en el caso A;
+  - sin `return_against` en el caso A;
+  - caso E tratado como incompleto;
+  - control sin comparar la marca;
+  - cliente distinto aceptado.
+- **Recorrido en `demo.localhost`:** omitido por decisión de la persona responsable (2026-12-17). La integración cubre el saldo, el asiento y la ausencia del aviso de ERPNext, y la demo queda como se aprobó para el auditor.
+
+### KF-13.1c · Entrega y revisión · 2026-12-16 y 2026-12-17 · publicada (`103ec9c`)
 
 **Parte 1** (método de valuación y almacén de ventas en el alta, costo en la partida, vista previa con la tabla «Productos» y marca de devolución en la 05). Ejecutor: Gemini, dos iteraciones.
 
@@ -425,7 +468,7 @@ Pasan a la parte 2:
 
 **Decisiones de la persona responsable (2026-12-17):**
 - **Datos de la demo:** se quedan todos, es decir, las existencias iniciales y las cuatro ventas de Carnitas con la devolución. Anotado en `KF_Workspace/demo/GUION_DEMO.md`.
-- **Punto (a):** la 05 debe rebajar el saldo pendiente de la venta original (`update_outstanding_for_self` = 0). Va a un encargo menor, **KF-M5**, junto con los demás menores.
+- **Punto (a):** la 05 debe rebajar el saldo pendiente de la venta original (`update_outstanding_for_self` = 0). Va al encargo menor **KF-M5** ([`KF-M5.md`](encargos/KF-M5.md)). Si la venta original no está en KontaFlow, la nota queda como saldo a favor del cliente, con aviso.
 - **Commit y push** de KF-13.1c autorizados. El borrador `docs/VISION_SISTEMA_E_IA.md` queda fuera, sin seguimiento.
 
 **Para KF-29:** los contadores de empresas con inventario necesitan el rol «Accounts User» además de «Accounts Manager».
