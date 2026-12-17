@@ -78,7 +78,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Ventas",
-   "link_count": 5,
+   "link_count": 7,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -110,6 +110,26 @@
    "link_count": 0,
    "link_to": "Sales Invoice",
    "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Libro de ventas a contribuyentes",
+   "link_count": 0,
+   "link_to": "Libro de Ventas a Contribuyentes",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Libro de ventas a consumidor final",
+   "link_count": 0,
+   "link_to": "Libro de Ventas a Consumidor Final",
+   "link_type": "Report",
    "onboard": 0,
    "type": "Link"
   },

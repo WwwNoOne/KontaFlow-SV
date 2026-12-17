@@ -1,0 +1,43 @@
+frappe.query_reports["Libro de Ventas a Contribuyentes"] = {
+	filters: [
+		{
+			fieldname: "company",
+			label: __("Empresa"),
+			fieldtype: "Link",
+			options: "Company",
+			reqd: 1,
+			on_change() {
+				frappe.query_report.set_filter_value("periodo", "");
+			},
+		},
+		{
+			fieldname: "periodo",
+			label: __("Período"),
+			fieldtype: "Link",
+			options: "KontaFlow Periodo",
+			reqd: 1,
+			get_query() {
+				const company = frappe.query_report.get_filter_value("company");
+				return {
+					filters: {
+						company: company || "",
+					},
+				};
+			},
+		},
+		{
+			fieldname: "modo",
+			label: __("Modo"),
+			fieldtype: "Select",
+			options: "Definitivo\nBorrador",
+			default: "Definitivo",
+			reqd: 1,
+		},
+	],
+	formatter(value, row, column, data, default_formatter) {
+		if (column.fieldtype === "Data") {
+			value = frappe.utils.escape_html(value ?? "");
+		}
+		return default_formatter(value, row, column, data);
+	},
+};
