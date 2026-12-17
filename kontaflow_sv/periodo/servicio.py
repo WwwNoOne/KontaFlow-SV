@@ -29,6 +29,11 @@ from kontaflow_sv.ingesta.servicio import _tiene_acceso
 from kontaflow_sv.libro_compras.consulta import MODO_DEFINITIVO, TIPOS_DTE
 from kontaflow_sv.libro_compras.exportacion import generar_libro_compras
 from kontaflow_sv.libro_compras.vista_previa import CAMPOS_IMPORTES_RESUMEN, resumen_dte_libro
+from kontaflow_sv.libro_ventas.exportacion import (
+	LIBRO_CONSUMIDOR,
+	LIBRO_CONTRIBUYENTES,
+	generar_libro_ventas,
+)
 from kontaflow_sv.periodo.reglas import (
 	CAMPOS_IMPORTES_CONGELADOS,
 	ESTADO_ABIERTO,
@@ -455,8 +460,17 @@ def verificar_periodo(periodo: str, nuevo_estado: str) -> dict:
 
 
 def proteger_libro_congelado_al_eliminar(doc, method: str | None = None) -> None:
-	"""Impide eliminar el libro de compras congelado adjunto a un período (incluye Administrator)."""
+	"""Impide eliminar los libros congelados adjuntos a un período (incluye Administrator)."""
 	if doc.get("attached_to_doctype") == DOCTYPE_PERIODO and es_nombre_libro_congelado(doc.get("file_name")):
+		campo = doc.get("attached_to_field") or ""
+		nombre = (doc.get("file_name") or "").lower()
+		if campo in ("libro_ventas_contrib_archivo", "libro_ventas_consumidor_archivo") or nombre.startswith(
+			"libro_ventas_"
+		):
+			frappe.throw(
+				_("El libro de ventas congelado de un período no se puede eliminar."),
+				title=_("Eliminación no permitida"),
+			)
 		frappe.throw(
 			_("El libro de compras congelado de un período no se puede eliminar."),
 			title=_("Eliminación no permitida"),
@@ -535,6 +549,21 @@ def _desactivar_bloqueo_erpnext(doc) -> None:
 		if not ap.disabled:
 			ap.disabled = 1
 			ap.save(ignore_permissions=True)
+
+
+def _nombre_archivo_congelado_anterior(periodo: str, file_url: str) -> str:
+	return (
+		frappe.db.get_value(
+			"File",
+			{
+				"file_url": file_url,
+				"attached_to_doctype": DOCTYPE_PERIODO,
+				"attached_to_name": periodo,
+			},
+			"file_name",
+		)
+		or Path(file_url).name
+	)
 
 
 def _eliminar_archivo_huerfano(ruta: str | None, file_url: str | None, periodo: str) -> None:
@@ -625,11 +654,10 @@ def cambiar_estado_periodo(
 	ahora = now_datetime()
 	motivo_bitacora = motivo_limpio
 	punto_guardado = "kf_periodo_transicion"
-	ruta_archivo_creado: str | None = None
-	url_archivo_creado: str | None = None
+	archivos_creados: list[tuple[str | None, str | None]] = []
 	frappe.db.savepoint(punto_guardado)
 	try:
-		archivo_por_crear: tuple[str, bytes] | None = None
+		archivos_por_crear: list[tuple[str, str, bytes]] = []
 		if nuevo_estado == ESTADO_CERRADO:
 			totales = _calcular_totales_periodo(doc.name)
 			doc.update(totales)
@@ -656,31 +684,76 @@ def cambiar_estado_periodo(
 			doc.libro_compras_sha256 = sha256
 			doc.libro_compras_congelado_en = ahora
 			doc.libro_compras_filas = filas_libro
-			archivo_por_crear = (nombre_archivo, contenido_xlsx)
+
+			nombre_contrib, xlsx_contrib, filas_contrib = generar_libro_ventas(
+				doc.company,
+				doc.name,
+				MODO_DEFINITIVO,
+				LIBRO_CONTRIBUYENTES,
+				permitir_vacio=True,
+				congelado=True,
+			)
+			doc.libro_ventas_contrib_sha256 = hashlib.sha256(xlsx_contrib).hexdigest()
+			doc.libro_ventas_contrib_filas = filas_contrib
+
+			nombre_cons, xlsx_cons, filas_cons = generar_libro_ventas(
+				doc.company,
+				doc.name,
+				MODO_DEFINITIVO,
+				LIBRO_CONSUMIDOR,
+				permitir_vacio=True,
+				congelado=True,
+			)
+			doc.libro_ventas_consumidor_sha256 = hashlib.sha256(xlsx_cons).hexdigest()
+			doc.libro_ventas_consumidor_filas = filas_cons
+
+			archivos_por_crear = [
+				("libro_compras_archivo", nombre_archivo, contenido_xlsx),
+				("libro_ventas_contrib_archivo", nombre_contrib, xlsx_contrib),
+				("libro_ventas_consumidor_archivo", nombre_cons, xlsx_cons),
+			]
 		elif estado_anterior == ESTADO_CERRADO and nuevo_estado == ESTADO_EN_REVISION:
 			_desactivar_bloqueo_erpnext(doc)
+			partes_motivo = [motivo_limpio]
 			if doc.libro_compras_archivo and doc.libro_compras_sha256:
-				nombre_anterior = (
-					frappe.db.get_value(
-						"File",
-						{
-							"file_url": doc.libro_compras_archivo,
-							"attached_to_doctype": DOCTYPE_PERIODO,
-							"attached_to_name": doc.name,
-						},
-						"file_name",
+				nombre_anterior = _nombre_archivo_congelado_anterior(doc.name, doc.libro_compras_archivo)
+				partes_motivo.append(
+					_("Libro congelado anterior: {0} (SHA-256 {1})").format(
+						nombre_anterior,
+						doc.libro_compras_sha256[:12],
 					)
-					or Path(doc.libro_compras_archivo).name
 				)
-				motivo_bitacora = _("{0} · Libro congelado anterior: {1} (SHA-256 {2})").format(
-					motivo_limpio,
-					nombre_anterior,
-					doc.libro_compras_sha256[:12],
+			if doc.libro_ventas_contrib_archivo and doc.libro_ventas_contrib_sha256:
+				nombre_contrib_ant = _nombre_archivo_congelado_anterior(
+					doc.name, doc.libro_ventas_contrib_archivo
 				)
+				partes_motivo.append(
+					_("Libro de ventas a contribuyentes anterior: {0} (SHA-256 {1})").format(
+						nombre_contrib_ant,
+						doc.libro_ventas_contrib_sha256[:12],
+					)
+				)
+			if doc.libro_ventas_consumidor_archivo and doc.libro_ventas_consumidor_sha256:
+				nombre_cons_ant = _nombre_archivo_congelado_anterior(
+					doc.name, doc.libro_ventas_consumidor_archivo
+				)
+				partes_motivo.append(
+					_("Libro de ventas a consumidor final anterior: {0} (SHA-256 {1})").format(
+						nombre_cons_ant,
+						doc.libro_ventas_consumidor_sha256[:12],
+					)
+				)
+			motivo_bitacora = " · ".join(partes_motivo)
 			doc.libro_compras_archivo = None
 			doc.libro_compras_sha256 = None
 			doc.libro_compras_congelado_en = None
 			doc.libro_compras_filas = 0
+			doc.libro_ventas_contrib_archivo = None
+			doc.libro_ventas_contrib_sha256 = None
+			doc.libro_ventas_contrib_filas = 0
+			doc.libro_ventas_consumidor_archivo = None
+			doc.libro_ventas_consumidor_sha256 = None
+			doc.libro_ventas_consumidor_filas = 0
 
 		doc.estado = nuevo_estado
 		doc.append(
@@ -693,31 +766,30 @@ def cambiar_estado_periodo(
 				"motivo": motivo_bitacora,
 			},
 		)
-		if archivo_por_crear is not None:
-			nombre_archivo, contenido_xlsx = archivo_por_crear
+		for campo_archivo, nombre_archivo, contenido_xlsx in archivos_por_crear:
 			archivo = frappe.get_doc(
 				{
 					"doctype": "File",
 					"file_name": nombre_archivo,
 					"attached_to_doctype": DOCTYPE_PERIODO,
 					"attached_to_name": doc.name,
-					"attached_to_field": "libro_compras_archivo",
+					"attached_to_field": campo_archivo,
 					"is_private": 1,
 					"content": contenido_xlsx,
 				}
 			)
 			archivo.flags.ignore_duplicate_entry_error = True
 			archivo.insert(ignore_permissions=True)
-			ruta_archivo_creado = archivo.get_full_path()
-			url_archivo_creado = archivo.file_url
-			doc.libro_compras_archivo = archivo.file_url
+			archivos_creados.append((archivo.get_full_path(), archivo.file_url))
+			setattr(doc, campo_archivo, archivo.file_url)
 		doc.flags.transicion_autorizada = True
 		doc.save(ignore_permissions=True)
 	except frappe.QueryDeadlockError:
 		# Con innodb_snapshot_isolation = ON (error 1020) o interbloqueo (1213), el motor ya
 		# revirtió toda la transacción (savepoint incluido); no se intenta rollback al savepoint.
 		frappe.db.rollback()
-		_eliminar_archivo_huerfano(ruta_archivo_creado, url_archivo_creado, doc.name)
+		for ruta_creada, url_creada in archivos_creados:
+			_eliminar_archivo_huerfano(ruta_creada, url_creada, doc.name)
 		frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))
 	except Exception:
 		try:
@@ -727,7 +799,8 @@ def cambiar_estado_periodo(
 				title=f"Error al revertir savepoint de período ({doc.name})"[:140],
 				message=frappe.get_traceback(),
 			)
-		_eliminar_archivo_huerfano(ruta_archivo_creado, url_archivo_creado, doc.name)
+		for ruta_creada, url_creada in archivos_creados:
+			_eliminar_archivo_huerfano(ruta_creada, url_creada, doc.name)
 		raise
 
 	return {

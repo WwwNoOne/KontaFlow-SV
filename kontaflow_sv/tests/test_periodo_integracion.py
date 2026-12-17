@@ -198,6 +198,18 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 			},
 			"file_name",
 		)
+		nombres_ventas_previos = {
+			campo: frappe.db.get_value(
+				"File",
+				{
+					"file_url": cerrado.get(campo),
+					"attached_to_doctype": DOCTYPE_PERIODO,
+					"attached_to_name": periodo_nombre,
+				},
+				"file_name",
+			)
+			for campo in ("libro_ventas_contrib_archivo", "libro_ventas_consumidor_archivo")
+		}
 		self.assertTrue(nombre_archivo_previo)
 		self.assertTrue(sha_previo)
 		self.assertIsNotNone(congelado_previo)
@@ -225,7 +237,13 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 		)
 		self.assertEqual(
 			reabierto.bitacora[-1].motivo,
-			f"Falta un CCF · Libro congelado anterior: {nombre_archivo_previo} (SHA-256 {sha_previo[:12]})",
+			f"Falta un CCF · Libro congelado anterior: {nombre_archivo_previo} (SHA-256 {sha_previo[:12]})"
+			" · Libro de ventas a contribuyentes anterior: "
+			f"{nombres_ventas_previos['libro_ventas_contrib_archivo']} "
+			f"(SHA-256 {cerrado.libro_ventas_contrib_sha256[:12]})"
+			" · Libro de ventas a consumidor final anterior: "
+			f"{nombres_ventas_previos['libro_ventas_consumidor_archivo']} "
+			f"(SHA-256 {cerrado.libro_ventas_consumidor_sha256[:12]})",
 		)
 		self.assertEqual(reabierto.bitacora[-1].usuario, "Administrator")
 		self.assertIsNotNone(reabierto.bitacora[-1].fecha)

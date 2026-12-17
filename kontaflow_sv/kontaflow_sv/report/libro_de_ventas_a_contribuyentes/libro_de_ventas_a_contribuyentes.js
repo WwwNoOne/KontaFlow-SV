@@ -34,6 +34,31 @@ frappe.query_reports["Libro de Ventas a Contribuyentes"] = {
 			reqd: 1,
 		},
 	],
+	onload(report) {
+		let exportando = false;
+		report.page.add_inner_button(__("Descargar Excel"), async () => {
+			if (exportando) {
+				return;
+			}
+			const { company, periodo, modo } = report.get_filter_values();
+			if (!company || !periodo) {
+				frappe.msgprint(__("Indique la empresa y el período para descargar el libro de ventas."));
+				return;
+			}
+
+			exportando = true;
+			try {
+				await kontaflow.descargar_libro_ventas({
+					company,
+					periodo,
+					modo: modo || "Definitivo",
+					libro: "Contribuyentes",
+				});
+			} finally {
+				exportando = false;
+			}
+		});
+	},
 	formatter(value, row, column, data, default_formatter) {
 		if (column.fieldtype === "Data") {
 			value = frappe.utils.escape_html(value ?? "");

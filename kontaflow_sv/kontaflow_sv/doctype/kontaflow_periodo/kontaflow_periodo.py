@@ -27,6 +27,16 @@ CAMPOS_LIBRO_CONGELADO_TEXTO: tuple[str, ...] = (
 	"libro_compras_archivo",
 	"libro_compras_sha256",
 )
+CAMPOS_LIBRO_VENTAS_TEXTO: tuple[str, ...] = (
+	"libro_ventas_contrib_archivo",
+	"libro_ventas_contrib_sha256",
+	"libro_ventas_consumidor_archivo",
+	"libro_ventas_consumidor_sha256",
+)
+CAMPOS_LIBRO_VENTAS_FILAS: tuple[str, ...] = (
+	"libro_ventas_contrib_filas",
+	"libro_ventas_consumidor_filas",
+)
 _CERO = Decimal("0")
 
 
@@ -138,6 +148,13 @@ class KontaFlowPeriodo(Document):
 					),
 					title=_("Datos congelados no permitidos"),
 				)
+			if any(bool((self.get(campo) or "").strip()) for campo in CAMPOS_LIBRO_VENTAS_TEXTO) or any(
+				_normalizar_numero(self.get(campo)) != _CERO for campo in CAMPOS_LIBRO_VENTAS_FILAS
+			):
+				frappe.throw(
+					_("Un período nuevo no puede crearse con libros de ventas congelados."),
+					title=_("Datos congelados no permitidos"),
+				)
 			if self.get("bitacora"):
 				frappe.throw(
 					_("Un período nuevo no puede crearse con entradas en la bitácora."),
@@ -168,6 +185,17 @@ class KontaFlowPeriodo(Document):
 					"No puede modificar manualmente los totales congelados, la fecha de congelación "
 					"ni el libro de compras congelado del período."
 				),
+				title=_("Cambio no permitido"),
+			)
+
+		if any(
+			(antes.get(campo) or "") != (self.get(campo) or "") for campo in CAMPOS_LIBRO_VENTAS_TEXTO
+		) or any(
+			_normalizar_numero(antes.get(campo)) != _normalizar_numero(self.get(campo))
+			for campo in CAMPOS_LIBRO_VENTAS_FILAS
+		):
+			frappe.throw(
+				_("No puede modificar manualmente los libros de ventas congelados del período."),
 				title=_("Cambio no permitido"),
 			)
 

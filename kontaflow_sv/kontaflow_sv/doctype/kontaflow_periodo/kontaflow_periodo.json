@@ -31,6 +31,12 @@
   "cb_libro_congelado",
   "libro_compras_congelado_en",
   "libro_compras_filas",
+  "libro_ventas_contrib_archivo",
+  "libro_ventas_contrib_sha256",
+  "libro_ventas_contrib_filas",
+  "libro_ventas_consumidor_archivo",
+  "libro_ventas_consumidor_sha256",
+  "libro_ventas_consumidor_filas",
   "sb_notas",
   "notas",
   "sb_bitacora",
@@ -233,6 +239,48 @@
    "read_only": 1
   },
   {
+   "fieldname": "libro_ventas_contrib_archivo",
+   "fieldtype": "Attach",
+   "label": "Archivo del libro de ventas a contribuyentes",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "libro_ventas_contrib_sha256",
+   "fieldtype": "Data",
+   "label": "Huella SHA-256 (contribuyentes)",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "libro_ventas_contrib_filas",
+   "fieldtype": "Int",
+   "label": "Filas del libro (contribuyentes)",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "libro_ventas_consumidor_archivo",
+   "fieldtype": "Attach",
+   "label": "Archivo del libro de ventas a consumidor final",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "libro_ventas_consumidor_sha256",
+   "fieldtype": "Data",
+   "label": "Huella SHA-256 (consumidor final)",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "libro_ventas_consumidor_filas",
+   "fieldtype": "Int",
+   "label": "Filas del libro (consumidor final)",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "sb_notas",
    "fieldtype": "Section Break",
    "label": "Notas"
@@ -257,7 +305,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-14 12:30:00.000000",
+ "modified": "2026-12-17 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow Periodo",

@@ -332,6 +332,28 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 			["name", "file_name"],
 			as_dict=True,
 		)
+		sha_contrib_1 = cerrado1.libro_ventas_contrib_sha256
+		file_contrib_1 = frappe.db.get_value(
+			"File",
+			{
+				"file_url": cerrado1.libro_ventas_contrib_archivo,
+				"attached_to_doctype": DOCTYPE_PERIODO,
+				"attached_to_name": abril,
+			},
+			["name", "file_name"],
+			as_dict=True,
+		)
+		sha_cons_1 = cerrado1.libro_ventas_consumidor_sha256
+		file_cons_1 = frappe.db.get_value(
+			"File",
+			{
+				"file_url": cerrado1.libro_ventas_consumidor_archivo,
+				"attached_to_doctype": DOCTYPE_PERIODO,
+				"attached_to_name": abril,
+			},
+			["name", "file_name"],
+			as_dict=True,
+		)
 
 		periodo_servicio.cambiar_estado_periodo(abril, "En revisión", motivo="Corrección solicitada")
 		reabierto = frappe.get_doc(DOCTYPE_PERIODO, abril)
@@ -342,7 +364,9 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 		self.assertTrue(frappe.db.exists("File", file_1.name))
 		self.assertEqual(
 			reabierto.bitacora[-1].motivo,
-			f"Corrección solicitada · Libro congelado anterior: {file_1.file_name} (SHA-256 {sha_1[:12]})",
+			f"Corrección solicitada · Libro congelado anterior: {file_1.file_name} (SHA-256 {sha_1[:12]})"
+			f" · Libro de ventas a contribuyentes anterior: {file_contrib_1.file_name} (SHA-256 {sha_contrib_1[:12]})"
+			f" · Libro de ventas a consumidor final anterior: {file_cons_1.file_name} (SHA-256 {sha_cons_1[:12]})",
 		)
 
 		# Volver a cerrar genera un segundo File sin chocar
@@ -350,7 +374,11 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 		periodo_servicio.cambiar_estado_periodo(abril, "Cerrado", confirmacion="Abril 2025")
 		archivos = frappe.get_all(
 			"File",
-			filters={"attached_to_doctype": DOCTYPE_PERIODO, "attached_to_name": abril},
+			filters={
+				"attached_to_doctype": DOCTYPE_PERIODO,
+				"attached_to_name": abril,
+				"attached_to_field": "libro_compras_archivo",
+			},
 			pluck="name",
 		)
 		self.assertEqual(len(archivos), 2)

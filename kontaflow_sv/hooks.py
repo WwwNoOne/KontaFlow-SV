@@ -43,6 +43,7 @@ app_include_js = [
 	"/assets/kontaflow_sv/js/mensajes_servidor.js",
 	"/assets/kontaflow_sv/js/clasificacion_anexos.js",
 	"/assets/kontaflow_sv/js/libro_compras.js",
+	"/assets/kontaflow_sv/js/libro_ventas.js",
 ]
 
 # include js, css files in header of web template

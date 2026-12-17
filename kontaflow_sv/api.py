@@ -80,6 +80,10 @@ from kontaflow_sv.ingesta.lote import ingestar_lote_dte_venta as _ingestar_lote_
 from kontaflow_sv.ingesta.servicio import ingestar_dte_compra as _ingestar_dte_compra
 from kontaflow_sv.libro_compras.consulta import MODO_DEFINITIVO
 from kontaflow_sv.libro_compras.exportacion import generar_libro_compras
+from kontaflow_sv.libro_ventas.exportacion import (
+	LIBRO_CONTRIBUYENTES,
+	generar_libro_ventas,
+)
 from kontaflow_sv.partida.servicio import (
 	vista_previa_partida_compra as _vista_previa_partida_compra,
 )
@@ -132,6 +136,25 @@ def exportar_libro_compras(company: str = "", periodo: str = "", modo: str = "")
 	"""Descarga los DTE de los tipos 03, 05, 06 y 14 del período en un libro de Excel."""
 	modo_efectivo = modo or MODO_DEFINITIVO
 	nombre, contenido = generar_libro_compras(company, periodo, modo_efectivo)
+	frappe.response.update(
+		type="download",
+		filename=nombre,
+		filecontent=contenido,
+		content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def exportar_libro_ventas(
+	company: str = "",
+	periodo: str = "",
+	modo: str = "",
+	libro: str = "",
+) -> None:
+	"""Descarga el Libro de Ventas (Contribuyentes o Consumidor final) del período en Excel."""
+	modo_efectivo = modo or MODO_DEFINITIVO
+	libro_efectivo = libro or LIBRO_CONTRIBUYENTES
+	nombre, contenido, _filas = generar_libro_ventas(company, periodo, modo_efectivo, libro_efectivo)
 	frappe.response.update(
 		type="download",
 		filename=nombre,
