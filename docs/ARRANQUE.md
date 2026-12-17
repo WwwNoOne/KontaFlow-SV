@@ -34,7 +34,7 @@ Antes, el 2026-12-10: KF-09 (`c4ee068`), KF-10.1 (`1b0576a`), KF-10.2 (`d5b098d`
 2. **Fase 2, ventas.**
    - **KF-13.1** (ventas desde los DTE emitidos por el sistema del cliente, sin emisión propia): publicada. 13.1a `a326160`, 13.1b `9a3da8e` y 13.1c `103ec9c`.
    - **KF-M5** (la 05 rebaja el saldo de la venta original): publicada (`83ba826`, 2026-12-17). Encargo [`KF-M5.md`](encargos/KF-M5.md).
-   - **KF-13.2** (libros de ventas a contribuyentes y a consumidor final): encargo [`KF-13.2.md`](encargos/KF-13.2.md), redactado el 2026-12-17, en dos partes. **Siguiente tarea:** la parte 1. Decisiones de la persona responsable del 2026-12-17:
+   - **KF-13.2** (libros de ventas a contribuyentes y a consumidor final): encargo [`KF-13.2.md`](encargos/KF-13.2.md), redactado el 2026-12-17, en dos partes. **Parte 1 publicada (`bb2c771`, 2026-12-17)** (ver «KF-13.2 parte 1 · Entrega y revisión»); **siguiente:** la parte 2. Decisiones de la persona responsable del 2026-12-17:
      - consumidor final: una fila por día, como el formato del despacho;
      - columna «IVA percibido (1 %)» junto a la retención;
      - los libros de ventas se congelan al cerrar el período, igual que el de compras, en la parte 2.
@@ -340,6 +340,15 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
+
+### KF-13.2 parte 1 · Entrega y revisión · 2026-12-17 · publicada (`bb2c771`)
+
+- **Entrega (Gemini, una iteración):** paquete `kontaflow_sv/libro_ventas/` (`_comun`, `signos`, `consulta`, `contribuyentes`, `consumidor`, `vista_previa`), reportes «Libro de Ventas a Contribuyentes» y «Libro de Ventas a Consumidor Final», enlaces en «Ventas» (sidebar y workspace) y pruebas `test_libro_ventas_unit.py` y `test_libro_ventas_integracion.py`. Compras no cambia. El resumen de operaciones se muestra en el mensaje del reporte de contribuyentes (tabla de 9 filas) y en cuatro tarjetas con los totales del período.
+- **Revisión:** Sonnet y Gemini low, sin bloqueantes ni mayores. Corregidos por el orquestador: lectura de importes `NULL` como cero en la vista previa; comentario del `float` de las tarjetas (`report_summary` exige número; valor ya cuantizado); la integración comprueba el signo por fila de la 05 y la 06 (los totales solos no detectaban un intercambio). Aceptados sin cambios: los totales se suman sin redondear (los campos son de 2 decimales); los números de control irregulares van después de los regulares del mismo día y tipo; faltan integraciones de Borrador y de avisos del consumidor en el reporte (las cubren las unitarias y la consulta).
+- **Verificación:** unitarias OK; integración del libro de ventas 4/4; pruebas del libro de compras sin cambios y OK; 5 mutaciones detectadas (05 en positivo, «Del No.» alfabético, agrupar sin punto de venta, IVA de los 01 recalculado entre 1.13, Definitivo con borradores); sin restos en `kf.localhost`.
+- **Recorrido en `demo.localhost`** (copia `20261217_150155`, migración y menús importados): Carnitas, noviembre de 2026, Definitivo. Contribuyentes: 03 30.00, 05 −10.00, 03 44.00, total 64.00 con débito 8.32. Consumidor final: un 01 de 18.08, con IVA 2.08 tomado del DTE. Resumen: total del período 80.00 y débito 10.40. Los dos enlaces aparecen en «Ventas».
+- **Suite completa:** 152, 470 y 670, todo OK; sin restos.
+- **Siguiente:** la parte 2 (Excel y congelado).
 
 ### KF-M5 · Entrega y revisión · 2026-12-17 · publicada (`83ba826`)
 
