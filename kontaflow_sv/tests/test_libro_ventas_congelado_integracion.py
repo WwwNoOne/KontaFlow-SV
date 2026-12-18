@@ -39,6 +39,12 @@ from kontaflow_sv.tests.limpieza import (
 	borrar_periodos,
 )
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B
+from kontaflow_sv.tests.utilidades_periodo import (
+	fijar_tipo_ingreso_empresa,
+	indicar_remanente_cero,
+	registrar_acuse_prueba,
+	restaurar_tipo_ingreso_empresa,
+)
 from kontaflow_sv.tests.utilidades_venta import (
 	CLAVES_CLIENTES_PRUEBA,
 	construir_ccf_venta_con_percepcion_y_retenciones,
@@ -134,10 +140,12 @@ class TestLibroVentasCongeladoIntegracion(IntegrationTestCase):
 		if actividad:
 			valores_emp["kf_actividad_economica"] = actividad.name
 		frappe.db.set_value("Company", cls.empresa_a, valores_emp, update_modified=False)
+		cls._tipo_ingreso_a_anterior = fijar_tipo_ingreso_empresa(cls.empresa_a)
 
 	@classmethod
 	def _limpiar_todo(cls):
 		frappe.set_user("Administrator")
+		restaurar_tipo_ingreso_empresa(cls.empresa_a, cls._tipo_ingreso_a_anterior)
 		cls.fx.limpiar()
 		frappe.db.commit()
 
@@ -158,8 +166,10 @@ class TestLibroVentasCongeladoIntegracion(IntegrationTestCase):
 		return nombre
 
 	def _cerrar_periodo(self, periodo: str, confirmacion: str) -> None:
+		indicar_remanente_cero(periodo)
 		periodo_servicio.cambiar_estado_periodo(periodo, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(periodo, "Declarado", confirmacion=confirmacion)
+		registrar_acuse_prueba(periodo)
 		periodo_servicio.cambiar_estado_periodo(periodo, "Cerrado", confirmacion=confirmacion)
 
 	def test_cierre_congela_compras_y_dos_libros_ventas_con_huellas_y_entrega_archivo_guardado(self):
@@ -339,6 +349,11 @@ class TestLibroVentasCongeladoIntegracion(IntegrationTestCase):
 
 		# Segundo cierre crea nuevos File sin chocar
 		periodo_servicio.cambiar_estado_periodo(mayo, "Declarado", confirmacion="Mayo 2025")
+		registrar_acuse_prueba(
+			mayo,
+			nombre_archivo=f"acuse_{mayo}_2.pdf",
+			titulo_pdf="Acuse F-07 segundo cierre",
+		)
 		periodo_servicio.cambiar_estado_periodo(mayo, "Cerrado", confirmacion="Mayo 2025")
 		for campo in ("libro_ventas_contrib_archivo", "libro_ventas_consumidor_archivo"):
 			cantidad = frappe.db.count(
@@ -379,8 +394,10 @@ class TestLibroVentasCongeladoIntegracion(IntegrationTestCase):
 		)
 		self._ingestar_y_contabilizar(construir_fe_v2(31, NIT_EMPRESA_A, fecha="2025-07-06"))
 		julio = f"{self.abbr_a}-2025-07"
+		indicar_remanente_cero(julio)
 		periodo_servicio.cambiar_estado_periodo(julio, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(julio, "Declarado", confirmacion="Julio 2025")
+		res_acuse = registrar_acuse_prueba(julio)
 
 		rutas_creadas: list[str] = []
 		insert_original = FileDoc.insert
@@ -409,10 +426,14 @@ class TestLibroVentasCongeladoIntegracion(IntegrationTestCase):
 		for ruta in rutas_creadas:
 			self.assertFalse(os.path.exists(ruta), f"Quedó archivo huérfano en disco: {ruta}")
 
-		# Ningún File debe quedar en BD para este período
+		# Ningún File debe quedar en BD para este período (salvo el acuse previo)
 		archivos_bd = frappe.get_all(
 			"File",
-			filters={"attached_to_doctype": DOCTYPE_PERIODO, "attached_to_name": julio},
+			filters={
+				"attached_to_doctype": DOCTYPE_PERIODO,
+				"attached_to_name": julio,
+				"file_url": ["!=", res_acuse["acuse_f07"]],
+			},
 			pluck="name",
 		)
 		self.assertEqual(archivos_bd, [])
@@ -547,8 +568,10 @@ class TestLibroVentasCongeladoIntegracion(IntegrationTestCase):
 		)
 		self._ingestar_y_contabilizar(construir_fe_v2(71, NIT_EMPRESA_A, fecha="2025-11-06"))
 		noviembre = f"{self.abbr_a}-2025-11"
+		indicar_remanente_cero(noviembre)
 		periodo_servicio.cambiar_estado_periodo(noviembre, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(noviembre, "Declarado", confirmacion="Noviembre 2025")
+		res_acuse = registrar_acuse_prueba(noviembre)
 
 		rutas_creadas: list[str] = []
 		insert_original = FileDoc.insert
@@ -576,13 +599,17 @@ class TestLibroVentasCongeladoIntegracion(IntegrationTestCase):
 		):
 			periodo_servicio.cambiar_estado_periodo(noviembre, "Cerrado", confirmacion="Noviembre 2025")
 
-		self.assertEqual(len(rutas_creadas), 3)
+		self.assertEqual(len(rutas_creadas), 5)
 		for ruta in rutas_creadas:
 			self.assertFalse(os.path.exists(ruta), f"Quedó archivo huérfano en disco: {ruta}")
 
 		archivos_bd = frappe.get_all(
 			"File",
-			filters={"attached_to_doctype": DOCTYPE_PERIODO, "attached_to_name": noviembre},
+			filters={
+				"attached_to_doctype": DOCTYPE_PERIODO,
+				"attached_to_name": noviembre,
+				"file_url": ["!=", res_acuse["acuse_f07"]],
+			},
 			pluck="name",
 		)
 		self.assertEqual(archivos_bd, [])
@@ -633,9 +660,39 @@ class TestLibroVentasCongeladoIntegracion(IntegrationTestCase):
 			},
 			"file_name",
 		)
+		file_anexo1 = frappe.db.get_value(
+			"File",
+			{
+				"file_url": cerrado.anexo1_archivo,
+				"attached_to_doctype": DOCTYPE_PERIODO,
+				"attached_to_name": diciembre,
+			},
+			"file_name",
+		)
+		file_anexo2 = frappe.db.get_value(
+			"File",
+			{
+				"file_url": cerrado.anexo2_archivo,
+				"attached_to_doctype": DOCTYPE_PERIODO,
+				"attached_to_name": diciembre,
+			},
+			"file_name",
+		)
+		file_acuse = frappe.db.get_value(
+			"File",
+			{
+				"file_url": cerrado.acuse_f07,
+				"attached_to_doctype": DOCTYPE_PERIODO,
+				"attached_to_name": diciembre,
+			},
+			"file_name",
+		)
 		sha_compras = cerrado.libro_compras_sha256
 		sha_contrib = cerrado.libro_ventas_contrib_sha256
 		sha_cons = cerrado.libro_ventas_consumidor_sha256
+		sha_anexo1 = cerrado.anexo1_sha256
+		sha_anexo2 = cerrado.anexo2_sha256
+		sha_acuse = cerrado.acuse_f07_sha256
 
 		periodo_servicio.cambiar_estado_periodo(diciembre, "En revisión", motivo="Corrección de ventas")
 		reabierto = frappe.get_doc(DOCTYPE_PERIODO, diciembre)
@@ -644,5 +701,8 @@ class TestLibroVentasCongeladoIntegracion(IntegrationTestCase):
 			f"Corrección de ventas"
 			f" · Libro congelado anterior: {file_compras} (SHA-256 {sha_compras[:12]})"
 			f" · Libro de ventas a contribuyentes anterior: {file_contrib} (SHA-256 {sha_contrib[:12]})"
-			f" · Libro de ventas a consumidor final anterior: {file_cons} (SHA-256 {sha_cons[:12]})",
+			f" · Libro de ventas a consumidor final anterior: {file_cons} (SHA-256 {sha_cons[:12]})"
+			f" · Anexo 1 anterior: {file_anexo1} (SHA-256 {sha_anexo1[:12]})"
+			f" · Anexo 2 anterior: {file_anexo2} (SHA-256 {sha_anexo2[:12]})"
+			f" · Acuse del F-07 anterior: {file_acuse} (SHA-256 {sha_acuse[:12]})",
 		)

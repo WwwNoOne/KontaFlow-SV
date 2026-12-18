@@ -1,6 +1,11 @@
 import frappe
 
-from kontaflow_sv.anexos_f07.servicio import generar_anexo_f07, normalizar_formato
+from kontaflow_sv.anexos_f07.servicio import (
+	generar_anexo_f07,
+	normalizar_anexo,
+	normalizar_formato,
+	registrar_descarga_anexo,
+)
 from kontaflow_sv.bandeja.servicio import (
 	DOCTYPE_DTE_VENTA,
 )
@@ -92,7 +97,13 @@ from kontaflow_sv.partida.servicio_venta import (
 	vista_previa_partida_venta as _vista_previa_partida_venta,
 )
 from kontaflow_sv.periodo.reglas import (
+	ESTADO_CERRADO,
+)
+from kontaflow_sv.periodo.reglas import (
 	serializar_resumen_verificacion as _serializar_resumen_verificacion,
+)
+from kontaflow_sv.periodo.servicio import (
+	DOCTYPE_PERIODO,
 )
 from kontaflow_sv.periodo.servicio import (
 	cambiar_estado_periodo as _cambiar_estado_periodo,
@@ -101,7 +112,16 @@ from kontaflow_sv.periodo.servicio import (
 	checklist_periodo as _checklist_periodo,
 )
 from kontaflow_sv.periodo.servicio import (
+	estado_impuestos_periodo as _estado_impuestos_periodo,
+)
+from kontaflow_sv.periodo.servicio import (
+	indicar_remanente_anterior as _indicar_remanente_anterior,
+)
+from kontaflow_sv.periodo.servicio import (
 	periodo_de as _periodo_de,
+)
+from kontaflow_sv.periodo.servicio import (
+	registrar_acuse_f07 as _registrar_acuse_f07,
 )
 from kontaflow_sv.periodo.servicio import (
 	verificar_periodo as _verificar_periodo,
@@ -173,7 +193,23 @@ def exportar_anexo_f07(
 ) -> None:
 	"""Descarga el anexo 1, 2, 3 o 5 del F-07 en formato CSV (portal) o Excel de revisión."""
 	fmt = normalizar_formato(formato or "csv")
-	nombre, contenido = generar_anexo_f07(company, periodo, anexo, fmt)
+	nombre, contenido, filas = generar_anexo_f07(company, periodo, anexo, fmt, incluir_conteo=True)
+	if fmt == "csv":
+		datos_periodo = (
+			frappe.db.get_value(DOCTYPE_PERIODO, periodo, ["estado", "acuse_f07"], as_dict=True) or {}
+		)
+		es_cerrado_legado = (
+			datos_periodo.get("estado") == ESTADO_CERRADO
+			and not (datos_periodo.get("acuse_f07") or "").strip()
+		)
+		if not es_cerrado_legado:
+			registrar_descarga_anexo(
+				periodo=periodo,
+				company=company,
+				anexo=normalizar_anexo(anexo),
+				contenido=contenido,
+				filas=filas,
+			)
 	content_type = (
 		"text/csv; charset=windows-1252"
 		if fmt == "csv"
@@ -331,6 +367,28 @@ def checklist_periodo(periodo: str) -> list[dict]:
 def periodo_de(company: str, anio: int | str, mes: int | str) -> dict:
 	"""Devuelve el período contable de la empresa y mes indicados, creándolo abierto si no existe."""
 	return _periodo_de(company=company, anio=anio, mes=mes)
+
+
+@frappe.whitelist(methods=["POST"])
+def indicar_remanente_anterior(
+	periodo: str,
+	monto: str | float | int,
+	nota: str = "",
+) -> dict:
+	"""Indica manualmente el remanente de crédito fiscal del mes anterior para el período."""
+	return _indicar_remanente_anterior(periodo=periodo, monto=monto, nota=nota)
+
+
+@frappe.whitelist(methods=["POST"])
+def registrar_acuse_f07(periodo: str, file_url: str) -> dict:
+	"""Valida y registra el PDF del acuse de presentación del F-07 en el período declarado."""
+	return _registrar_acuse_f07(periodo=periodo, file_url=file_url)
+
+
+@frappe.whitelist()
+def estado_impuestos_periodo(periodo: str) -> dict:
+	"""Devuelve el resumen del F-07, el remanente, el estado de los cuatro anexos y el acuse del período."""
+	return _estado_impuestos_periodo(periodo=periodo)
 
 
 @frappe.whitelist(methods=["POST"])

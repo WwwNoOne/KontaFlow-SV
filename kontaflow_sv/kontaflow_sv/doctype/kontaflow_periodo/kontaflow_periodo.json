@@ -37,6 +37,44 @@
   "libro_ventas_consumidor_archivo",
   "libro_ventas_consumidor_sha256",
   "libro_ventas_consumidor_filas",
+  "sb_impuestos_f07",
+  "remanente_anterior",
+  "remanente_anterior_origen",
+  "remanente_anterior_nota",
+  "cb_impuestos_acuse",
+  "acuse_f07",
+  "acuse_f07_sha256",
+  "acuse_f07_subido_por",
+  "acuse_f07_subido_en",
+  "sb_f07_congelado",
+  "f07_debito_contribuyentes",
+  "f07_debito_consumidor",
+  "f07_debito_total",
+  "f07_credito_fiscal",
+  "f07_remanente_anterior",
+  "f07_remanente_origen",
+  "f07_iva_mes",
+  "f07_iva_a_pagar",
+  "f07_remanente_siguiente",
+  "cb_f07_informativos",
+  "f07_iva_retenido_a_favor",
+  "f07_iva_percibido_a_favor",
+  "f07_iva_percibido_por_pagar",
+  "f07_iva_retenido_por_pagar",
+  "sb_anexos_congelados",
+  "anexo1_archivo",
+  "anexo1_sha256",
+  "anexo1_filas",
+  "anexo2_archivo",
+  "anexo2_sha256",
+  "anexo2_filas",
+  "cb_anexos_congelados",
+  "anexo3_archivo",
+  "anexo3_sha256",
+  "anexo3_filas",
+  "anexo5_archivo",
+  "anexo5_sha256",
+  "anexo5_filas",
   "sb_notas",
   "notas",
   "sb_bitacora",
@@ -281,6 +319,272 @@
    "read_only": 1
   },
   {
+   "fieldname": "sb_impuestos_f07",
+   "fieldtype": "Section Break",
+   "label": "Impuestos (F-07)"
+  },
+  {
+   "fieldname": "remanente_anterior",
+   "fieldtype": "Currency",
+   "label": "Remanente del mes anterior",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "remanente_anterior_origen",
+   "fieldtype": "Select",
+   "label": "Origen del remanente anterior",
+   "no_copy": 1,
+   "options": "\nPeríodo anterior\nIndicado por el contador",
+   "read_only": 1
+  },
+  {
+   "fieldname": "remanente_anterior_nota",
+   "fieldtype": "Small Text",
+   "label": "Nota del remanente anterior",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_impuestos_acuse",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "acuse_f07",
+   "fieldtype": "Attach",
+   "label": "Acuse de presentación del F-07",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "acuse_f07_sha256",
+   "fieldtype": "Data",
+   "label": "Huella SHA-256 del acuse",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "acuse_f07_subido_por",
+   "fieldtype": "Link",
+   "label": "Acuse subido por",
+   "no_copy": 1,
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "acuse_f07_subido_en",
+   "fieldtype": "Datetime",
+   "label": "Acuse subido en",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_f07_congelado",
+   "fieldtype": "Section Break",
+   "label": "Resumen F-07 congelado al cierre"
+  },
+  {
+   "fieldname": "f07_debito_contribuyentes",
+   "fieldtype": "Currency",
+   "label": "F-07 Débito fiscal (contribuyentes)",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "f07_debito_consumidor",
+   "fieldtype": "Currency",
+   "label": "F-07 Débito fiscal (consumidor final)",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "f07_debito_total",
+   "fieldtype": "Currency",
+   "label": "F-07 Débito fiscal total",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "f07_credito_fiscal",
+   "fieldtype": "Currency",
+   "label": "F-07 Crédito fiscal del mes",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "f07_remanente_anterior",
+   "fieldtype": "Currency",
+   "label": "F-07 Remanente del mes anterior",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "f07_remanente_origen",
+   "fieldtype": "Data",
+   "label": "F-07 Origen del remanente anterior",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "f07_iva_mes",
+   "fieldtype": "Currency",
+   "label": "F-07 IVA del mes",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "f07_iva_a_pagar",
+   "fieldtype": "Currency",
+   "label": "F-07 IVA a pagar",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "f07_remanente_siguiente",
+   "fieldtype": "Currency",
+   "label": "F-07 Remanente para el mes siguiente",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_f07_informativos",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "f07_iva_retenido_a_favor",
+   "fieldtype": "Currency",
+   "label": "F-07 IVA retenido al declarante (informativo)",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "f07_iva_percibido_a_favor",
+   "fieldtype": "Currency",
+   "label": "F-07 IVA percibido al declarante (informativo)",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "f07_iva_percibido_por_pagar",
+   "fieldtype": "Currency",
+   "label": "F-07 IVA percibido a clientes (informativo)",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "f07_iva_retenido_por_pagar",
+   "fieldtype": "Currency",
+   "label": "F-07 IVA retenido a proveedores (informativo)",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_anexos_congelados",
+   "fieldtype": "Section Break",
+   "label": "Anexos F-07 congelados al cierre"
+  },
+  {
+   "fieldname": "anexo1_archivo",
+   "fieldtype": "Attach",
+   "label": "Archivo del anexo 1",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo1_sha256",
+   "fieldtype": "Data",
+   "label": "Huella SHA-256 (anexo 1)",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo1_filas",
+   "fieldtype": "Int",
+   "label": "Filas del anexo 1",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo2_archivo",
+   "fieldtype": "Attach",
+   "label": "Archivo del anexo 2",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo2_sha256",
+   "fieldtype": "Data",
+   "label": "Huella SHA-256 (anexo 2)",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo2_filas",
+   "fieldtype": "Int",
+   "label": "Filas del anexo 2",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_anexos_congelados",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "anexo3_archivo",
+   "fieldtype": "Attach",
+   "label": "Archivo del anexo 3",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo3_sha256",
+   "fieldtype": "Data",
+   "label": "Huella SHA-256 (anexo 3)",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo3_filas",
+   "fieldtype": "Int",
+   "label": "Filas del anexo 3",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo5_archivo",
+   "fieldtype": "Attach",
+   "label": "Archivo del anexo 5",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo5_sha256",
+   "fieldtype": "Data",
+   "label": "Huella SHA-256 (anexo 5)",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo5_filas",
+   "fieldtype": "Int",
+   "label": "Filas del anexo 5",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "sb_notas",
    "fieldtype": "Section Break",
    "label": "Notas"
@@ -305,7 +609,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-17 16:00:00.000000",
+ "modified": "2026-12-18 12:55:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow Periodo",

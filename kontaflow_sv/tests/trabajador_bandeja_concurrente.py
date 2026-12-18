@@ -26,6 +26,7 @@ def main():
 	from kontaflow_sv.bandeja import servicio as bandeja_servicio
 	from kontaflow_sv.bandeja.reglas import MENSAJE_CONFLICTO_CONCURRENTE
 	from kontaflow_sv.periodo import servicio as periodo_servicio
+	from kontaflow_sv.tests.utilidades_periodo import registrar_acuse_prueba
 
 	inicio = float(cfg["inicio"])
 	while time.time() < inicio:
@@ -38,6 +39,7 @@ def main():
 			confirmacion = frappe.db.get_value("KontaFlow Periodo", periodo, "titulo") or ""
 			if cfg.get("desde_en_revision"):
 				periodo_servicio.cambiar_estado_periodo(periodo, "Declarado", confirmacion=confirmacion)
+				registrar_acuse_prueba(periodo)
 			resultado = periodo_servicio.cambiar_estado_periodo(periodo, "Cerrado", confirmacion=confirmacion)
 		elif accion == "descartar_dte":
 			resultado = bandeja_servicio.cambiar_estado_dte(

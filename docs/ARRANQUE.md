@@ -23,7 +23,7 @@ Estado al cerrar la sesión del 2026-12-17. Publicado en `origin/main` hasta `3c
 **Siguiente: terminar la parte 1 de KF-14.1** (ver «KF-14.1 parte 1 · Entrega y revisión», más abajo):
 1. **Decidido el 2026-12-18:** anexo 3, columna O «Total de compras» **sin IVA**, como dice la guía oficial («total de las operaciones de las columnas G a la M»). Los 22 registros del anexo 3 real del despacho (octubre de 2026) y la plantilla de `~/Descargas` la llevan con IVA (O = G…M + N); el código aún la suma con IVA y se corrige en la iteración 2 (encargo ya actualizado). Comprobado el 2026-12-18: que N es el crédito fiscal lo dicen la guía, el formulario oficial `700-DGII-FR-2021-12041.xls`, el anexo del despacho y la plantilla; la única diferencia es si O incluye la N. La persona responsable agregó [`GUIA_IMPUESTOS_ANEXOS_PLANILLA_SV.md`](GUIA_IMPUESTOS_ANEXOS_PLANILLA_SV.md), un resumen de apoyo (no oficial): ante una diferencia manda el manual F-07 v14.
 2. ~~Iteración 2 con Gemini~~ hecha el 2026-12-18, con una iteración 3 de pruebas; doble revisión sin bloqueantes, suite completa OK y restos borrados (ver «KF-14.1 parte 1 · Entrega y revisión»).
-3. ~~Integración, mutaciones, suite completa, restos y recorrido en `demo.localhost`~~ hechos el 2026-12-18; **parte 1 publicada (`1ffb69e`)**. **Siguiente: la parte 2 de KF-14.1**, redactada el 2026-12-18 en §9 del encargo, en dos encargos: **2a, servidor** (siguiente tarea) y 2b, interfaz. Decisiones de la persona responsable (2026-12-18):
+3. ~~Integración, mutaciones, suite completa, restos y recorrido en `demo.localhost`~~ hechos el 2026-12-18; **parte 1 publicada (`1ffb69e`)**. **Siguiente: la parte 2 de KF-14.1**, redactada el 2026-12-18 en §9 del encargo, en dos encargos: **2a, servidor** (entregada y verificada el 2026-12-18, lista para commit; ver «KF-14.1 parte 2a · Entrega y revisión») y 2b, interfaz (siguiente). Decisiones de la persona responsable (2026-12-18):
    - la sala de impuestos vive en el formulario del período (sección «Impuestos (F-07)»), sin página aparte;
    - el remanente del mes anterior se toma del período anterior cerrado; si no lo hay, lo indica el contador y queda en la bitácora;
    - el acuse no se exige para declarar, pero sin él no se cierra el período;
@@ -365,6 +365,43 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
+
+### KF-14.1 parte 2a · Entrega y revisión · 2026-12-18 · lista para commit
+
+Servidor de la sala de impuestos (§9.1–§9.7 del encargo), en tres iteraciones de Gemini.
+- **Iteración 1:**
+  - resumen del F-07 (`anexos_f07/resumen.py`), remanente (período anterior cerrado o indicado a mano), DocType `KontaFlow Descarga Anexo` y estado de cada anexo;
+  - acuse PDF (`registrar_acuse_f07`), reglas nuevas de verificación, congelado de los CSV y del resumen al cerrar, y reapertura;
+  - API: `indicar_remanente_anterior`, `registrar_acuse_f07`, `estado_impuestos_periodo`.
+- **Iteración 2:**
+  - corrigió sus pruebas: PDF de prueba válidos y percepción con las rutas reales del JSON;
+  - creó auxiliares de prueba en `tests/utilidades_periodo.py`;
+  - adaptó 36 pruebas existentes que declaran o cierran períodos, sin cambiar lo que comprueban. Valores esperados cambiados: bitácora de 6 a 8 filas (remanente y acuse), archivos al cerrar de 3 a 5 (anexos 1 y 2) y motivo de reapertura con anexos y acuse.
+- **Doble revisión** (Sonnet y Gemini low): aprobada con cambios, sin bloqueantes. Hallazgos confirmados:
+  - un CSV congelado con «Ñ» fallaba al descargarse, porque Frappe lo decodificaba como windows-1250 (reproducido);
+  - el resumen de un período cerrado se recalculaba, y un 0.00 congelado se perdía por un `or`;
+  - los períodos cerrados antes de 2a descargaban anexos vacíos;
+  - menores: el acuse de un cerrado se podía borrar, el tamaño se comprobaba después de leer, el remanente no tenía tope y faltaban pruebas.
+- **Iteración 3:**
+  - lee los bytes crudos con `get_content(encodings=())`;
+  - congela el origen del remanente (campo nuevo `f07_remanente_origen`), y un cerrado muestra su resumen congelado;
+  - un cerrado sin acuse (anterior a 2a) genera los anexos en vivo y no registra la descarga;
+  - corrige los menores y agrega una prueba por corrección.
+  - El orquestador corrigió dos defectos de las pruebas nuevas: un remanente indicado a mano con el mes anterior cerrado, y un PDF falso que Frappe rechazaba antes de la validación.
+  - Sonnet revisó la iteración 3: aprobada.
+- **Verificación:**
+  - `migrate` en `kf.localhost`;
+  - suite completa con 152 unitarias, 495 de integración y 799 sin categoría, todas OK;
+  - 9 mutaciones detectadas: informativos restados, remanente sin valor absoluto, «Descargado» con otra huella, cierre sin acuse, anexo con errores sin bloquear, cerrado regenerado en vez del congelado, reapertura sin vaciar el acuse, y lectura decodificada del CSV y del acuse.
+- **Recorrido en `demo.localhost`** (copia `20261218_133017` con archivos, `migrate`), con Carnitas, noviembre de 2026:
+  - el resumen da débito 10.40 (8.32 + 2.08), crédito 0.00 y, con remanente 0.00, IVA a pagar 10.40;
+  - los anexos 1 y 2 pasan a «Descargado» y los 3 y 5 quedan «Vacío»;
+  - cerrar sin acuse queda bloqueado; con el acuse, cierra y congela los anexos 1 y 2 y el resumen;
+  - la descarga del período cerrado es idéntica byte a byte a la de antes del cierre;
+  - borrar el acuse del período cerrado queda bloqueado;
+  - la reapertura vacía lo congelado y el acuse, conserva el remanente y deja la bitácora;
+  - al final se hizo rollback: la demo quedó como estaba y sin archivos nuevos.
+- **Pendiente para decidir en 2b:** si se reabre un mes cuyo mes siguiente ya está cerrado, el siguiente conserva el remanente viejo sin aviso. Propuesta: avisar al reabrir.
 
 ### KF-14.1 parte 1 · Entrega y revisión · 2026-12-17 y 2026-12-18 · publicada (`1ffb69e`)
 

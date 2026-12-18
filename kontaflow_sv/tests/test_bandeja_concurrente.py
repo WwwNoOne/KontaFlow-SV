@@ -35,6 +35,7 @@ from kontaflow_sv.tests.limpieza import (
 	borrar_proveedores_creados,
 )
 from kontaflow_sv.tests.utilidades import NIT_PROVEEDOR
+from kontaflow_sv.tests.utilidades_periodo import indicar_remanente_cero, registrar_acuse_prueba
 
 DOCTYPE_DTE = "KontaFlow DTE Compra"
 DOCTYPE_PERIODO = "KontaFlow Periodo"
@@ -148,6 +149,7 @@ class TestBandejaConcurrente(IntegrationTestCase):
 		dte = self._ingestar(1, "2025-03-10", gravada="100.00")
 		marzo = f"{self.abbr}-2025-03"
 		bandeja_servicio.cambiar_estado_dte(dte, "Descartado", motivo="Descartado previo al cierre")
+		indicar_remanente_cero(marzo)
 		periodo_servicio.cambiar_estado_periodo(marzo, "En revisión")
 		frappe.db.commit()
 
@@ -196,6 +198,7 @@ class TestBandejaConcurrente(IntegrationTestCase):
 		dte = self._ingestar(2, "2025-02-15", gravada="100.00")
 		febrero = f"{self.abbr}-2025-02"
 		marzo = periodo_servicio.periodo_de(self.empresa, 2025, 3)["name"]
+		indicar_remanente_cero(marzo)
 		periodo_servicio.cambiar_estado_periodo(marzo, "En revisión")
 		frappe.db.commit()
 
@@ -247,6 +250,7 @@ class TestBandejaConcurrente(IntegrationTestCase):
 		marcar_dte_contabilizado_para_prueba(dte_cont)
 		dte_descartado = self._ingestar(4, "2025-04-12", gravada="200.00")
 		abril = f"{self.abbr}-2025-04"
+		indicar_remanente_cero(abril)
 		periodo_servicio.cambiar_estado_periodo(abril, "En revisión")
 		frappe.db.commit()
 
@@ -294,6 +298,7 @@ class TestBandejaConcurrente(IntegrationTestCase):
 			self.assertEqual(periodo_doc.cantidad_dte or 0, 0)
 			frappe.set_user(self.manager)
 			periodo_servicio.cambiar_estado_periodo(abril, "Declarado", confirmacion="Abril 2025")
+			registrar_acuse_prueba(abril)
 			periodo_servicio.cambiar_estado_periodo(abril, "Cerrado", confirmacion="Abril 2025")
 			periodo_doc = frappe.get_doc(DOCTYPE_PERIODO, abril)
 			self.assertEqual(periodo_doc.estado, "Cerrado")
@@ -312,6 +317,7 @@ class TestBandejaConcurrente(IntegrationTestCase):
 		marcar_dte_contabilizado_para_prueba(dte_mayo)
 		mayo = f"{self.abbr}-2025-05"
 		junio = f"{self.abbr}-2025-06"
+		indicar_remanente_cero(mayo)
 		periodo_servicio.cambiar_estado_periodo(mayo, "En revisión")
 		frappe.db.commit()
 

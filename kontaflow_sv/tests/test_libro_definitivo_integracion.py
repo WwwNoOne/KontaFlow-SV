@@ -37,6 +37,7 @@ from kontaflow_sv.tests.limpieza import (
 	borrar_periodos,
 )
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B
+from kontaflow_sv.tests.utilidades_periodo import indicar_remanente_cero, registrar_acuse_prueba
 
 DOCTYPE_DTE = "KontaFlow DTE Compra"
 DOCTYPE_PERIODO = "KontaFlow Periodo"
@@ -229,6 +230,7 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 	def test_confirmacion_escrita_al_declarar_y_cerrar(self):
 		"""Mutación que detecta: omitir la comprobación de confirmacion en cambiar_estado_periodo."""
 		marzo = periodo_servicio.periodo_de(self.empresa_a, 2025, 3)["name"]
+		indicar_remanente_cero(marzo)
 		periodo_servicio.cambiar_estado_periodo(marzo, "En revisión")
 
 		for mala in ("", "Abril 2025", "Marzo"):
@@ -242,6 +244,7 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 		# Con mayúsculas/espacios sí declara
 		api.cambiar_estado_periodo(marzo, "Declarado", confirmacion="  marzo 2025  ")
 		self.assertEqual(frappe.db.get_value(DOCTYPE_PERIODO, marzo, "estado"), "Declarado")
+		registrar_acuse_prueba(marzo)
 
 		# Al cerrar sin confirmación falla
 		with self.assertRaises(frappe.ValidationError) as ctx_cerr:
@@ -258,8 +261,10 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 		marzo = f"{self.abbr_a}-2025-03"
 		marcar_dte_contabilizado_para_prueba(dte, clasificacion=CLASIF_GASTO)
 
+		indicar_remanente_cero(marzo)
 		periodo_servicio.cambiar_estado_periodo(marzo, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(marzo, "Declarado", confirmacion="Marzo 2025")
+		registrar_acuse_prueba(marzo)
 		periodo_servicio.cambiar_estado_periodo(marzo, "Cerrado", confirmacion="Marzo 2025")
 
 		doc = frappe.get_doc(DOCTYPE_PERIODO, marzo)
@@ -319,8 +324,10 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 		abril = f"{self.abbr_a}-2025-04"
 		marcar_dte_contabilizado_para_prueba(dte, clasificacion=CLASIF_GASTO)
 
+		indicar_remanente_cero(abril)
 		periodo_servicio.cambiar_estado_periodo(abril, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(abril, "Declarado", confirmacion="Abril 2025")
+		registrar_acuse_prueba(abril)
 		periodo_servicio.cambiar_estado_periodo(abril, "Cerrado", confirmacion="Abril 2025")
 
 		cerrado1 = frappe.get_doc(DOCTYPE_PERIODO, abril)
@@ -354,6 +361,28 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 			["name", "file_name"],
 			as_dict=True,
 		)
+		sha_anexo3_1 = cerrado1.anexo3_sha256
+		file_anexo3_1 = frappe.db.get_value(
+			"File",
+			{
+				"file_url": cerrado1.anexo3_archivo,
+				"attached_to_doctype": DOCTYPE_PERIODO,
+				"attached_to_name": abril,
+			},
+			["name", "file_name"],
+			as_dict=True,
+		)
+		sha_acuse_1 = cerrado1.acuse_f07_sha256
+		file_acuse_1 = frappe.db.get_value(
+			"File",
+			{
+				"file_url": cerrado1.acuse_f07,
+				"attached_to_doctype": DOCTYPE_PERIODO,
+				"attached_to_name": abril,
+			},
+			["name", "file_name"],
+			as_dict=True,
+		)
 
 		periodo_servicio.cambiar_estado_periodo(abril, "En revisión", motivo="Corrección solicitada")
 		reabierto = frappe.get_doc(DOCTYPE_PERIODO, abril)
@@ -366,11 +395,18 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 			reabierto.bitacora[-1].motivo,
 			f"Corrección solicitada · Libro congelado anterior: {file_1.file_name} (SHA-256 {sha_1[:12]})"
 			f" · Libro de ventas a contribuyentes anterior: {file_contrib_1.file_name} (SHA-256 {sha_contrib_1[:12]})"
-			f" · Libro de ventas a consumidor final anterior: {file_cons_1.file_name} (SHA-256 {sha_cons_1[:12]})",
+			f" · Libro de ventas a consumidor final anterior: {file_cons_1.file_name} (SHA-256 {sha_cons_1[:12]})"
+			f" · Anexo 3 anterior: {file_anexo3_1.file_name} (SHA-256 {sha_anexo3_1[:12]})"
+			f" · Acuse del F-07 anterior: {file_acuse_1.file_name} (SHA-256 {sha_acuse_1[:12]})",
 		)
 
 		# Volver a cerrar genera un segundo File sin chocar
 		periodo_servicio.cambiar_estado_periodo(abril, "Declarado", confirmacion="Abril 2025")
+		registrar_acuse_prueba(
+			abril,
+			nombre_archivo=f"acuse_{abril}_2.pdf",
+			titulo_pdf="Acuse F-07 segundo cierre",
+		)
 		periodo_servicio.cambiar_estado_periodo(abril, "Cerrado", confirmacion="Abril 2025")
 		archivos = frappe.get_all(
 			"File",
@@ -387,8 +423,10 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 	def test_proteccion_on_trash_impide_eliminar_file_congelado_incluso_administrator(self):
 		"""Mutación que detecta: quitar el hook on_trash de File en hooks.py o permitirlo a Administrator."""
 		mayo = periodo_servicio.periodo_de(self.empresa_a, 2025, 5)["name"]
+		indicar_remanente_cero(mayo)
 		periodo_servicio.cambiar_estado_periodo(mayo, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(mayo, "Declarado", confirmacion="Mayo 2025")
+		registrar_acuse_prueba(mayo)
 		periodo_servicio.cambiar_estado_periodo(mayo, "Cerrado", confirmacion="Mayo 2025")
 
 		url = frappe.db.get_value(DOCTYPE_PERIODO, mayo, "libro_compras_archivo")
@@ -419,12 +457,14 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 	def test_periodo_vacio_se_cierra_congela_y_descarga(self):
 		"""Mutación que detecta: impedir el cierre de un período sin DTE o fallar al generar Excel vacío."""
 		junio = periodo_servicio.periodo_de(self.empresa_a, 2025, 6)["name"]
+		indicar_remanente_cero(junio)
 		verif = periodo_servicio.verificar_periodo(junio, "Declarado")
 		self.assertEqual(verif["bloqueos"], [])
 		self.assertIn("El libro de compras del período está vacío", verif["avisos"])
 
 		periodo_servicio.cambiar_estado_periodo(junio, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(junio, "Declarado", confirmacion="Junio 2025")
+		registrar_acuse_prueba(junio)
 		periodo_servicio.cambiar_estado_periodo(junio, "Cerrado", confirmacion="Junio 2025")
 
 		doc = frappe.get_doc(DOCTYPE_PERIODO, junio)
@@ -462,8 +502,10 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 	def test_bloqueo_cuadre_al_cerrar_si_totales_difieren(self):
 		"""Mutación que detecta: no comparar el resumen del libro contra _calcular_totales_periodo al cerrar."""
 		agosto = periodo_servicio.periodo_de(self.empresa_a, 2025, 8)["name"]
+		indicar_remanente_cero(agosto)
 		periodo_servicio.cambiar_estado_periodo(agosto, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(agosto, "Declarado", confirmacion="Agosto 2025")
+		registrar_acuse_prueba(agosto)
 
 		totales_alterados = {
 			"cantidad_dte": 2,
@@ -494,8 +536,10 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 		marcar_dte_contabilizado_para_prueba(dte_1, clasificacion=CLASIF_GASTO)
 		marcar_dte_contabilizado_para_prueba(dte_2, clasificacion=CLASIF_GASTO)
 
+		indicar_remanente_cero(septiembre)
 		periodo_servicio.cambiar_estado_periodo(septiembre, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(septiembre, "Declarado", confirmacion="Septiembre 2025")
+		registrar_acuse_prueba(septiembre)
 
 		frappe.set_user(self.manager_a)
 		get_list_original = frappe.get_list
@@ -543,8 +587,10 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 		noviembre = f"{self.abbr_a}-2025-11"
 		marcar_dte_contabilizado_para_prueba(dte, clasificacion=CLASIF_GASTO)
 
+		indicar_remanente_cero(noviembre)
 		periodo_servicio.cambiar_estado_periodo(noviembre, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(noviembre, "Declarado", confirmacion="Noviembre 2025")
+		registrar_acuse_prueba(noviembre)
 		periodo_servicio.cambiar_estado_periodo(noviembre, "Cerrado", confirmacion="Noviembre 2025")
 
 		frappe.set_user(self.manager_b)
@@ -559,8 +605,10 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 		diciembre = f"{self.abbr_a}-2025-12"
 		marcar_dte_contabilizado_para_prueba(dte, clasificacion=CLASIF_GASTO)
 
+		indicar_remanente_cero(diciembre)
 		periodo_servicio.cambiar_estado_periodo(diciembre, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(diciembre, "Declarado", confirmacion="Diciembre 2025")
+		registrar_acuse_prueba(diciembre)
 
 		with (
 			patch.object(
@@ -585,8 +633,10 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 		agosto = f"{self.abbr_a}-2025-08"
 		marcar_dte_contabilizado_para_prueba(dte, clasificacion=CLASIF_GASTO)
 
+		indicar_remanente_cero(agosto)
 		periodo_servicio.cambiar_estado_periodo(agosto, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(agosto, "Declarado", confirmacion="Agosto 2025")
+		registrar_acuse_prueba(agosto)
 
 		# Simula un dato incoherente en BD: el DTE pertenece al período de A, pero su company apunta a B.
 		frappe.db.set_value(DOCTYPE_DTE, dte, "company", self.empresa_b, update_modified=False)
@@ -607,8 +657,10 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 		noviembre = f"{self.abbr_a}-2025-11"
 		marcar_dte_contabilizado_para_prueba(dte, clasificacion=CLASIF_GASTO)
 
+		indicar_remanente_cero(noviembre)
 		periodo_servicio.cambiar_estado_periodo(noviembre, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(noviembre, "Declarado", confirmacion="Noviembre 2025")
+		registrar_acuse_prueba(noviembre)
 		periodo_servicio.cambiar_estado_periodo(noviembre, "Cerrado", confirmacion="Noviembre 2025")
 
 		url = frappe.db.get_value(DOCTYPE_PERIODO, noviembre, "libro_compras_archivo")
@@ -643,11 +695,15 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 			renta="5.00",
 			tipo_documento="13",
 			num_documento="97000098-1",
+			sello="2025ABCDEF0123456789ABCDEF0123456789ABCD",
 		)
 		dte_fse = ingesta_servicio.ingestar_dte_compra(self.empresa_a, fse_json)["name"]
 		julio = f"{self.abbr_a}-2025-07"
 		marcar_dte_contabilizado_para_prueba(dte_ccf, clasificacion=CLASIF_GASTO)
 		marcar_dte_contabilizado_para_prueba(dte_fse, clasificacion=CLASIF_GASTO)
+		indicar_remanente_cero(julio)
+		api.exportar_anexo_f07(self.empresa_a, julio, "3", "csv")
+		api.exportar_anexo_f07(self.empresa_a, julio, "5", "csv")
 
 		res = api.verificar_periodo(julio, "Declarado")
 		self.assertEqual(res["bloqueos"], [])

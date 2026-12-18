@@ -5,13 +5,31 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Callable
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import frappe
 from frappe import _
 from frappe.utils import getdate, now_datetime, nowdate
 
+from kontaflow_sv.anexos_f07.formato import CERO as CERO_F07
+from kontaflow_sv.anexos_f07.formato import redondear_importe
+from kontaflow_sv.anexos_f07.resumen import (
+	ESTADO_ANEXO_CON_ERRORES,
+	ESTADO_ANEXO_VALIDO,
+	ORIGEN_REMANENTE_MANUAL,
+	ORIGEN_REMANENTE_PERIODO_ANTERIOR,
+	obtener_periodo_anterior_cerrado,
+	resolver_remanente_periodo,
+	resumen_f07_periodo,
+	serializar_resumen_f07,
+)
+from kontaflow_sv.anexos_f07.servicio import (
+	ANEXOS_VALIDOS,
+	evaluar_anexos_periodo,
+	evaluar_un_anexo_periodo,
+	generar_anexo_f07,
+)
 from kontaflow_sv.bandeja.reglas import (
 	ESTADO_APROBADO,
 	ESTADO_CONTABILIZADO,
@@ -41,6 +59,7 @@ from kontaflow_sv.periodo.reglas import (
 	ESTADO_DECLARADO,
 	ESTADO_EN_REVISION,
 	ESTADOS_ADMITEN_DTE,
+	ROLES_GESTION,
 	ErrorPermisoTransicion,
 	ErrorTransicion,
 	calcular_totales_dte,
@@ -58,6 +77,23 @@ DOCTYPE_PERIODO = "KontaFlow Periodo"
 DOCTYPE_DTE_COMPRA = "KontaFlow DTE Compra"
 DOCTYPE_ACCOUNTING_PERIOD = "Accounting Period"
 MAX_INTENTOS_ASIGNACION_PERIODO = 12
+MAX_BYTES_ACUSE_PDF = 10 * 1024 * 1024
+MAX_REMANENTE_ANTERIOR = Decimal("999999999999.99")
+_CAMPOS_ANEXO_ARCHIVO: frozenset[str] = frozenset(f"anexo{n}_archivo" for n in ANEXOS_VALIDOS)
+_CAMPOS_F07_RESUMEN: tuple[str, ...] = (
+	"f07_debito_contribuyentes",
+	"f07_debito_consumidor",
+	"f07_debito_total",
+	"f07_credito_fiscal",
+	"f07_remanente_anterior",
+	"f07_iva_mes",
+	"f07_iva_a_pagar",
+	"f07_remanente_siguiente",
+	"f07_iva_retenido_a_favor",
+	"f07_iva_percibido_a_favor",
+	"f07_iva_percibido_por_pagar",
+	"f07_iva_retenido_por_pagar",
+)
 
 
 def mensaje_conflicto_concurrente() -> str:
@@ -430,6 +466,14 @@ def _verificar_periodo_interno(doc, nuevo_estado: str, *, bloquear_dte: bool = F
 		doctype_factura="Sales Invoice",
 	)
 
+	anexos_info = evaluar_anexos_periodo(doc)
+	anexos_con_errores = [a["anexo"] for a in anexos_info if a["estado"] == ESTADO_ANEXO_CON_ERRORES]
+	anexos_pendientes_descarga = [
+		a["anexo"] for a in anexos_info if a["filas"] > 0 and a["estado"] == ESTADO_ANEXO_VALIDO
+	]
+	remanente_info = resolver_remanente_periodo(doc)
+	falta_acuse = not bool(doc.get("acuse_f07") and doc.get("acuse_f07_sha256"))
+
 	bloqueos, avisos = evaluar_verificacion_periodo(
 		nuevo_estado,
 		recibidos=recibidos,
@@ -449,6 +493,12 @@ def _verificar_periodo_interno(doc, nuevo_estado: str, *, bloquear_dte: bool = F
 		ventas_contabilizados_sin_factura_valida=ventas_contabilizados_sin_factura_valida,
 		ventas_fuera_de_periodo=ventas_fuera_de_periodo,
 		ventas_descartados=ventas_descartados,
+		anexos_con_errores=anexos_con_errores,
+		falta_remanente=remanente_info["falta_indicar"],
+		anexos_pendientes_descarga=anexos_pendientes_descarga,
+		falta_acuse=falta_acuse,
+		remanente_indicado=remanente_info["remanente_manual_previo"],
+		remanente_periodo_anterior_cerrado=remanente_info["remanente_periodo_anterior_cerrado"],
 	)
 	return {"bloqueos": bloqueos, "avisos": avisos, "resumen": resumen}
 
@@ -460,9 +510,34 @@ def verificar_periodo(periodo: str, nuevo_estado: str) -> dict:
 
 
 def proteger_libro_congelado_al_eliminar(doc, method: str | None = None) -> None:
-	"""Impide eliminar los libros congelados adjuntos a un período (incluye Administrator)."""
-	if doc.get("attached_to_doctype") == DOCTYPE_PERIODO and es_nombre_libro_congelado(doc.get("file_name")):
-		campo = doc.get("attached_to_field") or ""
+	"""Impide eliminar los libros, anexos congelados y acuse F-07 de un período cerrado (incluye Administrator)."""
+	if doc.get("attached_to_doctype") != DOCTYPE_PERIODO:
+		return
+	campo = doc.get("attached_to_field") or ""
+	if campo in _CAMPOS_ANEXO_ARCHIVO:
+		frappe.throw(
+			_("El anexo congelado de un período no se puede eliminar."),
+			title=_("Eliminación no permitida"),
+		)
+	periodo_nombre = doc.get("attached_to_name")
+	file_url = (doc.get("file_url") or "").strip()
+	if periodo_nombre and file_url:
+		datos_periodo = frappe.db.get_value(
+			DOCTYPE_PERIODO,
+			periodo_nombre,
+			["estado", "acuse_f07"],
+			as_dict=True,
+		)
+		if (
+			datos_periodo
+			and datos_periodo.get("estado") == ESTADO_CERRADO
+			and (datos_periodo.get("acuse_f07") or "").strip() == file_url
+		):
+			frappe.throw(
+				_("El acuse de presentación del F-07 de un período cerrado no se puede eliminar."),
+				title=_("Eliminación no permitida"),
+			)
+	if es_nombre_libro_congelado(doc.get("file_name")):
 		nombre = (doc.get("file_name") or "").lower()
 		if campo in ("libro_ventas_contrib_archivo", "libro_ventas_consumidor_archivo") or nombre.startswith(
 			"libro_ventas_"
@@ -712,48 +787,128 @@ def cambiar_estado_periodo(
 				("libro_ventas_contrib_archivo", nombre_contrib, xlsx_contrib),
 				("libro_ventas_consumidor_archivo", nombre_cons, xlsx_cons),
 			]
-		elif estado_anterior == ESTADO_CERRADO and nuevo_estado == ESTADO_EN_REVISION:
-			_desactivar_bloqueo_erpnext(doc)
+
+			for num_anexo in ANEXOS_VALIDOS:
+				nombre_anexo, contenido_csv, filas_anexo = generar_anexo_f07(
+					doc.company,
+					doc.name,
+					num_anexo,
+					"csv",
+					congelado=True,
+					incluir_conteo=True,
+				)
+				if filas_anexo > 0:
+					setattr(doc, f"anexo{num_anexo}_sha256", hashlib.sha256(contenido_csv).hexdigest())
+					setattr(doc, f"anexo{num_anexo}_filas", filas_anexo)
+					archivos_por_crear.append((f"anexo{num_anexo}_archivo", nombre_anexo, contenido_csv))
+				else:
+					setattr(doc, f"anexo{num_anexo}_archivo", None)
+					setattr(doc, f"anexo{num_anexo}_sha256", None)
+					setattr(doc, f"anexo{num_anexo}_filas", 0)
+
+			resumen_f07 = resumen_f07_periodo(doc.name, verificar_permisos=False)
+			rem_ant = resumen_f07["remanente_anterior"]
+			iva_mes = resumen_f07["iva_mes"]
+			iva_a_pagar = resumen_f07["iva_a_pagar"]
+			rem_sig = resumen_f07["remanente_siguiente"]
+			doc.f07_debito_contribuyentes = resumen_f07["debito_contribuyentes"]
+			doc.f07_debito_consumidor = resumen_f07["debito_consumidor"]
+			doc.f07_debito_total = resumen_f07["debito_total"]
+			doc.f07_credito_fiscal = resumen_f07["credito_fiscal"]
+			doc.f07_remanente_anterior = rem_ant if rem_ant is not None else CERO_F07
+			doc.f07_remanente_origen = resumen_f07.get("remanente_origen") or ""
+			doc.f07_iva_mes = iva_mes if iva_mes is not None else CERO_F07
+			doc.f07_iva_a_pagar = iva_a_pagar if iva_a_pagar is not None else CERO_F07
+			doc.f07_remanente_siguiente = rem_sig if rem_sig is not None else CERO_F07
+			doc.f07_iva_retenido_a_favor = resumen_f07["iva_retenido_a_favor"]
+			doc.f07_iva_percibido_a_favor = resumen_f07["iva_percibido_a_favor"]
+			doc.f07_iva_percibido_por_pagar = resumen_f07["iva_percibido_por_pagar"]
+			doc.f07_iva_retenido_por_pagar = resumen_f07["iva_retenido_por_pagar"]
+			if (
+				resumen_f07.get("remanente_origen") == ORIGEN_REMANENTE_PERIODO_ANTERIOR
+				and not doc.remanente_anterior_origen
+			):
+				doc.remanente_anterior = rem_ant if rem_ant is not None else CERO_F07
+				doc.remanente_anterior_origen = ORIGEN_REMANENTE_PERIODO_ANTERIOR
+		elif estado_anterior in (ESTADO_CERRADO, ESTADO_DECLARADO) and nuevo_estado == ESTADO_EN_REVISION:
 			partes_motivo = [motivo_limpio]
-			if doc.libro_compras_archivo and doc.libro_compras_sha256:
-				nombre_anterior = _nombre_archivo_congelado_anterior(doc.name, doc.libro_compras_archivo)
+			if estado_anterior == ESTADO_CERRADO:
+				_desactivar_bloqueo_erpnext(doc)
+				if doc.libro_compras_archivo and doc.libro_compras_sha256:
+					nombre_anterior = _nombre_archivo_congelado_anterior(doc.name, doc.libro_compras_archivo)
+					partes_motivo.append(
+						_("Libro congelado anterior: {0} (SHA-256 {1})").format(
+							nombre_anterior,
+							doc.libro_compras_sha256[:12],
+						)
+					)
+				if doc.libro_ventas_contrib_archivo and doc.libro_ventas_contrib_sha256:
+					nombre_contrib_ant = _nombre_archivo_congelado_anterior(
+						doc.name, doc.libro_ventas_contrib_archivo
+					)
+					partes_motivo.append(
+						_("Libro de ventas a contribuyentes anterior: {0} (SHA-256 {1})").format(
+							nombre_contrib_ant,
+							doc.libro_ventas_contrib_sha256[:12],
+						)
+					)
+				if doc.libro_ventas_consumidor_archivo and doc.libro_ventas_consumidor_sha256:
+					nombre_cons_ant = _nombre_archivo_congelado_anterior(
+						doc.name, doc.libro_ventas_consumidor_archivo
+					)
+					partes_motivo.append(
+						_("Libro de ventas a consumidor final anterior: {0} (SHA-256 {1})").format(
+							nombre_cons_ant,
+							doc.libro_ventas_consumidor_sha256[:12],
+						)
+					)
+				doc.libro_compras_archivo = None
+				doc.libro_compras_sha256 = None
+				doc.libro_compras_congelado_en = None
+				doc.libro_compras_filas = 0
+				doc.libro_ventas_contrib_archivo = None
+				doc.libro_ventas_contrib_sha256 = None
+				doc.libro_ventas_contrib_filas = 0
+				doc.libro_ventas_consumidor_archivo = None
+				doc.libro_ventas_consumidor_sha256 = None
+				doc.libro_ventas_consumidor_filas = 0
+
+			for num_anexo in ANEXOS_VALIDOS:
+				url_anexo = doc.get(f"anexo{num_anexo}_archivo")
+				sha_anexo = doc.get(f"anexo{num_anexo}_sha256")
+				if url_anexo and sha_anexo:
+					nombre_anexo_ant = _nombre_archivo_congelado_anterior(doc.name, url_anexo)
+					partes_motivo.append(
+						_("Anexo {0} anterior: {1} (SHA-256 {2})").format(
+							num_anexo,
+							nombre_anexo_ant,
+							sha_anexo[:12],
+						)
+					)
+				setattr(doc, f"anexo{num_anexo}_archivo", None)
+				setattr(doc, f"anexo{num_anexo}_sha256", None)
+				setattr(doc, f"anexo{num_anexo}_filas", 0)
+
+			for campo_f07 in _CAMPOS_F07_RESUMEN:
+				setattr(doc, campo_f07, CERO_F07)
+			doc.f07_remanente_origen = ""
+
+			if doc.acuse_f07 and doc.acuse_f07_sha256:
+				nombre_acuse_ant = _nombre_archivo_congelado_anterior(doc.name, doc.acuse_f07)
 				partes_motivo.append(
-					_("Libro congelado anterior: {0} (SHA-256 {1})").format(
-						nombre_anterior,
-						doc.libro_compras_sha256[:12],
+					_("Acuse del F-07 anterior: {0} (SHA-256 {1})").format(
+						nombre_acuse_ant,
+						doc.acuse_f07_sha256[:12],
 					)
 				)
-			if doc.libro_ventas_contrib_archivo and doc.libro_ventas_contrib_sha256:
-				nombre_contrib_ant = _nombre_archivo_congelado_anterior(
-					doc.name, doc.libro_ventas_contrib_archivo
-				)
-				partes_motivo.append(
-					_("Libro de ventas a contribuyentes anterior: {0} (SHA-256 {1})").format(
-						nombre_contrib_ant,
-						doc.libro_ventas_contrib_sha256[:12],
-					)
-				)
-			if doc.libro_ventas_consumidor_archivo and doc.libro_ventas_consumidor_sha256:
-				nombre_cons_ant = _nombre_archivo_congelado_anterior(
-					doc.name, doc.libro_ventas_consumidor_archivo
-				)
-				partes_motivo.append(
-					_("Libro de ventas a consumidor final anterior: {0} (SHA-256 {1})").format(
-						nombre_cons_ant,
-						doc.libro_ventas_consumidor_sha256[:12],
-					)
-				)
+			doc.acuse_f07 = None
+			doc.acuse_f07_sha256 = None
+			doc.acuse_f07_subido_por = None
+			doc.acuse_f07_subido_en = None
+			if doc.remanente_anterior_origen == ORIGEN_REMANENTE_PERIODO_ANTERIOR:
+				doc.remanente_anterior = CERO_F07
+				doc.remanente_anterior_origen = ""
 			motivo_bitacora = " · ".join(partes_motivo)
-			doc.libro_compras_archivo = None
-			doc.libro_compras_sha256 = None
-			doc.libro_compras_congelado_en = None
-			doc.libro_compras_filas = 0
-			doc.libro_ventas_contrib_archivo = None
-			doc.libro_ventas_contrib_sha256 = None
-			doc.libro_ventas_contrib_filas = 0
-			doc.libro_ventas_consumidor_archivo = None
-			doc.libro_ventas_consumidor_sha256 = None
-			doc.libro_ventas_consumidor_filas = 0
 
 		doc.estado = nuevo_estado
 		doc.append(
@@ -809,6 +964,246 @@ def cambiar_estado_periodo(
 		"estado_anterior": estado_anterior,
 		"estado": doc.estado,
 		"congelado_en": str(doc.congelado_en) if doc.congelado_en else None,
+	}
+
+
+# ---------------------------------------------------------------------------
+# Sala de impuestos del período: remanente, acuse y estado consolidado (§9.2-§9.4)
+# ---------------------------------------------------------------------------
+
+
+def _exigir_rol_gestion(mensaje_permiso: str) -> str:
+	usuario = frappe.session.user
+	if usuario == "Administrator":
+		return usuario
+	if not (ROLES_GESTION & set(frappe.get_roles(usuario))):
+		frappe.throw(mensaje_permiso, frappe.PermissionError)
+	return usuario
+
+
+def _parsear_monto_remanente(monto: str | float | int | Decimal) -> Decimal:
+	if monto is None or isinstance(monto, bool):
+		frappe.throw(_("Indique un monto numérico válido para el remanente."), title=_("Monto inválido"))
+	try:
+		valor = Decimal(str(monto).strip())
+	except InvalidOperation, ValueError:
+		frappe.throw(_("Indique un monto numérico válido para el remanente."), title=_("Monto inválido"))
+	if not valor.is_finite():
+		frappe.throw(_("Indique un monto numérico válido para el remanente."), title=_("Monto inválido"))
+	if valor < CERO_F07:
+		frappe.throw(_("El remanente del mes anterior no puede ser negativo."), title=_("Monto inválido"))
+	if valor > MAX_REMANENTE_ANTERIOR:
+		frappe.throw(
+			_("El remanente del mes anterior excede el monto máximo permitido."),
+			title=_("Monto inválido"),
+		)
+	redondeado = redondear_importe(valor)
+	if valor != redondeado:
+		frappe.throw(
+			_("El remanente del mes anterior debe tener como máximo dos decimales."),
+			title=_("Monto inválido"),
+		)
+	return redondeado
+
+
+def indicar_remanente_anterior(
+	periodo: str,
+	monto: str | float | int | Decimal,
+	nota: str = "",
+) -> dict:
+	"""Indica manualmente el remanente de crédito fiscal del mes anterior cuando el previo no está cerrado."""
+	doc = _cargar_periodo_autorizado(periodo, for_update=True)
+	usuario = _exigir_rol_gestion(_("Su rol no tiene permiso para indicar el remanente del período."))
+
+	if doc.estado not in ESTADOS_ADMITEN_DTE:
+		frappe.throw(
+			_("Solo puede indicar el remanente cuando el período está «Abierto» o «En revisión»."),
+			title=_("Estado no permitido"),
+		)
+
+	anterior_cerrado = obtener_periodo_anterior_cerrado(doc.company, int(doc.anio), int(doc.mes))
+	if anterior_cerrado is not None:
+		frappe.throw(
+			_("El remanente se toma del período anterior cerrado ({0}); no se indica a mano.").format(
+				anterior_cerrado["titulo"]
+			),
+			title=_("Remanente del período anterior"),
+		)
+
+	monto_final = _parsear_monto_remanente(monto)
+	nota_limpia = nota.strip() if isinstance(nota, str) else ""
+	ahora = now_datetime()
+	motivo_bitacora = (
+		f"Remanente del mes anterior indicado: {monto_final:.2f}. {nota_limpia}"
+		if nota_limpia
+		else f"Remanente del mes anterior indicado: {monto_final:.2f}."
+	)
+
+	doc.remanente_anterior = monto_final
+	doc.remanente_anterior_origen = ORIGEN_REMANENTE_MANUAL
+	doc.remanente_anterior_nota = nota_limpia
+	doc.append(
+		"bitacora",
+		{
+			"fecha": ahora,
+			"usuario": usuario,
+			"estado_anterior": doc.estado,
+			"estado_nuevo": doc.estado,
+			"motivo": motivo_bitacora,
+		},
+	)
+	doc.flags.transicion_autorizada = True
+	doc.save(ignore_permissions=True)
+
+	return {
+		"periodo": doc.name,
+		"remanente_anterior": f"{monto_final:.2f}",
+		"origen": doc.remanente_anterior_origen,
+		"nota": nota_limpia,
+	}
+
+
+def registrar_acuse_f07(periodo: str, file_url: str) -> dict:
+	"""Valida y registra el PDF del acuse de presentación del F-07 para un período en «Declarado»."""
+	doc = _cargar_periodo_autorizado(periodo, for_update=True)
+	usuario = _exigir_rol_gestion(_("Su rol no tiene permiso para registrar el acuse del F-07."))
+
+	if doc.estado != ESTADO_DECLARADO:
+		frappe.throw(
+			_("Suba el acuse cuando el período esté declarado."),
+			title=_("Estado no permitido"),
+		)
+
+	url_limpia = file_url.strip() if isinstance(file_url, str) else ""
+	if not url_limpia:
+		frappe.throw(_("Indique el archivo del acuse."), title=_("Archivo obligatorio"))
+
+	archivo_nombre = frappe.db.get_value(
+		"File",
+		{
+			"file_url": url_limpia,
+			"attached_to_doctype": DOCTYPE_PERIODO,
+			"attached_to_name": doc.name,
+			"is_private": 1,
+		},
+		"name",
+	)
+	if not archivo_nombre:
+		frappe.throw(
+			_("El archivo del acuse debe existir, ser privado y estar adjunto a este período."),
+			title=_("Archivo inválido"),
+		)
+
+	archivo_doc = frappe.get_doc("File", archivo_nombre)
+	nombre_archivo = (archivo_doc.file_name or Path(url_limpia).name or "").strip()
+	if not nombre_archivo.lower().endswith(".pdf"):
+		frappe.throw(
+			_("El acuse debe ser un archivo PDF de hasta 10 MB."),
+			title=_("Archivo inválido"),
+		)
+
+	tamano_registrado = int(archivo_doc.file_size or 0)
+	if tamano_registrado > MAX_BYTES_ACUSE_PDF:
+		frappe.throw(
+			_("El acuse debe ser un archivo PDF de hasta 10 MB."),
+			title=_("Archivo inválido"),
+		)
+
+	try:
+		contenido = archivo_doc.get_content(encodings=())
+	except Exception:
+		frappe.throw(
+			_("No se pudo leer el archivo del acuse."),
+			title=_("Archivo inválido"),
+		)
+
+	if not isinstance(contenido, (bytes, bytearray)):
+		frappe.throw(
+			_("No se pudo leer el archivo del acuse."),
+			title=_("Archivo inválido"),
+		)
+	contenido_bytes = bytes(contenido)
+
+	if len(contenido_bytes) > MAX_BYTES_ACUSE_PDF or not contenido_bytes.startswith(b"%PDF"):
+		frappe.throw(
+			_("El acuse debe ser un archivo PDF de hasta 10 MB."),
+			title=_("Archivo inválido"),
+		)
+
+	sha256 = hashlib.sha256(contenido_bytes).hexdigest()
+	ahora = now_datetime()
+	partes_motivo = [f"Acuse del F-07 registrado: {nombre_archivo} (SHA-256 {sha256[:12]})"]
+	if doc.acuse_f07 and doc.acuse_f07_sha256:
+		nombre_anterior = _nombre_archivo_congelado_anterior(doc.name, doc.acuse_f07)
+		partes_motivo.append(
+			f"Acuse del F-07 anterior: {nombre_anterior} (SHA-256 {doc.acuse_f07_sha256[:12]})"
+		)
+
+	doc.acuse_f07 = archivo_doc.file_url
+	doc.acuse_f07_sha256 = sha256
+	doc.acuse_f07_subido_por = usuario
+	doc.acuse_f07_subido_en = ahora
+	doc.append(
+		"bitacora",
+		{
+			"fecha": ahora,
+			"usuario": usuario,
+			"estado_anterior": doc.estado,
+			"estado_nuevo": doc.estado,
+			"motivo": " · ".join(partes_motivo),
+		},
+	)
+	doc.flags.transicion_autorizada = True
+	doc.save(ignore_permissions=True)
+
+	return {
+		"periodo": doc.name,
+		"acuse_f07": doc.acuse_f07,
+		"nombre_archivo": nombre_archivo,
+		"sha256": sha256,
+		"subido_por": usuario,
+		"subido_en": str(ahora),
+	}
+
+
+def estado_impuestos_periodo(periodo: str) -> dict:
+	"""Devuelve el estado consolidado de la sala de impuestos (F-07) del período."""
+	doc = _cargar_periodo_autorizado(periodo)
+	resumen = resumen_f07_periodo(doc.name, verificar_permisos=False)
+	remanente_info = resolver_remanente_periodo(doc)
+	anexos = evaluar_anexos_periodo(doc)
+
+	nombre_acuse = ""
+	if doc.acuse_f07:
+		nombre_acuse = _nombre_archivo_congelado_anterior(doc.name, doc.acuse_f07)
+
+	return {
+		"periodo": doc.name,
+		"company": doc.company,
+		"titulo": doc.titulo,
+		"anio": int(doc.anio),
+		"mes": int(doc.mes),
+		"estado": doc.estado,
+		"resumen": serializar_resumen_f07(resumen),
+		"remanente": {
+			"monto": f"{remanente_info['monto']:.2f}" if remanente_info["monto"] is not None else None,
+			"origen": remanente_info["origen"],
+			"nota": remanente_info["nota"],
+			"falta_indicar": remanente_info["falta_indicar"],
+			"periodo_anterior": remanente_info["periodo_anterior"],
+			"puede_indicar_manual": (
+				doc.estado in ESTADOS_ADMITEN_DTE and remanente_info["periodo_anterior"] is None
+			),
+		},
+		"anexos": anexos,
+		"acuse": {
+			"archivo": doc.acuse_f07 or "",
+			"nombre_archivo": nombre_acuse,
+			"sha256": doc.acuse_f07_sha256 or "",
+			"subido_por": doc.acuse_f07_subido_por or "",
+			"subido_en": str(doc.acuse_f07_subido_en) if doc.acuse_f07_subido_en else None,
+			"cargado": bool(doc.acuse_f07 and doc.acuse_f07_sha256),
+		},
 	}
 
 
@@ -1030,6 +1425,65 @@ def _verificar_dte_venta_descartados(periodo: str) -> dict:
 	}
 
 
+def _verificar_anexo_checklist(periodo: str, numero: str, etiqueta: str) -> dict:
+	doc = frappe.get_doc(DOCTYPE_PERIODO, periodo)
+	anexo_info = evaluar_un_anexo_periodo(doc, numero)
+	estado_calc = anexo_info["estado"]
+	if estado_calc == ESTADO_ANEXO_CON_ERRORES:
+		estado_item = "bloquea"
+	elif estado_calc == ESTADO_ANEXO_VALIDO:
+		estado_item = "aviso"
+	else:
+		estado_item = "ok"
+	return {
+		"clave": f"anexo_f07_{numero}",
+		"etiqueta": etiqueta,
+		"valor": estado_calc,
+		"estado": estado_item,
+	}
+
+
+def _verificar_anexo_1(periodo: str) -> dict:
+	return _verificar_anexo_checklist(periodo, "1", "Anexo 1 del F-07 (ventas a contribuyentes)")
+
+
+def _verificar_anexo_2(periodo: str) -> dict:
+	return _verificar_anexo_checklist(periodo, "2", "Anexo 2 del F-07 (ventas a consumidor final)")
+
+
+def _verificar_anexo_3(periodo: str) -> dict:
+	return _verificar_anexo_checklist(periodo, "3", "Anexo 3 del F-07 (compras)")
+
+
+def _verificar_anexo_5(periodo: str) -> dict:
+	return _verificar_anexo_checklist(periodo, "5", "Anexo 5 del F-07 (sujetos excluidos)")
+
+
+def _verificar_acuse_f07(periodo: str) -> dict:
+	datos = (
+		frappe.db.get_value(
+			DOCTYPE_PERIODO,
+			periodo,
+			["estado", "acuse_f07", "acuse_f07_sha256"],
+			as_dict=True,
+		)
+		or {}
+	)
+	cargado = bool(datos.get("acuse_f07") and datos.get("acuse_f07_sha256"))
+	if cargado:
+		estado_item = "ok"
+	elif datos.get("estado") == ESTADO_DECLARADO:
+		estado_item = "bloquea"
+	else:
+		estado_item = "pendiente"
+	return {
+		"clave": "acuse_f07",
+		"etiqueta": "Acuse de presentación del F-07",
+		"valor": "Cargado" if cargado else "Pendiente",
+		"estado": estado_item,
+	}
+
+
 VERIFICADORES_CHECKLIST: list[Callable[[str], dict]] = [
 	_verificar_dte_compra_cargados,
 	_verificar_dte_por_revisar,
@@ -1046,6 +1500,11 @@ VERIFICADORES_CHECKLIST: list[Callable[[str], dict]] = [
 	_verificar_dte_venta_con_advertencias,
 	_verificar_dte_venta_fuera_de_periodo,
 	_verificar_dte_venta_descartados,
+	_verificar_anexo_1,
+	_verificar_anexo_2,
+	_verificar_anexo_3,
+	_verificar_anexo_5,
+	_verificar_acuse_f07,
 ]
 
 

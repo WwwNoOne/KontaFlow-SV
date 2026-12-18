@@ -34,6 +34,7 @@ from kontaflow_sv.tests.limpieza import (
 	borrar_periodos,
 )
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B
+from kontaflow_sv.tests.utilidades_periodo import indicar_remanente_cero, registrar_acuse_prueba
 
 DOCTYPE_DTE = "KontaFlow DTE Compra"
 DOCTYPE_PERIODO = "KontaFlow Periodo"
@@ -135,8 +136,10 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 
 	def _cerrar_periodo(self, periodo_nombre: str):
 		titulo = frappe.db.get_value(DOCTYPE_PERIODO, periodo_nombre, "titulo")
+		indicar_remanente_cero(periodo_nombre)
 		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Declarado", confirmacion=titulo)
+		registrar_acuse_prueba(periodo_nombre)
 		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Cerrado", confirmacion=titulo)
 
 	# 1. La ingesta crea el período y asigna periodo
@@ -178,10 +181,12 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 		)["name"]
 		marcar_dte_contabilizado_para_prueba(dte)
 
+		indicar_remanente_cero(periodo_nombre)
 		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Abierto")
 		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Declarado", confirmacion="Abril 2025")
+		registrar_acuse_prueba(periodo_nombre)
 		periodo_servicio.cambiar_estado_periodo(periodo_nombre, "Cerrado", confirmacion="Abril 2025")
 
 		cerrado = frappe.get_doc(DOCTYPE_PERIODO, periodo_nombre)
@@ -210,6 +215,24 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 			)
 			for campo in ("libro_ventas_contrib_archivo", "libro_ventas_consumidor_archivo")
 		}
+		nombre_anexo3_previo = frappe.db.get_value(
+			"File",
+			{
+				"file_url": cerrado.anexo3_archivo,
+				"attached_to_doctype": DOCTYPE_PERIODO,
+				"attached_to_name": periodo_nombre,
+			},
+			"file_name",
+		)
+		nombre_acuse_previo = frappe.db.get_value(
+			"File",
+			{
+				"file_url": cerrado.acuse_f07,
+				"attached_to_doctype": DOCTYPE_PERIODO,
+				"attached_to_name": periodo_nombre,
+			},
+			"file_name",
+		)
 		self.assertTrue(nombre_archivo_previo)
 		self.assertTrue(sha_previo)
 		self.assertIsNotNone(congelado_previo)
@@ -222,15 +245,17 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 		self.assertEqual(D(str(reabierto.total_gravado)), total_previo)
 		self.assertEqual(reabierto.congelado_en, congelado_previo)
 
-		self.assertEqual(len(reabierto.bitacora), 6)
+		self.assertEqual(len(reabierto.bitacora), 8)
 		pares = [(f.estado_anterior, f.estado_nuevo) for f in reabierto.bitacora]
 		self.assertEqual(
 			pares,
 			[
+				("Abierto", "Abierto"),
 				("Abierto", "En revisión"),
 				("En revisión", "Abierto"),
 				("Abierto", "En revisión"),
 				("En revisión", "Declarado"),
+				("Declarado", "Declarado"),
 				("Declarado", "Cerrado"),
 				("Cerrado", "En revisión"),
 			],
@@ -243,7 +268,9 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 			f"(SHA-256 {cerrado.libro_ventas_contrib_sha256[:12]})"
 			" · Libro de ventas a consumidor final anterior: "
 			f"{nombres_ventas_previos['libro_ventas_consumidor_archivo']} "
-			f"(SHA-256 {cerrado.libro_ventas_consumidor_sha256[:12]})",
+			f"(SHA-256 {cerrado.libro_ventas_consumidor_sha256[:12]})"
+			f" · Anexo 3 anterior: {nombre_anexo3_previo} (SHA-256 {cerrado.anexo3_sha256[:12]})"
+			f" · Acuse del F-07 anterior: {nombre_acuse_previo} (SHA-256 {cerrado.acuse_f07_sha256[:12]})",
 		)
 		self.assertEqual(reabierto.bitacora[-1].usuario, "Administrator")
 		self.assertIsNotNone(reabierto.bitacora[-1].fecha)
@@ -312,8 +339,10 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 		ap_ajeno.insert(ignore_permissions=True)
 
 		junio = periodo_servicio.periodo_de(self.empresa_a, 2025, 6)["name"]
+		indicar_remanente_cero(junio)
 		periodo_servicio.cambiar_estado_periodo(junio, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(junio, "Declarado", confirmacion="Junio 2025")
+		registrar_acuse_prueba(junio)
 
 		with self.assertRaises(frappe.ValidationError) as cm:
 			periodo_servicio.cambiar_estado_periodo(junio, "Cerrado", confirmacion="Junio 2025")
@@ -357,6 +386,7 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value(DOCTYPE_PERIODO, agosto, "estado"), "Abierto")
 
 		frappe.set_user("Administrator")
+		indicar_remanente_cero(agosto)
 		periodo_servicio.cambiar_estado_periodo(agosto, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(agosto, "Declarado", confirmacion="Agosto 2025")
 
@@ -581,8 +611,11 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 	def test_cierre_atomico_revierte_accounting_period_si_falla_guardado(self):
 		"""Mutación que detecta: no revertir el savepoint (dejar Accounting Period o File) o dejar el .xlsx huérfano en disco."""
 		abril = periodo_servicio.periodo_de(self.empresa_a, 2025, 4)["name"]
+		indicar_remanente_cero(abril)
 		periodo_servicio.cambiar_estado_periodo(abril, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(abril, "Declarado", confirmacion="Abril 2025")
+		res_acuse = registrar_acuse_prueba(abril)
+		url_acuse = res_acuse["acuse_f07"]
 
 		nombre_ap = f"KontaFlow 2025-04 - {self.abbr_a}"
 		self.assertFalse(frappe.db.exists(DOCTYPE_AP, nombre_ap))
@@ -603,7 +636,11 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 			file_creado_antes_del_fallo = bool(
 				frappe.db.exists(
 					"File",
-					{"attached_to_doctype": DOCTYPE_PERIODO, "attached_to_name": abril},
+					{
+						"attached_to_doctype": DOCTYPE_PERIODO,
+						"attached_to_name": abril,
+						"file_url": ["!=", url_acuse],
+					},
 				)
 			)
 			raise RuntimeError("Fallo simulado al guardar el período")
@@ -618,7 +655,11 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 		self.assertFalse(
 			frappe.db.exists(
 				"File",
-				{"attached_to_doctype": DOCTYPE_PERIODO, "attached_to_name": abril},
+				{
+					"attached_to_doctype": DOCTYPE_PERIODO,
+					"attached_to_name": abril,
+					"file_url": ["!=", url_acuse],
+				},
 			)
 		)
 		definitivos_despues = (

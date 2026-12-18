@@ -23,6 +23,7 @@ from kontaflow_sv.tests.limpieza import (
 	borrar_periodos,
 )
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B
+from kontaflow_sv.tests.utilidades_periodo import indicar_remanente_cero
 from kontaflow_sv.tests.utilidades_venta import (
 	CLAVES_CLIENTES_PRUEBA,
 	construir_ccf_venta,
@@ -298,6 +299,7 @@ class TestVentaBandejaYVistaPreviaIntegracion(IntegrationTestCase):
 	def test_checklist_periodo_bloquea_con_ventas_pendientes_y_no_bloquea_sin_ventas(self):
 		"""Mutación que detecta: no bloquear el período con ventas pendientes o bloquear cuando no hay ventas."""
 		periodo = periodo_servicio.obtener_o_crear_periodo(self.empresa_a, 2025, 3)["name"]
+		indicar_remanente_cero(periodo)
 
 		# Sin ventas: no bloquea
 		checklist_sin = {item["clave"]: item for item in periodo_servicio.checklist_periodo(periodo)}

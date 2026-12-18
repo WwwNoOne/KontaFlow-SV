@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Sequence
 from decimal import Decimal
@@ -11,6 +12,7 @@ from unicodedata import normalize
 
 import frappe
 from frappe import _
+from frappe.utils import now_datetime
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils.cell import get_column_letter
@@ -30,6 +32,7 @@ from kontaflow_sv.anexos_f07.renta import (
 	CAMPOS_RENTA_EMPRESA,
 	validar_tipo_ingreso_empresa,
 )
+from kontaflow_sv.anexos_f07.resumen import estado_anexo
 from kontaflow_sv.bandeja.reglas import (
 	ESTADO_APROBADO,
 	ESTADO_CONTABILIZADO,
@@ -42,6 +45,7 @@ from kontaflow_sv.libro_compras.consulta import (
 	DOCTYPE as DOCTYPE_DTE_COMPRA,
 )
 from kontaflow_sv.libro_compras.consulta import (
+	DOCTYPE_PERIODO,
 	_verificar_periodo_de_empresa,
 )
 from kontaflow_sv.libro_compras.vista_previa import (
@@ -67,12 +71,16 @@ from kontaflow_sv.libro_ventas.exportacion import (
 	_escribir_celda,
 )
 from kontaflow_sv.libro_ventas.vista_previa import _importes_exactos_venta
-from kontaflow_sv.periodo.reglas import MESES_ES
+from kontaflow_sv.periodo.reglas import ESTADO_CERRADO, MESES_ES
 
+DOCTYPE_DESCARGA_ANEXO = "KontaFlow Descarga Anexo"
 ANEXOS_VALIDOS: tuple[str, ...] = ("1", "2", "3", "5")
 FORMATOS_VALIDOS: tuple[str, ...] = ("csv", "xlsx")
 
 MENSAJE_ANEXO_CON_ERRORES = "El anexo tiene errores; revíselos en la pantalla o en el Excel de revisión."
+MENSAJE_HUELLA_ANEXO_CONGELADO = (
+	"El anexo congelado del período no coincide con su huella; no se puede descargar."
+)
 MENSAJE_CUADRA_LIBRO = "Cuadra con el libro"
 MENSAJE_NO_CUADRA_LIBRO = "No cuadra con el libro: revise"
 MENSAJE_SIN_OPERACIONES = "Sin operaciones en el período"
@@ -347,8 +355,11 @@ def _consultar_registros_contabilizados(
 	periodo: str,
 	tipos: tuple[str, ...],
 	campos: tuple[str, ...],
+	*,
+	aplicar_permisos: bool = True,
 ) -> list[dict]:
-	return frappe.get_list(
+	lector = frappe.get_list if aplicar_permisos else frappe.get_all
+	return lector(
 		doctype,
 		filters=[
 			["company", "=", company],
@@ -398,6 +409,7 @@ def consultar_anexo_f07(
 	anexo: str | int,
 	*,
 	para_exportar: bool = False,
+	verificar_permisos: bool = True,
 ) -> dict[str, Any]:
 	"""Consulta los DTE contabilizados del período y construye filas, totales, control y validación."""
 	if not company or not isinstance(company, str):
@@ -411,11 +423,12 @@ def consultar_anexo_f07(
 	tipos = cfg["tipos"]
 	modulo = cfg["modulo"]
 
-	if not _tiene_acceso(company):
-		frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
-	frappe.has_permission(doctype, "read", throw=True)
-	if para_exportar:
-		frappe.has_permission(doctype, "export", throw=True)
+	if verificar_permisos:
+		if not _tiene_acceso(company):
+			frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
+		frappe.has_permission(doctype, "read", throw=True)
+		if para_exportar:
+			frappe.has_permission(doctype, "export", throw=True)
 
 	datos_periodo = _verificar_periodo_de_empresa(company, periodo)
 	anio_int = int(datos_periodo.anio)
@@ -435,7 +448,12 @@ def consultar_anexo_f07(
 
 	if codigo_anexo == "1":
 		registros = _consultar_registros_contabilizados(
-			doctype, company, periodo, tipos, _CAMPOS_CONSULTA_VENTA
+			doctype,
+			company,
+			periodo,
+			tipos,
+			_CAMPOS_CONSULTA_VENTA,
+			aplicar_permisos=verificar_permisos,
 		)
 		nombres = [r["name"] for r in registros]
 		importes = _importes_exactos_venta(nombres, campos=CAMPOS_IMPORTES_CONTRIBUYENTES)
@@ -450,7 +468,12 @@ def consultar_anexo_f07(
 		totales_libro = construir_libro_contribuyentes(registros, importes)["totales"]
 	elif codigo_anexo == "2":
 		registros = _consultar_registros_contabilizados(
-			doctype, company, periodo, tipos, _CAMPOS_CONSULTA_VENTA
+			doctype,
+			company,
+			periodo,
+			tipos,
+			_CAMPOS_CONSULTA_VENTA,
+			aplicar_permisos=verificar_permisos,
 		)
 		_adjuntar_json_fex(registros)
 		nombres = [r["name"] for r in registros]
@@ -466,7 +489,12 @@ def consultar_anexo_f07(
 		totales_libro = construir_libro_consumidor(registros, importes)["totales"]
 	elif codigo_anexo == "3":
 		registros = _consultar_registros_contabilizados(
-			doctype, company, periodo, tipos, _CAMPOS_CONSULTA_COMPRA
+			doctype,
+			company,
+			periodo,
+			tipos,
+			_CAMPOS_CONSULTA_COMPRA,
+			aplicar_permisos=verificar_permisos,
 		)
 		nombres = [r["name"] for r in registros]
 		importes = _importes_exactos_compra(nombres, campos=CAMPOS_IMPORTES_COMPRA_LIBRO)
@@ -479,7 +507,12 @@ def consultar_anexo_f07(
 		totales_libro = resumen_dte_libro(registros, importes)
 	else:
 		registros = _consultar_registros_contabilizados(
-			doctype, company, periodo, tipos, _CAMPOS_CONSULTA_COMPRA
+			doctype,
+			company,
+			periodo,
+			tipos,
+			_CAMPOS_CONSULTA_COMPRA,
+			aplicar_permisos=verificar_permisos,
 		)
 		nombres = [r["name"] for r in registros]
 		importes = _importes_exactos_compra(nombres, campos=anexo5.CAMPOS_IMPORTES)
@@ -749,26 +782,250 @@ def crear_xlsx_anexo(
 		return salida.getvalue()
 
 
+def _lanzar_error_huella_anexo() -> None:
+	frappe.throw(
+		_(MENSAJE_HUELLA_ANEXO_CONGELADO),
+		title=_("Integridad del anexo congelado"),
+	)
+
+
+def _leer_anexo_congelado(
+	periodo: str,
+	nombre_por_defecto: str,
+	file_url: str | None,
+	sha256_esperado: str | None,
+	filas: int | None,
+) -> tuple[str, bytes, int]:
+	"""Lee el CSV congelado de un anexo en período cerrado y verifica su huella SHA-256."""
+	url_limpia = file_url.strip() if isinstance(file_url, str) else file_url
+	sha_limpio = sha256_esperado.strip() if isinstance(sha256_esperado, str) else sha256_esperado
+	filas_int = int(filas or 0)
+
+	if not url_limpia and not sha_limpio and filas_int == 0:
+		return nombre_por_defecto, b"", 0
+	if not url_limpia or not sha_limpio:
+		_lanzar_error_huella_anexo()
+
+	archivo_nombre = frappe.db.get_value(
+		"File",
+		{
+			"file_url": url_limpia,
+			"attached_to_doctype": DOCTYPE_PERIODO,
+			"attached_to_name": periodo,
+		},
+		"name",
+	)
+	if not archivo_nombre:
+		_lanzar_error_huella_anexo()
+
+	try:
+		archivo_doc = frappe.get_doc("File", archivo_nombre)
+		contenido = archivo_doc.get_content(encodings=())
+	except Exception:
+		_lanzar_error_huella_anexo()
+
+	if not isinstance(contenido, (bytes, bytearray)):
+		_lanzar_error_huella_anexo()
+
+	contenido_bytes = bytes(contenido)
+	if hashlib.sha256(contenido_bytes).hexdigest() != sha_limpio:
+		_lanzar_error_huella_anexo()
+
+	return archivo_doc.file_name or nombre_por_defecto, contenido_bytes, filas_int
+
+
+def registrar_descarga_anexo(
+	*,
+	periodo: str,
+	company: str,
+	anexo: str,
+	contenido: bytes,
+	filas: int,
+) -> dict[str, Any]:
+	"""Registra una descarga CSV exitosa en ``KontaFlow Descarga Anexo``."""
+	codigo_anexo = normalizar_anexo(anexo)
+	sha256 = hashlib.sha256(contenido).hexdigest()
+	ahora = now_datetime()
+	usuario = frappe.session.user
+	doc = frappe.get_doc(
+		{
+			"doctype": DOCTYPE_DESCARGA_ANEXO,
+			"periodo": periodo,
+			"company": company,
+			"anexo": codigo_anexo,
+			"usuario": usuario,
+			"fecha": ahora,
+			"sha256": sha256,
+			"filas": int(filas),
+		}
+	)
+	doc.insert(ignore_permissions=True)
+	return {
+		"name": doc.name,
+		"periodo": periodo,
+		"company": company,
+		"anexo": codigo_anexo,
+		"usuario": usuario,
+		"fecha": str(ahora),
+		"sha256": sha256,
+		"filas": int(filas),
+	}
+
+
+def obtener_ultima_descarga_anexo(periodo: str, anexo: str) -> dict[str, Any] | None:
+	"""Devuelve la última descarga CSV registrada para ``(periodo, anexo)`` o ``None``."""
+	codigo_anexo = normalizar_anexo(anexo)
+	filas = frappe.get_all(
+		DOCTYPE_DESCARGA_ANEXO,
+		filters={"periodo": periodo, "anexo": codigo_anexo},
+		fields=["usuario", "fecha", "sha256", "filas"],
+		order_by="fecha desc, creation desc",
+		limit_page_length=1,
+	)
+	if not filas:
+		return None
+	fila = filas[0]
+	return {
+		"usuario": fila.get("usuario") or "",
+		"fecha": str(fila.get("fecha")) if fila.get("fecha") else "",
+		"sha256": fila.get("sha256") or "",
+		"filas": int(fila.get("filas") or 0),
+	}
+
+
+def evaluar_un_anexo_periodo(doc, anexo: str) -> dict[str, Any]:
+	"""Evalúa un solo anexo (1, 2, 3 o 5) de ``doc`` para la sala de impuestos, verificación y checklist."""
+	codigo = normalizar_anexo(anexo)
+	esta_cerrado_congelado = doc.estado == ESTADO_CERRADO and bool((doc.get("acuse_f07") or "").strip())
+	consulta = consultar_anexo_f07(
+		doc.company,
+		doc.name,
+		codigo,
+		para_exportar=False,
+		verificar_permisos=False,
+	)
+	problemas = consulta["problemas"]
+	errores = sum(1 for p in problemas if p.get("nivel") == NIVEL_ERROR)
+	avisos = sum(1 for p in problemas if p.get("nivel") == NIVEL_AVISO)
+	filas_count = len(consulta["filas"])
+
+	sha256_actual: str | None = None
+	if errores == 0:
+		fila_a_csv = consulta["fila_a_csv"]
+		contenido_csv = serializar_csv([fila_a_csv(f) for f in consulta["filas"]])
+		sha256_actual = hashlib.sha256(contenido_csv).hexdigest()
+
+	ultima = obtener_ultima_descarga_anexo(doc.name, codigo)
+	info_estado = estado_anexo(
+		filas=filas_count,
+		errores=errores,
+		sha256_actual=sha256_actual,
+		ultima_descarga_sha256=ultima["sha256"] if ultima else None,
+		ultima_descarga_fecha=ultima["fecha"] if ultima else None,
+	)
+
+	archivo_congelado = (doc.get(f"anexo{codigo}_archivo") or "") if esta_cerrado_congelado else ""
+	sha256_congelado = (doc.get(f"anexo{codigo}_sha256") or "") if esta_cerrado_congelado else ""
+	filas_congelado = int(doc.get(f"anexo{codigo}_filas") or 0) if esta_cerrado_congelado else filas_count
+
+	return {
+		"anexo": codigo,
+		"titulo": consulta["titulo"],
+		"estado": info_estado["estado"],
+		"nota": info_estado["nota"],
+		"cambio_desde_descarga": info_estado["cambio_desde_descarga"],
+		"filas": filas_congelado if esta_cerrado_congelado else filas_count,
+		"errores": errores,
+		"avisos": avisos,
+		"ultima_descarga": ultima,
+		"congelado": esta_cerrado_congelado,
+		"archivo_congelado": archivo_congelado,
+		"sha256_congelado": sha256_congelado,
+	}
+
+
+def evaluar_anexos_periodo(doc) -> list[dict[str, Any]]:
+	"""Evalúa los cuatro anexos (1, 2, 3 y 5) de ``doc`` para la sala de impuestos y la verificación."""
+	return [evaluar_un_anexo_periodo(doc, codigo) for codigo in ANEXOS_VALIDOS]
+
+
 def generar_anexo_f07(
 	company: str,
 	periodo: str,
 	anexo: str | int,
 	formato: str = "csv",
-) -> tuple[str, bytes]:
-	"""Genera el archivo CSV (para el portal de Hacienda) o el Excel de revisión del anexo indicado."""
-	fmt = normalizar_formato(formato)
-	resultado = consultar_anexo_f07(company, periodo, anexo, para_exportar=True)
+	*,
+	congelado: bool = False,
+	incluir_conteo: bool = False,
+) -> tuple[str, bytes] | tuple[str, bytes, int]:
+	"""Genera el archivo CSV (para el portal de Hacienda) o el Excel de revisión del anexo indicado.
 
-	codigo_anexo = resultado["anexo"]
+	Con el período «Cerrado» y ``formato="csv"`` (cuando ``congelado=False``), entrega el archivo
+	congelado después de verificar su huella SHA-256.
+	``congelado=True`` es de uso interno desde el cierre del período.
+	"""
+	fmt = normalizar_formato(formato)
+	codigo_anexo = normalizar_anexo(anexo)
+
+	if not congelado and fmt == "csv":
+		if not company or not isinstance(company, str):
+			frappe.throw(_("Indique la empresa."), title=_("Empresa obligatoria"))
+		if not isinstance(periodo, str) or not periodo.strip():
+			frappe.throw(_("Indique el período contable."), title=_("Período obligatorio"))
+		doctype = _CONFIG_ANEXO[codigo_anexo]["doctype"]
+		if not _tiene_acceso(company):
+			frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
+		frappe.has_permission(doctype, "read", throw=True)
+		frappe.has_permission(doctype, "export", throw=True)
+		datos_periodo = _verificar_periodo_de_empresa(company, periodo)
+		if datos_periodo.get("estado") == ESTADO_CERRADO:
+			campo_archivo = f"anexo{codigo_anexo}_archivo"
+			campo_sha = f"anexo{codigo_anexo}_sha256"
+			campo_filas = f"anexo{codigo_anexo}_filas"
+			congelado_datos = (
+				frappe.db.get_value(
+					DOCTYPE_PERIODO,
+					periodo,
+					["acuse_f07", campo_archivo, campo_sha, campo_filas],
+					as_dict=True,
+				)
+				or {}
+			)
+			if (congelado_datos.get("acuse_f07") or "").strip():
+				mes_codigo = f"{int(datos_periodo.anio):04d}-{int(datos_periodo.mes):02d}"
+				nombre_defecto = nombre_archivo_anexo(company, mes_codigo, codigo_anexo, "csv")
+				nombre_cong, contenido_cong, filas_cong = _leer_anexo_congelado(
+					periodo,
+					nombre_defecto,
+					congelado_datos.get(campo_archivo),
+					congelado_datos.get(campo_sha),
+					congelado_datos.get(campo_filas),
+				)
+				if incluir_conteo:
+					return nombre_cong, contenido_cong, filas_cong
+				return nombre_cong, contenido_cong
+
+	resultado = consultar_anexo_f07(
+		company,
+		periodo,
+		codigo_anexo,
+		para_exportar=not congelado,
+		verificar_permisos=not congelado,
+	)
+
 	mes_codigo = f"{resultado['anio']:04d}-{resultado['mes']:02d}"
 	nombre = nombre_archivo_anexo(company, mes_codigo, codigo_anexo, fmt)
+	num_filas = len(resultado["filas"])
 
 	if fmt == "csv":
 		if tiene_errores(resultado["problemas"]):
 			frappe.throw(_(MENSAJE_ANEXO_CON_ERRORES), title=_("Anexo con errores"))
 		fila_a_csv = resultado["fila_a_csv"]
 		filas_csv = [fila_a_csv(f) for f in resultado["filas"]]
-		return nombre, serializar_csv(filas_csv)
+		contenido_csv = serializar_csv(filas_csv)
+		if incluir_conteo:
+			return nombre, contenido_csv, num_filas
+		return nombre, contenido_csv
 
 	datos_empresa = _datos_empresa_cabecera(company)
 	cabecera = {
@@ -787,4 +1044,6 @@ def generar_anexo_f07(
 		control=resultado["control"],
 		problemas=resultado["problemas"],
 	)
+	if incluir_conteo:
+		return nombre, contenido, num_filas
 	return nombre, contenido

@@ -39,6 +39,11 @@ from kontaflow_sv.tests.limpieza import (
 )
 from kontaflow_sv.tests.test_venta_bandeja_integracion import _asignar_cuentas_enlace_venta
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B
+from kontaflow_sv.tests.utilidades_periodo import (
+	fijar_tipo_ingreso_empresa,
+	indicar_remanente_cero,
+	restaurar_tipo_ingreso_empresa,
+)
 from kontaflow_sv.tests.utilidades_venta import (
 	CLAVES_CLIENTES_PRUEBA,
 	construir_ccf_venta,
@@ -490,6 +495,9 @@ class TestFacturaVentaIntegracion(IntegrationTestCase):
 		dte_valido = self._ingestar(construir_fe_v2(116, NIT_EMPRESA_A, fecha="2026-09-15"))
 		self._crear_contabilizar_y_verificar_gl(dte_valido)
 		periodo = frappe.db.get_value(DOCTYPE_DTE_VENTA, dte_valido, "periodo")
+		tipo_ingreso_anterior = fijar_tipo_ingreso_empresa(self.empresa_a)
+		self.addCleanup(restaurar_tipo_ingreso_empresa, self.empresa_a, tipo_ingreso_anterior)
+		indicar_remanente_cero(periodo)
 
 		# Con factura validada: checklist y verificación OK
 		checklist_ok = {item["clave"]: item for item in periodo_servicio.checklist_periodo(periodo)}

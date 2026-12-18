@@ -35,6 +35,7 @@ from kontaflow_sv.tests.limpieza import (
 	borrar_periodos,
 )
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A, NIT_EMPRESA_B, codigo
+from kontaflow_sv.tests.utilidades_periodo import indicar_remanente_cero, registrar_acuse_prueba
 
 DOCTYPE_DTE = "KontaFlow DTE Compra"
 DOCTYPE_PERIODO = "KontaFlow Periodo"
@@ -460,8 +461,10 @@ class TestBandejaIntegracion(IntegrationTestCase):
 		# Al cerrar el período con los no descartados contabilizados, los totales congelados excluyen el descartado
 		marcar_dte_contabilizado_para_prueba(dte_recibido)
 		marcar_dte_contabilizado_para_prueba(dte_en_revision)
+		indicar_remanente_cero(mayo)
 		periodo_servicio.cambiar_estado_periodo(mayo, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(mayo, "Declarado", confirmacion="Mayo 2025")
+		registrar_acuse_prueba(mayo)
 		periodo_servicio.cambiar_estado_periodo(mayo, "Cerrado", confirmacion="Mayo 2025")
 		periodo_doc = frappe.get_doc(DOCTYPE_PERIODO, mayo)
 		self.assertEqual(periodo_doc.cantidad_dte, 2)

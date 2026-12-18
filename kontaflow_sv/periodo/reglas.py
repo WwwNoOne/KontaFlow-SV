@@ -279,6 +279,12 @@ def evaluar_verificacion_periodo(
 	ventas_contabilizados_sin_factura_valida: int = 0,
 	ventas_fuera_de_periodo: int = 0,
 	ventas_descartados: int = 0,
+	anexos_con_errores: Iterable[str] = (),
+	falta_remanente: bool = False,
+	anexos_pendientes_descarga: Iterable[str] = (),
+	falta_acuse: bool = False,
+	remanente_indicado: Decimal | None = None,
+	remanente_periodo_anterior_cerrado: Decimal | None = None,
 ) -> tuple[list[str], list[str]]:
 	"""Evalúa las reglas puras de bloqueos y avisos para declarar o cerrar un período."""
 	if nuevo_estado not in (ESTADO_DECLARADO, ESTADO_CERRADO):
@@ -507,6 +513,47 @@ def evaluar_verificacion_periodo(
 		avisos.append(_("1 DTE de venta descartado"))
 	elif ventas_descartados > 1:
 		avisos.append(_("{0} DTE de venta descartados").format(ventas_descartados))
+
+	for num_anexo in anexos_con_errores:
+		if es_cierre:
+			bloqueos.append(
+				_("El anexo {0} del F-07 tiene errores; corríjalos antes de cerrar.").format(num_anexo)
+			)
+		else:
+			bloqueos.append(
+				_("El anexo {0} del F-07 tiene errores; corríjalos antes de declarar.").format(num_anexo)
+			)
+
+	if falta_remanente:
+		bloqueos.append(
+			_(
+				"Indique el remanente de crédito fiscal del mes anterior (0.00 si no tiene) "
+				"o cierre antes el período anterior."
+			)
+		)
+
+	if not es_cierre:
+		for num_anexo in anexos_pendientes_descarga:
+			avisos.append(
+				_(
+					"El anexo {0} no se ha descargado desde su último cambio; "
+					"verifique que subió al portal el archivo correcto."
+				).format(num_anexo)
+			)
+
+	if es_cierre and falta_acuse:
+		bloqueos.append(_("Suba el acuse de la declaración del F-07 antes de cerrar el período."))
+
+	if es_cierre and remanente_indicado is not None and remanente_periodo_anterior_cerrado is not None:
+		if remanente_indicado != remanente_periodo_anterior_cerrado:
+			avisos.append(
+				_(
+					"El remanente indicado ({0}) no coincide con el del período anterior cerrado ({1})."
+				).format(
+					f"{remanente_indicado:.2f}",
+					f"{remanente_periodo_anterior_cerrado:.2f}",
+				)
+			)
 
 	return bloqueos, avisos
 

@@ -37,6 +37,46 @@ CAMPOS_LIBRO_VENTAS_FILAS: tuple[str, ...] = (
 	"libro_ventas_contrib_filas",
 	"libro_ventas_consumidor_filas",
 )
+CAMPOS_F07_CONGELADOS: tuple[str, ...] = (
+	"f07_debito_contribuyentes",
+	"f07_debito_consumidor",
+	"f07_debito_total",
+	"f07_credito_fiscal",
+	"f07_remanente_anterior",
+	"f07_iva_mes",
+	"f07_iva_a_pagar",
+	"f07_remanente_siguiente",
+	"f07_iva_retenido_a_favor",
+	"f07_iva_percibido_a_favor",
+	"f07_iva_percibido_por_pagar",
+	"f07_iva_retenido_por_pagar",
+)
+CAMPOS_F07_TEXTO: tuple[str, ...] = ("f07_remanente_origen",)
+CAMPOS_ANEXOS_TEXTO: tuple[str, ...] = (
+	"anexo1_archivo",
+	"anexo1_sha256",
+	"anexo2_archivo",
+	"anexo2_sha256",
+	"anexo3_archivo",
+	"anexo3_sha256",
+	"anexo5_archivo",
+	"anexo5_sha256",
+)
+CAMPOS_ANEXOS_FILAS: tuple[str, ...] = (
+	"anexo1_filas",
+	"anexo2_filas",
+	"anexo3_filas",
+	"anexo5_filas",
+)
+CAMPOS_REMANENTE_TEXTO: tuple[str, ...] = (
+	"remanente_anterior_origen",
+	"remanente_anterior_nota",
+)
+CAMPOS_ACUSE_TEXTO: tuple[str, ...] = (
+	"acuse_f07",
+	"acuse_f07_sha256",
+	"acuse_f07_subido_por",
+)
 _CERO = Decimal("0")
 
 
@@ -155,6 +195,23 @@ class KontaFlowPeriodo(Document):
 					_("Un período nuevo no puede crearse con libros de ventas congelados."),
 					title=_("Datos congelados no permitidos"),
 				)
+			if (
+				any(_normalizar_numero(self.get(campo)) != _CERO for campo in CAMPOS_F07_CONGELADOS)
+				or any(bool((self.get(campo) or "").strip()) for campo in CAMPOS_F07_TEXTO)
+				or any(bool((self.get(campo) or "").strip()) for campo in CAMPOS_ANEXOS_TEXTO)
+				or any(_normalizar_numero(self.get(campo)) != _CERO for campo in CAMPOS_ANEXOS_FILAS)
+				or _normalizar_numero(self.get("remanente_anterior")) != _CERO
+				or any(bool((self.get(campo) or "").strip()) for campo in CAMPOS_REMANENTE_TEXTO)
+				or any(bool((self.get(campo) or "").strip()) for campo in CAMPOS_ACUSE_TEXTO)
+				or _normalizar_dt(self.get("acuse_f07_subido_en")) is not None
+			):
+				frappe.throw(
+					_(
+						"Un período nuevo no puede crearse con datos del F-07, remanente, "
+						"anexos congelados ni acuse."
+					),
+					title=_("Datos fiscales no permitidos"),
+				)
 			if self.get("bitacora"):
 				frappe.throw(
 					_("Un período nuevo no puede crearse con entradas en la bitácora."),
@@ -196,6 +253,32 @@ class KontaFlowPeriodo(Document):
 		):
 			frappe.throw(
 				_("No puede modificar manualmente los libros de ventas congelados del período."),
+				title=_("Cambio no permitido"),
+			)
+
+		if (
+			any(
+				_normalizar_numero(antes.get(campo)) != _normalizar_numero(self.get(campo))
+				for campo in CAMPOS_F07_CONGELADOS
+			)
+			or any((antes.get(campo) or "") != (self.get(campo) or "") for campo in CAMPOS_F07_TEXTO)
+			or any((antes.get(campo) or "") != (self.get(campo) or "") for campo in CAMPOS_ANEXOS_TEXTO)
+			or any(
+				_normalizar_numero(antes.get(campo)) != _normalizar_numero(self.get(campo))
+				for campo in CAMPOS_ANEXOS_FILAS
+			)
+			or _normalizar_numero(antes.get("remanente_anterior"))
+			!= _normalizar_numero(self.get("remanente_anterior"))
+			or any((antes.get(campo) or "") != (self.get(campo) or "") for campo in CAMPOS_REMANENTE_TEXTO)
+			or any((antes.get(campo) or "") != (self.get(campo) or "") for campo in CAMPOS_ACUSE_TEXTO)
+			or _normalizar_dt(antes.get("acuse_f07_subido_en"))
+			!= _normalizar_dt(self.get("acuse_f07_subido_en"))
+		):
+			frappe.throw(
+				_(
+					"No puede modificar manualmente los datos del F-07, el remanente, los anexos congelados "
+					"ni el acuse del período."
+				),
 				title=_("Cambio no permitido"),
 			)
 

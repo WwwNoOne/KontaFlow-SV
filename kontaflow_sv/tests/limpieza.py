@@ -107,6 +107,8 @@ def borrar_periodos(empresas: list[str], nombres: list[str] | None = None) -> in
 				if frappe.db.exists("File", nombre_archivo):
 					frappe.delete_doc("File", nombre_archivo, force=True, ignore_permissions=True)
 	frappe.db.delete(HIJA_PERIODO, {"parent": ["in", registros], "parenttype": DOCTYPE_PERIODO})
+	if frappe.db.table_exists("KontaFlow Descarga Anexo"):
+		frappe.db.delete("KontaFlow Descarga Anexo", {"periodo": ["in", registros]})
 	frappe.db.delete(DOCTYPE_PERIODO, {"name": ["in", registros]})
 	return len(registros)
 
