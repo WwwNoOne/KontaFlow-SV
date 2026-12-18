@@ -23,7 +23,7 @@ Estado al cerrar la sesión del 2026-12-17. Publicado en `origin/main` hasta `3c
 **Siguiente: terminar la parte 1 de KF-14.1** (ver «KF-14.1 parte 1 · Entrega y revisión», más abajo):
 1. **Decidido el 2026-12-18:** anexo 3, columna O «Total de compras» **sin IVA**, como dice la guía oficial («total de las operaciones de las columnas G a la M»). Los 22 registros del anexo 3 real del despacho (octubre de 2026) y la plantilla de `~/Descargas` la llevan con IVA (O = G…M + N); el código aún la suma con IVA y se corrige en la iteración 2 (encargo ya actualizado). Comprobado el 2026-12-18: que N es el crédito fiscal lo dicen la guía, el formulario oficial `700-DGII-FR-2021-12041.xls`, el anexo del despacho y la plantilla; la única diferencia es si O incluye la N. La persona responsable agregó [`GUIA_IMPUESTOS_ANEXOS_PLANILLA_SV.md`](GUIA_IMPUESTOS_ANEXOS_PLANILLA_SV.md), un resumen de apoyo (no oficial): ante una diferencia manda el manual F-07 v14.
 2. ~~Iteración 2 con Gemini~~ hecha el 2026-12-18, con una iteración 3 de pruebas; doble revisión sin bloqueantes, suite completa OK y restos borrados (ver «KF-14.1 parte 1 · Entrega y revisión»).
-3. ~~Integración, mutaciones, suite completa, restos y recorrido en `demo.localhost`~~ hechos el 2026-12-18; **parte 1 publicada (`1ffb69e`)**. **Siguiente: la parte 2 de KF-14.1**, redactada el 2026-12-18 en §9 del encargo, en dos encargos: **2a, servidor** (entregada y verificada el 2026-12-18, lista para commit; ver «KF-14.1 parte 2a · Entrega y revisión») y 2b, interfaz (siguiente). Decisiones de la persona responsable (2026-12-18):
+3. ~~Integración, mutaciones, suite completa, restos y recorrido en `demo.localhost`~~ hechos el 2026-12-18; **parte 1 publicada (`1ffb69e`)**. **Siguiente: la parte 2 de KF-14.1**, redactada el 2026-12-18 en §9 del encargo, en dos encargos: **2a, servidor** (**publicada, `9f345b2`**, 2026-12-18; ver «KF-14.1 parte 2a · Entrega y revisión») y 2b, interfaz (siguiente). Decisiones de la persona responsable (2026-12-18):
    - la sala de impuestos vive en el formulario del período (sección «Impuestos (F-07)»), sin página aparte;
    - el remanente del mes anterior se toma del período anterior cerrado; si no lo hay, lo indica el contador y queda en la bitácora;
    - el acuse no se exige para declarar, pero sin él no se cierra el período;
@@ -366,7 +366,7 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
 
-### KF-14.1 parte 2a · Entrega y revisión · 2026-12-18 · lista para commit
+### KF-14.1 parte 2a · Entrega y revisión · 2026-12-18 · publicada (`9f345b2`)
 
 Servidor de la sala de impuestos (§9.1–§9.7 del encargo), en tres iteraciones de Gemini.
 - **Iteración 1:**
