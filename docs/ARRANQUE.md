@@ -165,9 +165,9 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-04.4 | Gemini (ejecutor) | **KF-04.4.2 hecha y publicada** (`6f9d4fc`, 2026-12-14; interfaz de verificación y confirmación; ver «KF-04.4.2 · Entrega y revisión»). **KF-04.4.1 hecha y publicada** (`9c4e5f7`, 2026-12-14; encargo [`KF-04.4.md`](encargos/KF-04.4.md)). Dos iteraciones, doble revisión aprobada con menores, suite completa en verde y recorrido en el navegador; ver «KF-04.4.1 · Entrega y revisión». **Orden decidido el 2026-12-14:** encargo intermedio de menores (KF-M3) → KF-04.4.2. Con KF-04.4.2, los botones «Marcar como declarado» y «Cerrar período» abren el diálogo de verificación y confirmación: la fase 1 queda completa y ya se puede desplegar en `demo.localhost` (copia de seguridad antes). Decisiones del 2026-12-14: libro definitivo solo de DTE «Contabilizado»; no se declara ni se cierra con DTE sin contabilizar o contabilizados sin clasificar; un solo reporte con filtro «Modo»; congelado = el libro del período ya no puede modificarse, con muchas alertas y varios pasos de verificación y confirmación | **Libro de compras definitivo**: sale de lo **contabilizado**, no de borradores; se genera por período con las columnas Q, R, S y T de KF-05-6 y se congela al cerrar el período. La vista previa actual queda como modo «borrador». Hallazgo de la auditoría: un libro sacado de borradores no se puede defender en una fiscalización. |
 | KF-14.1 | Claude (planifica) / Gemini (ejecutor) | Encargo [`KF-14.1.md`](encargos/KF-14.1.md), redactado el 2026-12-17, en dos partes; **parte 1 publicada** (`1ffb69e`, 2026-12-18); siguiente: la parte 2 (fase 3) | **Sala de impuestos del período**: resumen del F-07 (débito, crédito, percibido, retenido, IVA a pagar) y **anexos 1, 2, 3 y 5** en CSV sin encabezados con el formato de los archivos del auditor; validación antes de descargar y estado de cada anexo (Vacío · Con errores · Válido · Descargado). La app **prepara el archivo y guarda el acuse**; no presenta la declaración. |
 | KF-14.2 | Claude (planifica) | Pendiente; espera al auditor | Anexos restantes del F-07 (7 y siguientes), F-930 y F-14. **Confirmar antes con el auditor el «anexo 7»**: según la auditoría, en el F-07 es la retención del 1 % efectuada al declarante, y las retenciones de renta van en el F-14, no en el F-07. |
-| KF-26 | Claude (planifica) | Pendiente, sin encargo (fase 4) | **Panel del despacho** (inicio del workspace): una fila por empresa con el estado de su período y contadores (DTE por revisar, con advertencias, facturas sin contabilizar, IVA del mes, anexos listos), cada uno con enlace a su pantalla. Sustituye el «Inicio» provisional de KF-23. |
+| KF-26 | Claude (planifica) / Gemini (ejecutor) | Encargo [`KF-26.md`](encargos/KF-26.md), aprobado el 2026-12-18; **entregado y verificado el 2026-12-18, listo para commit** (ver «KF-26 · Entrega y revisión») (fase 4) | **Panel del despacho** (inicio del workspace): una fila por empresa con el estado de su período y contadores (DTE por revisar, con advertencias, facturas sin contabilizar, IVA del mes, anexos listos), cada uno con enlace a su pantalla. Sustituye el «Inicio» provisional de KF-23. |
 | KF-21.3 | Claude (planifica) | Pendiente, sin encargo (fase 4, junto con KF-30) | **Textos de Frappe y ERPNext en «usted»** en las pantallas del recorrido de la demo. La traducción `es` de Frappe tutea (p. ej. «Begin typing for results.» → «Empieza a escribir para ver resultados.» en todo campo de enlace; unas 73 cadenas solo con «Empieza», «Escribe», «Selecciona», «Haz clic» y «Elige»). Se fijan en la sección «Microtexto de interfaz» del glosario las que salgan en el guion, no todas. |
-| KF-29 | Claude (planifica) | Pendiente, sin encargo (fase 4) | **Usuarios y empresas del despacho** sin consola: roles Administración del despacho, Contador, Auxiliar y Solo lectura, y matriz usuarios × empresas sobre `User Permission`. Incluye lo que dejó KF-23: el rol solo oculta KontaFlow del selector de apps, pero `default_app` lleva a **todos** los usuarios al inicio de KontaFlow al iniciar sesión (Frappe no lo filtra); decidir si el workspace lleva roles o si cada usuario tiene su propia app por defecto. Incluye lo que dejó KF-09 (decisión del 2026-12-10): en ERPNext los roles de Contabilidad solo **leen** Supplier, así que el contador no puede asignar la cuenta de gasto por empresa (`kf_cuentas_gasto`); hay que darle esa vía al rol Contador. Además (2026-12-10, KF-10.2): Accounts User crea, valida y cancela facturas de compra pero no las elimina; solo Accounts Manager. |
+| KF-29 | Claude (planifica) | Pendiente, sin encargo (fase 4) | **Usuarios y empresas del despacho** sin consola, con **espacio de trabajo cerrado por empresa** (opción B, decidida el 2026-12-18; ver «Empresa de trabajo»): roles Administración del despacho, Contador, Auxiliar y Solo lectura, y matriz usuarios × empresas sobre `User Permission`. Incluye lo que dejó KF-23: el rol solo oculta KontaFlow del selector de apps, pero `default_app` lleva a **todos** los usuarios al inicio de KontaFlow al iniciar sesión (Frappe no lo filtra); decidir si el workspace lleva roles o si cada usuario tiene su propia app por defecto. Incluye lo que dejó KF-09 (decisión del 2026-12-10): en ERPNext los roles de Contabilidad solo **leen** Supplier, así que el contador no puede asignar la cuenta de gasto por empresa (`kf_cuentas_gasto`); hay que darle esa vía al rol Contador. Además (2026-12-10, KF-10.2): Accounts User crea, valida y cancela facturas de compra pero no las elimina; solo Accounts Manager. |
 | KF-30 | Claude (planifica) | Pendiente (fase 4) | **Datos y ensayo de la demo**: una o dos empresas ficticias dadas de alta con la página; al menos 15 DTE de compra (12 aprobados y contabilizados) y 5 de venta cargados por la subida web; libros de compras y de ventas y anexos 1, 2, 3 y 5 descargados; todo cuadrando al centavo y con permisos por empresa. Ensayo completo en `demo.localhost` y guion actualizado (`KF_Workspace/demo/GUION_DEMO.md`). |
 | KF-09 | Gemini (ejecutor) | **Hecha y publicada (2026-12-10, `c4ee068`)**; doble revisión aprobada con menores, suite y navegador OK; ver «KF-09 · Entrega y revisión · 2026-12-10» ([`KF-09.md`](encargos/KF-09.md)). Decisiones del 2026-12-08: el proveedor se crea o empareja **al cargar el DTE**; sin cuenta de gasto en la empresa, se propone **«Gastos por clasificar»** | Proveedores desde el DTE: crear o emparejar el Supplier por NIT/NRC al ingerir, sin duplicados (proveedores compartidos). Cada proveedor tiene, **por empresa**, su cuenta por pagar y su **cuenta de gasto por defecto** (pedido del auditor: «según los proveedores registrados»). |
 | KF-10 | Claude (planifica) | Dividida el 2026-12-01 en KF-10.1 y KF-10.2 | Partida de compra desde el DTE. **Sin IA en la primera versión** (decisión del 2026-12-01): la cuenta del Debe sale de reglas y precedentes (KF-22). |
@@ -260,6 +260,12 @@ Sale de la [auditoría de módulos e interfaces](AUDITORIA_MODULOS_E_INTERFACES.
    - **Cuentas de la partida de venta (13.1b):** una sola cuenta «Ventas» para lo gravado, exento, no sujeto y exportación (el detalle queda en el DTE y en los libros). Tres papeles de enlace nuevos: «Tributos especiales por pagar» (FOVIAL, COTRANS, ad-valorem, turismo), «IVA percibido por pagar (1 %)» y «Renta retenida a favor»; el IVA que retiene el cliente usa «IVA retenido a favor (1 %)».
    - Sin existencias suficientes no se factura (el sitio no admite inventario negativo). Para la demo, el inventario inicial se carga con la conciliación de inventario de ERPNext.
 3. **Empresa de trabajo** (idea del 2026-12-16, entra en KF-29): modelo híbrido ya decidido el 2026-11-30 (la administración ve todas las empresas; cada contador, solo las suyas) más una franja fija con la empresa y el mes en curso («Gasolinera, S.A. de C.V. · noviembre 2026 · Cambiar»), y las pantallas abiertas ya filtradas por esa empresa. No se adelanta: va después del flujo contable.
+   **Decisión del 2026-12-18 (opción B): cada empresa con su espacio de trabajo cerrado, dentro de un solo sitio.** La persona responsable quiere que cada empresa tenga «su interfaz», separada de las demás, para evitar errores humanos como confundir una empresa con otra. Se descartó la opción A, un sitio con base de datos propia por empresa: multiplica actualizaciones, copias y usuarios, rompe los proveedores y clientes compartidos (decisión del 2026-12-01) y complica el panel del despacho. Para KF-29:
+   - al entrar se elige la empresa de trabajo; desde ahí bandeja, libros, períodos, anexos y partidas quedan limitados a ella, y otra empresa solo se ve cambiándola de forma explícita;
+   - cada empresa lleva identidad visual propia: nombre y color en una franja fija;
+   - las confirmaciones importantes (declarar, cerrar, contabilizar) nombran la empresa;
+   - el filtro no es solo visual: el servidor ya restringe por empresa (`User Permission` y `_tiene_acceso`), y las pantallas nuevas deben respetar la empresa de trabajo también en sus consultas;
+   - si algún día una empresa necesita estar totalmente aparte, se puede sacar a su propio sitio.
 
 **Después de la demo:** KF-14.2 (anexo 7 y siguientes, F-930, F-14), KF-12 (01 y 07 recibidos), KF-22 (sugerencias y atajos), KF-18 (estados financieros), KF-20 (cobros y pagos), KF-19 (inventario), emisión por pasarela y KF-15 (VPS).
 
@@ -366,6 +372,48 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
+
+### KF-26 · Entrega y revisión · 2026-12-18 · lista para commit
+
+Panel del despacho, en tres iteraciones de Gemini.
+
+**Iteración 1:**
+- página `panel-despacho`, que pasa a ser el inicio: `add_to_apps_screen` y riel con «Inicio» y «Accesos»;
+- módulo `kontaflow_sv/panel/` con consultas agrupadas por empresa y reglas puras;
+- `panel_despacho` y `panel_despacho_impuestos`, este último tomado de `estado_impuestos_periodo`;
+- pruebas unitarias y de integración.
+
+El orquestador agregó una llamada de calentamiento en la prueba de número de consultas: la primera llamada tras crear empresas llena cachés de Frappe (de 8 a 37 consultas sin bucle).
+
+**Doble revisión (Sonnet y Gemini low): aprobada con cambios, sin bloqueantes ni fallos de seguridad.**
+- Coincidieron en que la prueba de consultas toleraba +2 y no detectaba un bucle de una consulta por empresa.
+- Menores: doble carga al abrir, doble aviso de error, roles duplicados y falta de prueba del texto del IVA.
+- La suite encontró además el icono inexistente `grid-soft` en «Accesos» y dos pruebas de navegación con la ruta vieja.
+
+**Iteración 2:** corrige todo lo anterior.
+- Tolerancia de consultas ≤ 1.
+- Una sola carga al abrir; `fetch` también en la carga principal, para que Frappe no abra su diálogo.
+- `ROLES_ACCESO_APP` único y prueba de los mismos roles.
+- Casos de IVA a pagar y de remanente.
+- Icono `studio-soft`.
+- Rutas esperadas `/desk/panel-despacho`.
+- El orquestador subió el `modified` del riel para que `migrate` tomara el icono.
+
+**Iteración 3 (solo JS y CSS, tras el recorrido en el navegador):** a 1440 px no cabían «IVA del mes» y «Anexos», y sobraba una franja vacía sobre los encabezados. Ahora los encabezados van en dos líneas, las celdas son compactas y caben las diez columnas.
+
+**Verificación:**
+- integración del panel (6) y de navegación (4) OK;
+- suite completa: 152 unitarias, 501 de integración y 824 sin categoría, todas OK;
+- mutaciones detectadas: «Contabilizado» como por revisar, `get_all` en vez de `get_list`, meses atrasados con el mes elegido (regla pura), mes por defecto igual al actual, una consulta por empresa e IVA recalculado. La misma mutación en la consulta SQL es equivalente: la regla pura vuelve a filtrar.
+
+**Recorrido en `demo.localhost`:**
+- Preparación: copia `20261218_145549`, `migrate` y `bench serve` sin workers. Navegador: Playwright de Node de la caché de `npx` con su Chromium, porque Chrome no está instalado.
+- Un usuario sin restricción ve las 3 empresas. Carnitas aparece con «Abierto», «Falta remanente» y «2 por descargar · 2 vacíos»; Gasolinera y Tienda, con «Sin movimientos en el mes».
+- Un usuario con `User Permission` solo sobre Carnitas ve solo su fila.
+- Los 11 enlaces abren su pantalla con los filtros correctos, incluido el reporte de anexos con el período (no hubo carrera).
+- El mes queda en la URL. En pantalla estrecha la tabla se desplaza.
+- Sin errores de consola del panel; solo `socket.io`, que `bench serve` no levanta.
+- Al terminar se borraron los dos usuarios de prueba y sus permisos, y se apagó el servidor. De la cola compartida se quitaron sin ejecutar los dos `create_contact` de esos usuarios y se ejecutaron sus cinco `delete_dynamic_links`.
 
 ### KF-14.1 parte 2a · Entrega y revisión · 2026-12-18 · publicada (`9f345b2`)
 

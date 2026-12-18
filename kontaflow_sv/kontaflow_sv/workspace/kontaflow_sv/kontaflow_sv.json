@@ -1,6 +1,6 @@
 {
  "charts": [],
- "content": "[{\"id\": \"kfHeader01\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Inicio del despacho</b></span><br><span class=\\\"text-muted\\\">Contabilidad y DTE para El Salvador</span>\", \"col\": 12}}, {\"id\": \"kfIntro01\", \"type\": \"paragraph\", \"data\": {\"text\": \"<span class=\\\"text-muted\\\">Si es la primera vez: cree la empresa con <b>Alta de empresa SV</b> y luego cargue los DTE de compra. Cuando haya datos, aquí verá el resumen del período.</span>\", \"col\": 12}}, {\"id\": \"kfShort01\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Bandeja de compras\", \"col\": 3}}, {\"id\": \"kfShort02\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Alta de empresa SV\", \"col\": 3}}, {\"id\": \"kfShort03\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Libro de compras\", \"col\": 3}}, {\"id\": \"kfShort04\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Catálogos\", \"col\": 3}}, {\"id\": \"kfSpace01\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"kfCard01\", \"type\": \"card\", \"data\": {\"card_name\": \"Compras\", \"col\": 4}}, {\"id\": \"kfCard02\", \"type\": \"card\", \"data\": {\"card_name\": \"Ventas\", \"col\": 4}}, {\"id\": \"kfCard03\", \"type\": \"card\", \"data\": {\"card_name\": \"Impuestos\", \"col\": 4}}, {\"id\": \"kfCard04\", \"type\": \"card\", \"data\": {\"card_name\": \"Contabilidad\", \"col\": 4}}, {\"id\": \"kfCard05\", \"type\": \"card\", \"data\": {\"card_name\": \"Configuración SV\", \"col\": 4}}]",
+ "content": "[{\"id\": \"kfHeader01\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Inicio del despacho</b></span><br><span class=\\\"text-muted\\\">Contabilidad y DTE para El Salvador</span>\", \"col\": 12}}, {\"id\": \"kfIntro01\", \"type\": \"paragraph\", \"data\": {\"text\": \"<span class=\\\"text-muted\\\">Si es la primera vez: cree la empresa con <b>Alta de empresa SV</b> y luego cargue los DTE de compra. Para ver el estado de cada empresa en el mes, abra el <b>Panel del despacho</b>.</span>\", \"col\": 12}}, {\"id\": \"kfShort00\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Panel del despacho\", \"col\": 3}}, {\"id\": \"kfShort01\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Bandeja de compras\", \"col\": 3}}, {\"id\": \"kfShort02\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Alta de empresa SV\", \"col\": 3}}, {\"id\": \"kfShort03\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Libro de compras\", \"col\": 3}}, {\"id\": \"kfShort04\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Catálogos\", \"col\": 3}}, {\"id\": \"kfSpace01\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"kfCard01\", \"type\": \"card\", \"data\": {\"card_name\": \"Compras\", \"col\": 4}}, {\"id\": \"kfCard02\", \"type\": \"card\", \"data\": {\"card_name\": \"Ventas\", \"col\": 4}}, {\"id\": \"kfCard03\", \"type\": \"card\", \"data\": {\"card_name\": \"Impuestos\", \"col\": 4}}, {\"id\": \"kfCard04\", \"type\": \"card\", \"data\": {\"card_name\": \"Contabilidad\", \"col\": 4}}, {\"id\": \"kfCard05\", \"type\": \"card\", \"data\": {\"card_name\": \"Configuración SV\", \"col\": 4}}]",
  "creation": "2026-12-07 16:30:00.000000",
  "custom_blocks": [],
  "docstatus": 0,
@@ -324,7 +324,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-16 12:00:00.000000",
+ "modified": "2026-12-18 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow SV",
@@ -337,6 +337,12 @@
  "roles": [],
  "sequence_id": 0.5,
  "shortcuts": [
+  {
+   "color": "Blue",
+   "label": "Panel del despacho",
+   "link_to": "panel-despacho",
+   "type": "Page"
+  },
   {
    "color": "Blue",
    "doc_view": "List",

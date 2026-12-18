@@ -433,7 +433,7 @@ class TestHooksNavegacion(unittest.TestCase):
 
 		self.assertEqual(app.get("name"), "kontaflow_sv")
 		self.assertEqual(app.get("title"), "KontaFlow SV")
-		self.assertEqual(app.get("route"), "/desk/kontaflow-sv")
+		self.assertEqual(app.get("route"), "/desk/panel-despacho")
 
 		logo = str(app.get("logo") or "")
 		prefijo = "/assets/kontaflow_sv/"

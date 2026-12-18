@@ -1,0 +1,158 @@
+#page-panel-despacho .page-form .kf-panel-selector-mes {
+	flex: 0 0 180px;
+	width: 180px;
+}
+
+#page-panel-despacho .page-form .kf-panel-selector-anio {
+	flex: 0 0 120px;
+	width: 120px;
+}
+
+@media (max-width: 600px) {
+	#page-panel-despacho .page-form .kf-panel-selector-mes,
+	#page-panel-despacho .page-form .kf-panel-selector-anio {
+		flex: 1 1 48%;
+		width: auto;
+	}
+}
+
+.kf-panel-contenedor {
+	padding: 16px;
+}
+
+.kf-panel-barra-resumen {
+	font-size: var(--text-sm);
+	margin-bottom: 10px;
+}
+
+.kf-panel-estado {
+	padding: 32px 16px;
+	text-align: center;
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+	background: var(--card-bg);
+}
+
+.kf-panel-tabla-envoltura {
+	width: 100%;
+	overflow-x: auto;
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+	background: var(--card-bg);
+}
+
+.kf-panel-tabla-envoltura .kf-panel-tabla {
+	width: 100%;
+	min-width: 960px;
+	margin: 0;
+	font-size: var(--text-sm);
+}
+
+.kf-panel-tabla thead th,
+.kf-panel-tabla tbody td {
+	padding: 8px 6px;
+}
+
+.kf-panel-tabla thead th:first-child,
+.kf-panel-tabla tbody td:first-child {
+	padding-left: 12px;
+}
+
+.kf-panel-tabla thead th:last-child,
+.kf-panel-tabla tbody td:last-child {
+	padding-right: 12px;
+}
+
+.kf-panel-tabla thead th {
+	font-size: var(--text-xs);
+	font-weight: 600;
+	line-height: 1.25;
+	color: var(--text-muted);
+	white-space: normal;
+	vertical-align: bottom;
+	border-top: none;
+	background: var(--subtle-fg);
+}
+
+.kf-panel-tabla tbody td {
+	vertical-align: middle;
+	white-space: normal;
+}
+
+.kf-panel-col-empresa {
+	min-width: 135px;
+	max-width: 200px;
+	overflow-wrap: break-word;
+}
+
+.kf-panel-col-periodo {
+	min-width: 105px;
+}
+
+.kf-panel-col-num {
+	width: 84px;
+	min-width: 72px;
+}
+
+.kf-panel-col-atrasados {
+	min-width: 90px;
+}
+
+.kf-panel-col-iva {
+	min-width: 110px;
+	font-variant-numeric: tabular-nums;
+}
+
+.kf-panel-col-anexos {
+	min-width: 125px;
+	overflow-wrap: break-word;
+}
+
+.kf-panel-empresa {
+	font-weight: 600;
+	color: var(--text-color);
+}
+
+.kf-panel-enlace {
+	text-decoration: none;
+}
+
+.kf-panel-enlace:hover {
+	text-decoration: underline;
+}
+
+.kf-panel-enlace-pildora {
+	display: inline-block;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.kf-panel-numero {
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+}
+
+.kf-panel-cero,
+.kf-panel-apagado {
+	color: var(--text-light, var(--text-muted));
+}
+
+.kf-panel-calculando {
+	color: var(--text-muted);
+	font-style: italic;
+}
+
+.kf-panel-bloqueo {
+	color: var(--text-on-red, var(--red-600, #d93025));
+	font-weight: 600;
+}
+
+.kf-panel-aviso {
+	color: var(--text-on-orange, var(--orange-600, #c26a00));
+	font-weight: 600;
+}
+
+.kf-panel-separador {
+	color: var(--text-muted);
+	margin: 0 2px;
+}

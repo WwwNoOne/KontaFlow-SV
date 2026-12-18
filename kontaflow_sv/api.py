@@ -90,6 +90,12 @@ from kontaflow_sv.libro_ventas.exportacion import (
 	LIBRO_CONTRIBUYENTES,
 	generar_libro_ventas,
 )
+from kontaflow_sv.panel.servicio import (
+	panel_despacho as _panel_despacho,
+)
+from kontaflow_sv.panel.servicio import (
+	panel_despacho_impuestos as _panel_despacho_impuestos,
+)
 from kontaflow_sv.partida.servicio import (
 	vista_previa_partida_compra as _vista_previa_partida_compra,
 )
@@ -551,6 +557,18 @@ def clasificar_lote_dte_compra(
 def aplicar_clasificacion_por_defecto_lote(dtes: list | str) -> list[dict]:
 	"""Aplica en lote la clasificación por defecto (proveedor o empresa) hasta a 10 DTE de compra."""
 	return _aplicar_clasificacion_por_defecto_lote(dtes=dtes)
+
+
+@frappe.whitelist()
+def panel_despacho(mes: str | None = None) -> dict:
+	"""Devuelve el resumen del despacho por empresa para el mes indicado."""
+	return _panel_despacho(mes=mes)
+
+
+@frappe.whitelist()
+def panel_despacho_impuestos(periodo: str) -> dict:
+	"""Devuelve el IVA del mes y el resumen de anexos del F-07 para el período indicado."""
+	return _panel_despacho_impuestos(periodo=periodo)
 
 
 ROLES_ACCESO_APP: frozenset[str] = frozenset({"System Manager", "Accounts Manager", "Accounts User"})

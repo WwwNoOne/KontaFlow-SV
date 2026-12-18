@@ -93,7 +93,7 @@ class TestNavegacionIntegracion(IntegrationTestCase):
 		self.assertTrue(frappe.db.exists("Page", "subir-dte-venta"))
 
 	def test_get_route_kontaflow_devuelve_ruta_esperada(self):
-		self.assertEqual(get_route("kontaflow_sv"), "/desk/kontaflow-sv")
+		self.assertEqual(get_route("kontaflow_sv"), "/desk/panel-despacho")
 
 	def test_tiene_acceso_app_segun_rol(self):
 		self.assertTrue(tiene_acceso_app())

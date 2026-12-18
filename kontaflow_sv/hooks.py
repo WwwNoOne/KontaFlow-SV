@@ -20,7 +20,7 @@ add_to_apps_screen = [
 		"name": "kontaflow_sv",
 		"logo": "/assets/kontaflow_sv/images/kontaflow.svg",
 		"title": "KontaFlow SV",
-		"route": "/desk/kontaflow-sv",
+		"route": "/desk/panel-despacho",
 		"has_permission": "kontaflow_sv.api.tiene_acceso_app",
 	}
 ]
