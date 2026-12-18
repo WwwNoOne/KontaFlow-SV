@@ -1,5 +1,6 @@
 import frappe
 
+from kontaflow_sv.anexos_f07.servicio import generar_anexo_f07, normalizar_formato
 from kontaflow_sv.bandeja.servicio import (
 	DOCTYPE_DTE_VENTA,
 )
@@ -160,6 +161,29 @@ def exportar_libro_ventas(
 		filename=nombre,
 		filecontent=contenido,
 		content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def exportar_anexo_f07(
+	company: str = "",
+	periodo: str = "",
+	anexo: str = "",
+	formato: str = "csv",
+) -> None:
+	"""Descarga el anexo 1, 2, 3 o 5 del F-07 en formato CSV (portal) o Excel de revisión."""
+	fmt = normalizar_formato(formato or "csv")
+	nombre, contenido = generar_anexo_f07(company, periodo, anexo, fmt)
+	content_type = (
+		"text/csv; charset=windows-1252"
+		if fmt == "csv"
+		else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	)
+	frappe.response.update(
+		type="download",
+		filename=nombre,
+		filecontent=contenido,
+		content_type=content_type,
 	)
 
 

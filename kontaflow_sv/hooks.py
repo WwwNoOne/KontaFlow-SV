@@ -44,6 +44,7 @@ app_include_js = [
 	"/assets/kontaflow_sv/js/clasificacion_anexos.js",
 	"/assets/kontaflow_sv/js/libro_compras.js",
 	"/assets/kontaflow_sv/js/libro_ventas.js",
+	"/assets/kontaflow_sv/js/anexos_f07.js",
 ]
 
 # include js, css files in header of web template
@@ -132,6 +133,7 @@ after_install = [
 	"kontaflow_sv.configuracion.impuestos_sv.instalar_campos_plantillas_impuesto",
 	"kontaflow_sv.configuracion.alta_empresa.instalar_campos_alta_empresa",
 	"kontaflow_sv.clasificacion.servicio.instalar_campos_clasificacion",
+	"kontaflow_sv.anexos_f07.servicio.instalar_campos_anexos_f07",
 	"kontaflow_sv.configuracion.idioma_es_sv.instalar_idioma_es_sv",
 ]
 after_migrate = [
@@ -146,6 +148,7 @@ after_migrate = [
 	"kontaflow_sv.configuracion.impuestos_sv.instalar_campos_plantillas_impuesto",
 	"kontaflow_sv.configuracion.alta_empresa.instalar_campos_alta_empresa",
 	"kontaflow_sv.clasificacion.servicio.instalar_campos_clasificacion",
+	"kontaflow_sv.anexos_f07.servicio.instalar_campos_anexos_f07",
 	"kontaflow_sv.configuracion.idioma_es_sv.instalar_idioma_es_sv",
 ]
 
@@ -228,6 +231,7 @@ doc_events = {
 			"kontaflow_sv.configuracion.cuentas_enlace.validar_cuentas_enlace_doc",
 			"kontaflow_sv.configuracion.inventario.validar_inventario_company_doc",
 			"kontaflow_sv.clasificacion.servicio.validar_clasificacion_company_doc",
+			"kontaflow_sv.anexos_f07.servicio.validar_renta_company_doc",
 		],
 		"on_update": "kontaflow_sv.configuracion.cuentas_enlace.asignar_tipos_cuenta_doc",
 	},

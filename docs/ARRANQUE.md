@@ -8,7 +8,24 @@ Lee primero el [contexto actual](CONTEXTO_ACTUAL.md). Los encargos al ejecutor e
 - Los worktrees siguen en `~/.claudette/workspaces/KontaFlow-SV/`. El bench (`~/frappe-kf/kf-bench`) carga la app desde `vivid-delphinium` (rama `claudette/kf-04-2-docs-review`, mismo código que `main`) mediante un symlink y `kontaflow_sv.pth`. Para que el bench use esta carpeta hay que actualizar ambos y verificarlo con `env/bin/python -c 'import kontaflow_sv;print(kontaflow_sv.__file__)'`. Es un cambio compartido y requiere autorización.
 - Roles vigentes (los de [AGENTS.md](../AGENTS.md), aún sin commitear en `main`): Claude orquesta y planifica, Codex implementa y un revisor de solo lectura audita. KF-01 a KF-04.2 se hicieron con el esquema anterior (Claude implementaba y Codex revisaba).
 
-## Pendiente para la próxima sesión (después del 2026-12-14)
+## Pendiente para la próxima sesión (después del 2026-12-17)
+
+Estado al cerrar la sesión del 2026-12-17. Publicado en `origin/main` hasta `3cf0151`. **Sin commit en el árbol de trabajo:** la parte 1 de KF-14.1 (entregada por Gemini, en revisión) y estos cambios del tablero y del encargo; `docs/VISION_SISTEMA_E_IA.md` sigue fuera a propósito.
+
+**Terminado en la sesión del 2026-12-17** (cada una con encargo, Gemini, doble revisión, suite completa, mutaciones, restos y recorrido en la demo, salvo donde se indica):
+- KF-13.1c, costo de venta con inventario (`103ec9c`);
+- KF-M5, la nota de crédito de venta rebaja el saldo de la venta original (`83ba826`; recorrido omitido por decisión de la persona responsable);
+- KF-13.2 parte 1, libros de ventas a contribuyentes y a consumidor final (`bb2c771`);
+- KF-13.2 parte 2, Excel de los libros de ventas y congelado al cerrar (`2f16463`);
+- **fase 2 (ventas) completa**;
+- encargo KF-14.1, anexos 1, 2, 3 y 5 del F-07 (`3cf0151`).
+
+**Siguiente: terminar la parte 1 de KF-14.1** (ver «KF-14.1 parte 1 · Entrega y revisión», más abajo):
+1. **Decidido el 2026-12-18:** anexo 3, columna O «Total de compras» **sin IVA**, como dice la guía oficial («total de las operaciones de las columnas G a la M»). Los 22 registros del anexo 3 real del despacho (octubre de 2026) y la plantilla de `~/Descargas` la llevan con IVA (O = G…M + N); el código aún la suma con IVA y se corrige en la iteración 2 (encargo ya actualizado). Comprobado el 2026-12-18: que N es el crédito fiscal lo dicen la guía, el formulario oficial `700-DGII-FR-2021-12041.xls`, el anexo del despacho y la plantilla; la única diferencia es si O incluye la N. La persona responsable agregó [`GUIA_IMPUESTOS_ANEXOS_PLANILLA_SV.md`](GUIA_IMPUESTOS_ANEXOS_PLANILLA_SV.md), un resumen de apoyo (no oficial): ante una diferencia manda el manual F-07 v14.
+2. ~~Iteración 2 con Gemini~~ hecha el 2026-12-18, con una iteración 3 de pruebas; doble revisión sin bloqueantes, suite completa OK y restos borrados (ver «KF-14.1 parte 1 · Entrega y revisión»).
+3. Integración, mutaciones, suite completa, restos y recorrido en `demo.localhost` (con copia previa); después, commit con autorización y la parte 2.
+
+## Pendiente de la sesión del 2026-12-14 (histórico, superado el 2026-12-17)
 
 Estado al cerrar la sesión del 2026-12-14. Todo publicado en `main` y `origin/main`, con el árbol de trabajo limpio. **La fase 1 del «Plan hacia la próxima demo» está completa.**
 
@@ -39,10 +56,10 @@ Antes, el 2026-12-10: KF-09 (`c4ee068`), KF-10.1 (`1b0576a`), KF-10.2 (`d5b098d`
      - columna «IVA percibido (1 %)» junto a la retención;
      - los libros de ventas se congelan al cerrar el período, igual que el de compras, en la parte 2.
    - Una 05 cuya venta original no está en KontaFlow queda como saldo a favor del cliente, con aviso (decisión del 2026-12-17).
-3. **Fase 3: KF-14.1**, anexos 1, 2, 3 y 5 del F-07: encargo [`KF-14.1.md`](encargos/KF-14.1.md), redactado el 2026-12-17, en dos partes (1: los cuatro anexos con validación, reporte, CSV y Excel de revisión; 2: sala de impuestos, estados, acuse y congelado). **Siguiente tarea:** la parte 1.
+3. **Fase 3: KF-14.1**, anexos 1, 2, 3 y 5 del F-07: encargo [`KF-14.1.md`](encargos/KF-14.1.md), redactado el 2026-12-17, en dos partes (1: los cuatro anexos con validación, reporte, CSV y Excel de revisión; 2: sala de impuestos, estados, acuse y congelado). **Parte 1 entregada el 2026-12-17, en revisión** (ver «KF-14.1 parte 1 · Entrega y revisión»).
    - Fuente: «Manual de usuario para la carga de archivo de los anexos», F-07 v14 (Hacienda, 31/01/2025), y el formulario `700-DGII-FR-2021-12041.xls` (encabezados). Las plantillas CSV y el «manual técnico» de `~/Descargas` no se usan: el manual técnico contradice al oficial (códigos de documento y columnas del anexo de compras).
-   - Decisiones de la persona responsable (2026-12-17): seguir el manual oficial; tipo de operación (Renta) de las ventas automático según los importes y tipo de ingreso por empresa (campo nuevo `kf_renta_tipo_ingreso`; 7 o 9 en las exportaciones); CSV para el portal y Excel de revisión; anexos primero y sala de impuestos después.
-   - Comprobado contra los anexos reales del despacho (solo forma y aritmética, sin copiar datos): el total incluye el IVA (anexo 1: P = J…O; anexo 3: O = G…M + N) y no hay negativos.
+   - Decisiones de la persona responsable (2026-12-17): seguir el manual oficial **al pie de la letra: el portal no acepta variantes** (los anexos del despacho con guiones y otro orden no sirven de modelo); tipo de operación (Renta) de las ventas automático según los importes y tipo de ingreso por empresa (campo nuevo `kf_renta_tipo_ingreso`; 7 o 9 en las exportaciones); CSV para el portal y Excel de revisión; anexos primero y sala de impuestos después.
+   - Comprobado contra los anexos reales del despacho (solo forma y aritmética, sin copiar datos): el total incluye el IVA (anexo 1: P = J…O; anexo 3: O = G…M + N) y no hay negativos. **Superado el 2026-12-18:** el anexo 3 (O) y el anexo 1 (P) van sin IVA.
 4. **Fase 4:**
    - KF-26, panel del despacho;
    - KF-29, usuarios y empresas del despacho; ya tiene anotados la cuenta de gasto por empresa (los roles de Contabilidad solo leen Supplier) y que Accounts User no puede eliminar facturas de compra;
@@ -56,11 +73,11 @@ Antes, el 2026-12-10: KF-09 (`c4ee068`), KF-10.1 (`1b0576a`), KF-10.2 (`d5b098d`
 6. **KF-14.2** espera al auditor. **Preguntas para el auditor:**
    - las cuatro de «Plan hacia la próxima demo»;
    - el plazo de traslado de un DTE (art. 64 de la Ley de IVA; hoy, el mes de emisión y los tres siguientes, `PLAZO_MESES_TRASLADO`).
-   - anexos del F-07 (KF-14.1): los anexos del despacho de octubre de 2026 escriben el número de control y el código de generación **con guiones** y en otro orden que el manual v14 (que pide sin guiones, sello en «Serie» y control interno en blanco). ¿El portal los acepta igual? KontaFlow sigue el manual;
    - codificación del CSV de los anexos: KontaFlow genera Windows-1252 con CRLF (lo que produce Excel en Windows). ¿Es la que usa el despacho?
 7. **Entorno.**
    - Al empezar, MariaDB y Valkey pueden estar caídos (`~/frappe-kf/tools/arrancar-servicios.sh`, en segundo plano).
    - gossipcat sigue desconectado: las revisiones de diciembre no están en su panel.
+   - Gemini (`agy`) en modo `plan` no lee archivos fuera del repositorio salvo que la configuración lo permita con `read_file(<carpeta>)`, sin `/**`.
    - Gemini (`agy`) en modo sin interfaz deniega cualquier comando no permitido y termina sin cambios. El encargo debe decirle qué comandos puede usar y que liste y busque con sus herramientas de lectura.
    - Después de cambiar un JS, ejecutar `bench --site kf.localhost clear-cache` antes de probarlo en el navegador.
 
@@ -141,7 +158,7 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-27 | Gemini (ejecutor) | **Hecha: KF-27.1 (`72b9783`); KF-27.2 publicada (`5f9089e`)** (2026-12-08; ver «KF-27.2 · Entrega y revisión»; ver «KF-27.1 · Entrega y revisión»; encargo [`KF-27.md`](encargos/KF-27.md)). Decisiones del 2026-12-08: mover un DTE solo entre su mes de emisión y tres meses después (pendiente de confirmar con el auditor, art. 64 de la Ley de IVA); descartar y restaurar solo Accounts Manager; el original se descarga desde el registro, sin adjunto. KF-27.2 (interfaz) va después | **Bandeja de compras**: estados del DTE recibido (Recibido · En revisión · Aprobado · Contabilizado · Descartado) sin tocar la inmutabilidad del contenido; acciones (descartar con motivo, ver el original, descargar el JSON); el JSON original también como **archivo adjunto** (conservación de 10 años); filtros por período y advertencias; importes de los ítems en `Currency` en lugar de `Float`. La subida web (KF-11) es su acción principal y la revisión es en dos paneles (DTE ∣ partida) cuando exista KF-10.1. |
 | KF-M2 | Gemini (ejecutor) | **Hecha y publicada** (`b5b7014`) (2026-12-08; encargo [`KF-M2.md`](encargos/KF-M2.md); ver «KF-M2 · Entrega y revisión») | Menores de KF-25, KF-11 y KF-27: la ingesta bloquea el período frente al cierre (deuda de KF-25.1 y KF-27.1), `_server_messages` legibles, lectura local fallida en la subida, mensajes traducibles, `set_only_once` en el período y `tipo_dte` como lista. |
 | KF-04.4 | Gemini (ejecutor) | **KF-04.4.2 hecha y publicada** (`6f9d4fc`, 2026-12-14; interfaz de verificación y confirmación; ver «KF-04.4.2 · Entrega y revisión»). **KF-04.4.1 hecha y publicada** (`9c4e5f7`, 2026-12-14; encargo [`KF-04.4.md`](encargos/KF-04.4.md)). Dos iteraciones, doble revisión aprobada con menores, suite completa en verde y recorrido en el navegador; ver «KF-04.4.1 · Entrega y revisión». **Orden decidido el 2026-12-14:** encargo intermedio de menores (KF-M3) → KF-04.4.2. Con KF-04.4.2, los botones «Marcar como declarado» y «Cerrar período» abren el diálogo de verificación y confirmación: la fase 1 queda completa y ya se puede desplegar en `demo.localhost` (copia de seguridad antes). Decisiones del 2026-12-14: libro definitivo solo de DTE «Contabilizado»; no se declara ni se cierra con DTE sin contabilizar o contabilizados sin clasificar; un solo reporte con filtro «Modo»; congelado = el libro del período ya no puede modificarse, con muchas alertas y varios pasos de verificación y confirmación | **Libro de compras definitivo**: sale de lo **contabilizado**, no de borradores; se genera por período con las columnas Q, R, S y T de KF-05-6 y se congela al cerrar el período. La vista previa actual queda como modo «borrador». Hallazgo de la auditoría: un libro sacado de borradores no se puede defender en una fiscalización. |
-| KF-14.1 | Claude (planifica) / Gemini (ejecutor) | Encargo [`KF-14.1.md`](encargos/KF-14.1.md), redactado el 2026-12-17, en dos partes; siguiente: la parte 1 (fase 3) | **Sala de impuestos del período**: resumen del F-07 (débito, crédito, percibido, retenido, IVA a pagar) y **anexos 1, 2, 3 y 5** en CSV sin encabezados con el formato de los archivos del auditor; validación antes de descargar y estado de cada anexo (Vacío · Con errores · Válido · Descargado). La app **prepara el archivo y guarda el acuse**; no presenta la declaración. |
+| KF-14.1 | Claude (planifica) / Gemini (ejecutor) | Encargo [`KF-14.1.md`](encargos/KF-14.1.md), redactado el 2026-12-17, en dos partes; **parte 1 entregada, en revisión** (columna O del anexo 3 decidida el 2026-12-18: sin IVA; falta la iteración 2) (fase 3) | **Sala de impuestos del período**: resumen del F-07 (débito, crédito, percibido, retenido, IVA a pagar) y **anexos 1, 2, 3 y 5** en CSV sin encabezados con el formato de los archivos del auditor; validación antes de descargar y estado de cada anexo (Vacío · Con errores · Válido · Descargado). La app **prepara el archivo y guarda el acuse**; no presenta la declaración. |
 | KF-14.2 | Claude (planifica) | Pendiente; espera al auditor | Anexos restantes del F-07 (7 y siguientes), F-930 y F-14. **Confirmar antes con el auditor el «anexo 7»**: según la auditoría, en el F-07 es la retención del 1 % efectuada al declarante, y las retenciones de renta van en el F-14, no en el F-07. |
 | KF-26 | Claude (planifica) | Pendiente, sin encargo (fase 4) | **Panel del despacho** (inicio del workspace): una fila por empresa con el estado de su período y contadores (DTE por revisar, con advertencias, facturas sin contabilizar, IVA del mes, anexos listos), cada uno con enlace a su pantalla. Sustituye el «Inicio» provisional de KF-23. |
 | KF-21.3 | Claude (planifica) | Pendiente, sin encargo (fase 4, junto con KF-30) | **Textos de Frappe y ERPNext en «usted»** en las pantallas del recorrido de la demo. La traducción `es` de Frappe tutea (p. ej. «Begin typing for results.» → «Empieza a escribir para ver resultados.» en todo campo de enlace; unas 73 cadenas solo con «Empieza», «Escribe», «Selecciona», «Haz clic» y «Elige»). Se fijan en la sección «Microtexto de interfaz» del glosario las que salgan en el guion, no todas. |
@@ -344,6 +361,38 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
+
+### KF-14.1 parte 1 · Entrega y revisión · 2026-12-17 (en revisión, sin commit)
+
+- **Entrega (Gemini, una iteración):** paquete `kontaflow_sv/anexos_f07/` (`formato`, `renta`, `anexo1`, `anexo2`, `anexo3`, `anexo5`, `servicio`), reporte «Anexos del F-07» con enlace en «Impuestos», `public/js/anexos_f07.js`, API `exportar_anexo_f07`, campo de la empresa `kf_renta_tipo_ingreso` (instalado en `after_install`, `after_migrate` y validado en `Company.validate`) y pruebas `test_anexos_f07_unit.py` y `test_anexos_f07_integracion.py`. Libros y clasificación de compras sin cambios.
+- **Verificado por el orquestador:** `bench migrate` y `bench build`; unitarias OK; integración de anexos 4/4; libros de ventas, de compras y clasificación OK. Falta la suite completa.
+- **Restos:** la integración de anexos deja dos proveedores de prueba en `kf.localhost` («PROVEEDOR EXCLUIDO DE PRUEBA» y «PROVEEDOR DE PRUEBA, S.A. DE C.V.»): corregir su limpieza en la iteración 2 y borrarlos.
+- **Revisión** (Sonnet y Gemini low, contra el texto oficial guardado en `KF_Workspace/referencias_hacienda/guia_F07_v14_anexos_1_2_3_5.txt`). Para la **iteración 2**, todo según la guía:
+  - anexo 3, columna O: **sin IVA**, G…M sin la N (decisión del 2026-12-18; punto 1 de arriba);
+  - anexo 1, columna P: **sin IVA**, J + K + L + N sin los débitos M y O (decisión del 2026-12-18; la guía oficial no dice qué suma, el resumen de apoyo sí);
+  - nombre del CSV: `F07_A{n}_<AAAAMM>.csv`, de 25 caracteres o menos y sin la empresa (decisión del 2026-12-18); el Excel de revisión conserva el nombre largo;
+  - anexo 2, columna O: añadir EL SALVADOR al área centroamericana (la guía la incluye);
+  - anexo 5, columna D: la fecha debe ser del mes del período (la guía no admite los tres meses anteriores del anexo 3);
+  - sello de recepción vacío (anexos 1 y 5): error de la fila; también código de generación vacío (los cuatro anexos) y número de control vacío (anexo 1);
+  - anexo 5, columna G: usar `sub_total` (neto de descuento, como el libro de compras), con prueba con descuento y control contra el libro;
+  - columnas de Renta en «0» para períodos anteriores a enero de 2025 (anexos 1 y 2) y a febrero de 2024 (anexos 3 y 5), sin exigir el tipo de ingreso ni la clasificación;
+  - NIT, NRC y DUI: quitar también plecas (`/`), aceptar solo dígitos y validar 14 dígitos (NIT) y 9 (DUI); si no, error;
+  - menores: sumar los totales (P, T, O) con los importes ya cuantizados; el sello en mayúsculas y sin espacios; quitar tabuladores y caracteres de control de los textos; separar las pruebas que mezclan reglas y añadir las que faltan (FEX con tipo de ítem 3, códigos 7 y 9 en el anexo 2, El Salvador, períodos anteriores, sello vacío);
+  - actualizar el encargo (§2, §5, §6 y §7) con estas correcciones antes de pasarlo.
+- **Dudas del ejecutor resueltas por la revisión:** el sello vacío es error; el anexo 5 usa `sub_total`.
+- **Iteración 2 (Gemini, 2026-12-18):** los 11 puntos de «Iteración 2: cambios» del encargo. 78 unitarias OK, `ruff` OK, integración 4/4. Doble revisión (Sonnet y Gemini low): sin bloqueantes; ninguna regla perdió su prueba al separar las 15 de la iteración 1. Hallazgos verificados: faltaban pruebas de los bordes de renta (enero de 2025 y febrero de 2024), del documento del sujeto en el anexo 5, del plazo de tres meses en `construir_anexo3` y de la agrupación del anexo 2 por tipo, operación e ingreso el mismo día; y una FEX con `tipoItemExpor` desconocido antes de 2025 salía en cero sin error.
+- **Iteración 3 (Gemini, 2026-12-18):** ese error de la FEX en cualquier período y 19 pruebas nuevas. 97 unitarias OK. Mutaciones a mano: bordes de renta, plazo del anexo 3 y clave de agrupación del anexo 2 detectadas; la de la clave no se detectaba (la 01 y la 11 de la prueba también diferían en el tipo de ingreso) y el orquestador corrigió la prueba (empresa con tipo de ingreso 7).
+- **Menores aceptados sin cambio:** el control del Excel compara importes redondeados contra el libro exacto (un DTE con más de dos decimales podría dar «No cuadra» por un centavo; es un control informativo); un NIT de 9 dígitos se trata como DUI (así lo dice §2).
+- **Suite completa** (2026-12-18): 152 unitarias, 484 de integración y 757 sin categoría, todas OK. Corrió en parte antes de la iteración 3; lo que ésta tocó (anexos) se volvió a correr aparte: 97 unitarias y 4/4 de integración.
+- **Restos:** los dos proveedores de la iteración 1 se borraron el 2026-12-18 con autorización de la persona responsable; la integración volvió a pasar y no dejó proveedores ni direcciones «DE PRUEBA».
+- **Recorrido en `demo.localhost`** (2026-12-18, copia previa `20261218_110124`, `migrate` y `clear-cache`). Por decisión de la persona responsable, Carnitas quedó con «Tipo de ingreso de las ventas (Renta)» = «3 - Actividades Comerciales». Noviembre de 2026 de Carnitas (4 ventas contabilizadas: una 01, dos 03 y una 05; sin compras):
+  - anexo 1: 3 filas, 20 campos; P sin IVA (30.00, 10.00 y 44.00), M = 13 % de L, la 05 en positivo, G y Q vacías, R = 1 y S = 3;
+  - anexo 2: 1 fila del día, 23 campos, D a G en «N/A», N con IVA (18.08) y T = K…S;
+  - anexos 3 y 5: CSV vacío (0 bytes) y Excel «Sin operaciones en el período»;
+  - CSV `F07_A{n}_202611.csv` (17 caracteres), `;`, CRLF, ASCII; los cuatro Excel «Cuadra con el libro» y «Sin errores ni avisos»; cotejado contra los DTE (03: 74.00 y 9.62 de IVA; 05: 10.00 y 1.30; 01: 18.08).
+- **Defecto encontrado en el recorrido y corregido por el orquestador:** la carpeta del reporte era `anexos_del_f07` (así lo pedía el encargo), pero Frappe la busca con `scrub(«Anexos del F-07»)` = `anexos_del_f_07`; la pantalla «Anexos del F-07» no cargaba los filtros y fallaba al generar (las descargas sí funcionaban). Se renombró la carpeta y sus tres archivos, se corrigió el encargo y la integración abre ahora el reporte con `frappe.desk.query_report.run` (mutación comprobada: con el nombre viejo falla). Integración 4/4 y el reporte corre en la demo con los cuatro anexos.
+- **No cubierto en el recorrido:** la demo no tiene usuarios con permiso sobre Carnitas (solo Administrator); los permisos por empresa están en la integración.
+- **Falta:** commit con autorización; después, la parte 2.
 
 ### KF-13.2 parte 2 · Entrega y revisión · 2026-12-17 · publicada (`2f16463`)
 
