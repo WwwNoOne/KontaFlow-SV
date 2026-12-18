@@ -6,11 +6,12 @@ from typing import Any
 
 import frappe
 from frappe import _
-from frappe.utils import now_datetime
+from frappe.utils import cint, now_datetime
 
 from kontaflow_sv.bandeja.reglas import (
 	ACCION_CLASIFICACION,
 	ESTADO_DESCARTADO,
+	ROLES_CONTABILIZACION,
 	ROLES_REVISION,
 )
 from kontaflow_sv.bandeja.servicio import (
@@ -104,6 +105,13 @@ def clasificar_dte_compra(
 				frappe.PermissionError,
 			)
 
+		guardar_prov = bool(cint(guardar_en_proveedor))
+		if guardar_prov and not es_admin and not (ROLES_CONTABILIZACION & set(roles)):
+			frappe.throw(
+				_("Su rol no puede guardar la clasificación como predeterminada del proveedor."),
+				frappe.PermissionError,
+			)
+
 		periodos = _bloquear_periodos([previo.periodo])
 		doc = _cargar_dte_bloqueado_coherente(dte, previo.periodo)
 
@@ -137,7 +145,6 @@ def clasificar_dte_compra(
 				title=_("Clasificación no válida"),
 			)
 
-		guardar_prov = bool(int(guardar_en_proveedor or 0))
 		proveedor_nombre = (doc.proveedor or "").strip()
 		if guardar_prov and not proveedor_nombre:
 			frappe.throw(

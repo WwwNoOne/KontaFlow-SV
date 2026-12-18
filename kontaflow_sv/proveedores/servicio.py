@@ -38,6 +38,76 @@ from kontaflow_sv.proveedores.reglas import (
 PAIS_EL_SALVADOR = "El Salvador"
 
 _CAMPOS_CUENTA_VALIDACION: list[str] = ["name", "company", "is_group", "disabled", "root_type"]
+_CAMPOS_FILA_PROVEEDOR_CUENTA: tuple[str, ...] = (
+	"company",
+	"cuenta_gasto",
+	"tipo_operacion",
+	"clasificacion",
+	"sector",
+	"tipo_costo_gasto",
+)
+
+
+def _clave_fila_cuenta_gasto(fila: Any) -> tuple[str, ...]:
+	return tuple((fila.get(campo) or "").strip() for campo in _CAMPOS_FILA_PROVEEDOR_CUENTA)
+
+
+def _validar_permiso_filas_cuentas_gasto(doc: Any) -> None:
+	"""Rechaza cambios en filas de ``kf_cuentas_gasto`` de empresas a las que el usuario no tiene acceso."""
+	filas_actuales = doc.get("kf_cuentas_gasto") or []
+	antes = None if doc.is_new() else doc.get_doc_before_save()
+	filas_previas_lista = (antes.get("kf_cuentas_gasto") or []) if antes is not None else []
+	if not filas_actuales and not filas_previas_lista:
+		return
+
+	usuario = frappe.session.user
+	if usuario == "Administrator" or "System Manager" in frappe.get_roles(usuario):
+		return
+
+	filas_previas: dict[str, tuple[int, tuple[str, ...]]] = {}
+	for idx_previo, fila_previa in enumerate(filas_previas_lista, start=1):
+		nombre_previo = fila_previa.get("name")
+		if nombre_previo:
+			filas_previas[nombre_previo] = (idx_previo, _clave_fila_cuenta_gasto(fila_previa))
+
+	nombres_actuales: set[str] = set()
+	for indice, fila in enumerate(filas_actuales, start=1):
+		nombre_fila = fila.get("name")
+		if nombre_fila:
+			nombres_actuales.add(nombre_fila)
+		clave_actual = _clave_fila_cuenta_gasto(fila)
+		previa = filas_previas.get(nombre_fila) if nombre_fila else None
+		if previa is not None and previa[1] == clave_actual:
+			continue
+
+		empresa = clave_actual[0]
+		if empresa and not _tiene_acceso(empresa):
+			frappe.throw(
+				_("No tiene acceso a la empresa «{0}» de la fila {1} de cuentas de gasto.").format(
+					empresa, indice
+				),
+				frappe.PermissionError,
+			)
+		if previa is not None:
+			empresa_previa = previa[1][0]
+			if empresa_previa and empresa_previa != empresa and not _tiene_acceso(empresa_previa):
+				frappe.throw(
+					_("No tiene acceso a la empresa «{0}» de la fila {1} de cuentas de gasto.").format(
+						empresa_previa, indice
+					),
+					frappe.PermissionError,
+				)
+
+	for nombre_previo, (idx_previo, clave_previa) in filas_previas.items():
+		if nombre_previo not in nombres_actuales:
+			empresa_previa = clave_previa[0]
+			if empresa_previa and not _tiene_acceso(empresa_previa):
+				frappe.throw(
+					_("No tiene acceso a la empresa «{0}» de la fila {1} de cuentas de gasto.").format(
+						empresa_previa, idx_previo
+					),
+					frappe.PermissionError,
+				)
 
 
 def instalar_campos_proveedor() -> None:
@@ -70,6 +140,8 @@ def validar_proveedor_doc(doc: Any, method: str | None = None) -> None:
 		frappe.throw(error_doc, exc=frappe.ValidationError)
 	if doc_norm != doc_actual:
 		doc.kf_documento_normalizado = doc_norm
+
+	_validar_permiso_filas_cuentas_gasto(doc)
 
 	filas = [
 		{
@@ -317,3 +389,103 @@ def cuenta_gasto_proveedor(proveedor: str, company: str) -> dict[str, Any]:
 	)
 	cuenta_por_clasificar = frappe.db.get_value("Company", company, "kf_cuenta_gastos_por_clasificar")
 	return resolver_cuenta_gasto_proveedor(cuenta_propia, cuenta_por_clasificar)
+
+
+def _verificar_acceso_cuenta_gasto(supplier: str, company: str) -> tuple[str, str]:
+	frappe.only_for(("Accounts Manager", "System Manager"))
+	if not isinstance(company, str) or not company.strip():
+		frappe.throw(_("Indique la empresa."), title=_("Empresa obligatoria"))
+	empresa = company.strip()
+	if not _tiene_acceso(empresa):
+		frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
+	if not isinstance(supplier, str) or not supplier.strip():
+		frappe.throw(_("Indique el proveedor."), title=_("Proveedor obligatorio"))
+	proveedor = supplier.strip()
+	if not frappe.db.exists(DOCTYPE_PROVEEDOR, proveedor) or not frappe.has_permission(
+		DOCTYPE_PROVEEDOR, "read", doc=proveedor
+	):
+		frappe.throw(_("No tiene acceso al proveedor indicado."), frappe.PermissionError)
+	return proveedor, empresa
+
+
+def asignar_cuenta_gasto_proveedor(supplier: str, company: str, cuenta_gasto: str) -> dict[str, Any]:
+	"""Asigna la cuenta de gasto por defecto de ``supplier`` para ``company`` sin otorgar escritura sobre ``Supplier``."""
+	proveedor, empresa = _verificar_acceso_cuenta_gasto(supplier, company)
+	cuenta = cuenta_gasto.strip() if isinstance(cuenta_gasto, str) else ""
+	if not cuenta:
+		frappe.throw(_("Indique la cuenta de gasto."), title=_("Cuenta obligatoria"))
+
+	def buscar_cuenta(nombre: str) -> dict[str, Any] | None:
+		return frappe.db.get_value("Account", nombre, _CAMPOS_CUENTA_VALIDACION, as_dict=True)
+
+	errores = validar_cuentas_gasto_proveedor(
+		[{"company": empresa, "cuenta_gasto": cuenta}],
+		buscar_cuenta,
+	)
+	if errores:
+		frappe.throw("\n".join(errores), exc=frappe.ValidationError)
+
+	doc = frappe.get_doc(DOCTYPE_PROVEEDOR, proveedor, for_update=True)
+	fila_existente = next(
+		(f for f in (doc.get("kf_cuentas_gasto") or []) if f.company == empresa),
+		None,
+	)
+	if fila_existente is not None:
+		fila_existente.cuenta_gasto = cuenta
+	else:
+		doc.append("kf_cuentas_gasto", {"company": empresa, "cuenta_gasto": cuenta})
+	doc.save(ignore_permissions=True)
+
+	frappe.logger("kontaflow_sv").info(
+		"Cuenta de gasto '%s' asignada al proveedor '%s' en '%s' por '%s'.",
+		cuenta,
+		proveedor,
+		empresa,
+		frappe.session.user,
+	)
+	return {
+		"supplier": proveedor,
+		"company": empresa,
+		"cuenta_gasto": cuenta,
+	}
+
+
+def quitar_cuenta_gasto_proveedor(supplier: str, company: str) -> dict[str, Any]:
+	"""Quita la cuenta de gasto por defecto de ``supplier`` para ``company``, preservando su clasificación F-07."""
+	proveedor, empresa = _verificar_acceso_cuenta_gasto(supplier, company)
+
+	doc = frappe.get_doc(DOCTYPE_PROVEEDOR, proveedor, for_update=True)
+	fila_existente = next(
+		(f for f in (doc.get("kf_cuentas_gasto") or []) if f.company == empresa),
+		None,
+	)
+	if fila_existente is None:
+		return {
+			"supplier": proveedor,
+			"company": empresa,
+			"cuenta_gasto": None,
+			"modificada": False,
+		}
+
+	tiene_clasificacion = any(
+		(fila_existente.get(campo) or "").strip()
+		for campo in ("tipo_operacion", "clasificacion", "sector", "tipo_costo_gasto")
+	)
+	if tiene_clasificacion:
+		fila_existente.cuenta_gasto = None
+	else:
+		doc.remove(fila_existente)
+	doc.save(ignore_permissions=True)
+
+	frappe.logger("kontaflow_sv").info(
+		"Cuenta de gasto quitada al proveedor '%s' en '%s' por '%s'.",
+		proveedor,
+		empresa,
+		frappe.session.user,
+	)
+	return {
+		"supplier": proveedor,
+		"company": empresa,
+		"cuenta_gasto": None,
+		"modificada": True,
+	}

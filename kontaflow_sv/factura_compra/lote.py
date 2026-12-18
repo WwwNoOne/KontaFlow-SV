@@ -26,7 +26,7 @@ from kontaflow_sv.factura_compra.reglas import (
 from kontaflow_sv.factura_compra.servicio import crear_factura_compra
 from kontaflow_sv.partida.servicio import calcular_partida_dte
 from kontaflow_sv.periodo.servicio import mensaje_conflicto_concurrente
-from kontaflow_sv.util_lote import limpiar_message_log, validar_acceso_tanda
+from kontaflow_sv.util_lote import limpiar_message_log, validar_acceso_tanda_contabilizacion
 from kontaflow_sv.util_lote import texto_plano as _texto_plano
 
 
@@ -55,7 +55,7 @@ def _resultado_dte(
 
 def _validar_acceso_tanda(dtes_unicos: list[str]) -> dict[str, Any]:
 	"""Verifica rol, lectura y acceso a la empresa de todos los DTE antes de tocar ninguno."""
-	return validar_acceso_tanda(
+	return validar_acceso_tanda_contabilizacion(
 		dtes_unicos,
 		mensaje_sin_permiso=_("Su rol no tiene permiso para aprobar y contabilizar DTE de compra."),
 	)

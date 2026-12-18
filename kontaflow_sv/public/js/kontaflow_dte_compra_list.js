@@ -39,13 +39,17 @@ function escapar_html(valor) {
 	return frappe.utils.escape_html(valor == null ? "" : String(valor));
 }
 
-function usuario_puede_revisar_dte() {
+function usuario_puede_contabilizar_dte() {
 	return (
 		frappe.session.user === "Administrator" ||
 		frappe.user.has_role("Accounts User") ||
 		frappe.user.has_role("Accounts Manager") ||
 		frappe.user.has_role("System Manager")
 	);
+}
+
+function usuario_puede_revisar_dte() {
+	return usuario_puede_contabilizar_dte() || frappe.user.has_role("Auxiliar KontaFlow");
 }
 
 function extraer_mensaje_error_tanda(err, mensaje_respaldo) {
@@ -563,10 +567,13 @@ frappe.listview_settings["KontaFlow DTE Compra"] = {
 		};
 		listview.set_primary_action();
 
-		if (usuario_puede_revisar_dte()) {
+		if (usuario_puede_contabilizar_dte()) {
 			listview.page.add_actions_menu_item(__("Aprobar y contabilizar"), () => {
 				iniciar_aprobacion_lote(listview);
 			});
+		}
+
+		if (usuario_puede_revisar_dte()) {
 			listview.page.add_actions_menu_item(__("Clasificar"), () => {
 				iniciar_clasificacion_lote(listview);
 			});

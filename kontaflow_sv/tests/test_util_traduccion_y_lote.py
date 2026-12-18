@@ -118,6 +118,42 @@ class TestValidarAccesoTanda(unittest.TestCase):
 		params = set(inspect.signature(util_lote.validar_acceso_tanda).parameters)
 		self.assertEqual(params, {"dtes_unicos", "mensaje_sin_permiso"})
 
+	def test_firmas_tanda_venta_y_contabilizacion_son_fijas(self):
+		"""Mutación que detecta: agregar parámetros inyectables (como roles_permitidos) a validar_acceso_tanda_venta o a las variantes de contabilización."""
+		for funcion in (
+			util_lote.validar_acceso_tanda_venta,
+			util_lote.validar_acceso_tanda_contabilizacion,
+			util_lote.validar_acceso_tanda_venta_contabilizacion,
+		):
+			with self.subTest(funcion=funcion.__name__):
+				params = set(inspect.signature(funcion).parameters)
+				self.assertEqual(params, {"dtes_unicos", "mensaje_sin_permiso"})
+
+	def test_contabilizacion_rechaza_auxiliar_kontaflow(self):
+		"""Mutación que detecta: usar ROLES_REVISION en lugar de ROLES_CONTABILIZACION en las variantes de contabilización."""
+		ff = SimpleNamespace(
+			PermissionError=frappe.PermissionError,
+			session=SimpleNamespace(user="auxiliar@example.com"),
+			get_roles=MagicMock(return_value=["Auxiliar KontaFlow"]),
+			has_permission=MagicMock(return_value=True),
+			db=SimpleNamespace(get_value=MagicMock()),
+			throw=MagicMock(
+				side_effect=lambda msg, exc=frappe.ValidationError, **_kw: (_ for _ in ()).throw(exc(msg))
+			),
+		)
+		for funcion in (
+			util_lote.validar_acceso_tanda_contabilizacion,
+			util_lote.validar_acceso_tanda_venta_contabilizacion,
+		):
+			with self.subTest(funcion=funcion.__name__):
+				with (
+					patch.object(util_lote, "frappe", ff),
+					patch.object(util_lote, "_", side_effect=lambda s: s),
+				):
+					with self.assertRaises(frappe.PermissionError):
+						funcion(["DTE-1"], mensaje_sin_permiso="Sin permiso de contabilización.")
+		ff.db.get_value.assert_not_called()
+
 	def test_util_lote_no_traduce_variables(self):
 		"""Mutación que detecta: pasar una variable a _(...) en util_lote.py."""
 		arbol = ast.parse((RAIZ_APP / "util_lote.py").read_text(encoding="utf-8"))

@@ -9,7 +9,7 @@ from frappe.utils import cint, now_datetime
 from kontaflow_sv.bandeja.reglas import (
 	ACCION_CAMBIO_PERIODO,
 	ESTADOS_DTE_TRASLADABLES,
-	ROLES_REVISION,
+	ROLES_CONTABILIZACION,
 	ErrorPermisoDTE,
 	ErrorTransicionDTE,
 	en_plazo_traslado,
@@ -197,7 +197,7 @@ def mover_dte_de_periodo(
 		es_admin = usuario == "Administrator"
 		roles = frappe.get_roles(usuario)
 
-		if not es_admin and not (ROLES_REVISION & set(roles)):
+		if not es_admin and not (ROLES_CONTABILIZACION & set(roles)):
 			frappe.throw(
 				_("Su rol no tiene permiso para trasladar el DTE de período."), frappe.PermissionError
 			)

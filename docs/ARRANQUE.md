@@ -167,7 +167,7 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-14.2 | Claude (planifica) | Pendiente; espera al auditor | Anexos restantes del F-07 (7 y siguientes), F-930 y F-14. **Confirmar antes con el auditor el «anexo 7»**: según la auditoría, en el F-07 es la retención del 1 % efectuada al declarante, y las retenciones de renta van en el F-14, no en el F-07. |
 | KF-26 | Claude (planifica) / Gemini (ejecutor) | Encargo [`KF-26.md`](encargos/KF-26.md), aprobado el 2026-12-18; **publicado, `91d4ff7`**, 2026-12-18 (ver «KF-26 · Entrega y revisión») (fase 4) | **Panel del despacho** (inicio del workspace): una fila por empresa con el estado de su período y contadores (DTE por revisar, con advertencias, facturas sin contabilizar, IVA del mes, anexos listos), cada uno con enlace a su pantalla. Sustituye el «Inicio» provisional de KF-23. |
 | KF-21.3 | Claude (planifica) | Pendiente, sin encargo (fase 4, junto con KF-30) | **Textos de Frappe y ERPNext en «usted»** en las pantallas del recorrido de la demo. La traducción `es` de Frappe tutea (p. ej. «Begin typing for results.» → «Empieza a escribir para ver resultados.» en todo campo de enlace; unas 73 cadenas solo con «Empieza», «Escribe», «Selecciona», «Haz clic» y «Elige»). Se fijan en la sección «Microtexto de interfaz» del glosario las que salgan en el guion, no todas. |
-| KF-29 | Claude (planifica) | Pendiente, sin encargo (fase 4) | **Usuarios y empresas del despacho** sin consola, con **espacio de trabajo cerrado por empresa** (opción B, decidida el 2026-12-18; ver «Empresa de trabajo»): roles Administración del despacho, Contador, Auxiliar y Solo lectura, y matriz usuarios × empresas sobre `User Permission`. Incluye lo que dejó KF-23: el rol solo oculta KontaFlow del selector de apps, pero `default_app` lleva a **todos** los usuarios al inicio de KontaFlow al iniciar sesión (Frappe no lo filtra); decidir si el workspace lleva roles o si cada usuario tiene su propia app por defecto. Incluye lo que dejó KF-09 (decisión del 2026-12-10): en ERPNext los roles de Contabilidad solo **leen** Supplier, así que el contador no puede asignar la cuenta de gasto por empresa (`kf_cuentas_gasto`); hay que darle esa vía al rol Contador. Además (2026-12-10, KF-10.2): Accounts User crea, valida y cancela facturas de compra pero no las elimina; solo Accounts Manager. |
+| KF-29 | Claude (planifica) | Encargo [`KF-29.md`](encargos/KF-29.md) aprobado el 2026-12-18; **29.1 entregada y verificada el 2026-12-18, lista para commit** (ver «KF-29.1 · Entrega y revisión»); dos partes: 29.1 perfiles y usuarios, 29.2 espacio por empresa (fase 4) | **Usuarios y empresas del despacho** sin consola, con **espacio de trabajo cerrado por empresa** (opción B, decidida el 2026-12-18; ver «Empresa de trabajo»): roles Administración del despacho, Contador, Auxiliar y Solo lectura, y matriz usuarios × empresas sobre `User Permission`. Incluye lo que dejó KF-23: el rol solo oculta KontaFlow del selector de apps, pero `default_app` lleva a **todos** los usuarios al inicio de KontaFlow al iniciar sesión (Frappe no lo filtra); decidir si el workspace lleva roles o si cada usuario tiene su propia app por defecto. Incluye lo que dejó KF-09 (decisión del 2026-12-10): en ERPNext los roles de Contabilidad solo **leen** Supplier, así que el contador no puede asignar la cuenta de gasto por empresa (`kf_cuentas_gasto`); hay que darle esa vía al rol Contador. Además (2026-12-10, KF-10.2): Accounts User crea, valida y cancela facturas de compra pero no las elimina; solo Accounts Manager. |
 | KF-30 | Claude (planifica) | Pendiente (fase 4) | **Datos y ensayo de la demo**: una o dos empresas ficticias dadas de alta con la página; al menos 15 DTE de compra (12 aprobados y contabilizados) y 5 de venta cargados por la subida web; libros de compras y de ventas y anexos 1, 2, 3 y 5 descargados; todo cuadrando al centavo y con permisos por empresa. Ensayo completo en `demo.localhost` y guion actualizado (`KF_Workspace/demo/GUION_DEMO.md`). |
 | KF-09 | Gemini (ejecutor) | **Hecha y publicada (2026-12-10, `c4ee068`)**; doble revisión aprobada con menores, suite y navegador OK; ver «KF-09 · Entrega y revisión · 2026-12-10» ([`KF-09.md`](encargos/KF-09.md)). Decisiones del 2026-12-08: el proveedor se crea o empareja **al cargar el DTE**; sin cuenta de gasto en la empresa, se propone **«Gastos por clasificar»** | Proveedores desde el DTE: crear o emparejar el Supplier por NIT/NRC al ingerir, sin duplicados (proveedores compartidos). Cada proveedor tiene, **por empresa**, su cuenta por pagar y su **cuenta de gasto por defecto** (pedido del auditor: «según los proveedores registrados»). |
 | KF-10 | Claude (planifica) | Dividida el 2026-12-01 en KF-10.1 y KF-10.2 | Partida de compra desde el DTE. **Sin IA en la primera versión** (decisión del 2026-12-01): la cuenta del Debe sale de reglas y precedentes (KF-22). |
@@ -266,6 +266,7 @@ Sale de la [auditoría de módulos e interfaces](AUDITORIA_MODULOS_E_INTERFACES.
    - las confirmaciones importantes (declarar, cerrar, contabilizar) nombran la empresa;
    - el filtro no es solo visual: el servidor ya restringe por empresa (`User Permission` y `_tiene_acceso`), y las pantallas nuevas deben respetar la empresa de trabajo también en sus consultas;
    - si algún día una empresa necesita estar totalmente aparte, se puede sacar a su propio sitio.
+   **Decisiones del 2026-12-18 para el encargo:** el espacio es estricto en las pantallas de KontaFlow (el servidor solo devuelve la empresa de trabajo, salvo el panel del despacho), mientras que en las de ERPNext solo se filtra por defecto; el perfil de solo lectura para clientes queda para después de la demo; el color sale de una paleta fija de 8, con asignación automática en el alta; la contraseña inicial se da con un enlace de un solo uso que la administración copia.
 
 **Después de la demo:** KF-14.2 (anexo 7 y siguientes, F-930, F-14), KF-12 (01 y 07 recibidos), KF-22 (sugerencias y atajos), KF-18 (estados financieros), KF-20 (cobros y pagos), KF-19 (inventario), emisión por pasarela y KF-15 (VPS).
 
@@ -372,6 +373,75 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Leer el correo por IMAP o por la API del proveedor (Gmail, Microsoft Graph) **sin descargar** los adjuntos que no interesan: filtrar por tipo y extensión antes de bajar, con límite de tamaño, y comprobar el contenido (un JSON debe parsear; un PDF debe empezar por `%PDF`); nunca abrir ni ejecutar otros archivos.
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
+
+### KF-29.1 · Entrega y revisión · 2026-12-18 · lista para commit
+
+Perfiles y usuarios del despacho, en tres iteraciones de Gemini.
+
+**Iteración 1:**
+- rol «Auxiliar KontaFlow» y tres `Role Profile` (Administración del despacho, Contador y Auxiliar), creados en `after_install` y `after_migrate`; los perfiles se restauran si alguien los cambia a mano;
+- `Custom DocPerm` de solo lectura para el Auxiliar en 12 DocTypes de ERPNext;
+- `ROLES_CONTABILIZACION` separado de `ROLES_REVISION`;
+- página «Usuarios del despacho» con matriz usuarios × empresas y enlace de contraseña de un solo uso;
+- endpoints de cuenta de gasto del proveedor para el Contador.
+
+**Integración:** 5 de 7. Las dos fallas mostraron:
+- **un defecto real anterior:** Frappe aplica los `User Permission` de Company a las filas hijas, así que un Contador limitado a A no podía leer un proveedor con cuenta de gasto en B;
+- **un artefacto del entorno:** `migrate` sin worker deja el `Role Profile` bloqueado.
+
+**Doble revisión, aprobada con cambios y sin bloqueantes.** Las dos coincidieron en el hallazgo principal: el Auxiliar podía escribir en el proveedor con `guardar_en_proveedor`.
+
+**Iteración 2:**
+- `ignore_user_permissions` en `company` de «KontaFlow Proveedor Cuenta», como ERPNext en Party Account;
+- `doc.unlock()` en la prueba;
+- `guardar_en_proveedor` y el traslado de período exigen contabilización;
+- la marca de devolución sigue siendo del Auxiliar, porque es clasificación (decisión del orquestador);
+- `cint` en los valores booleanos y pruebas que faltaban.
+
+El orquestador amplió los tipos de `asignar` y `enabled` en `api.py` y corrigió una transición inválida en una prueba.
+
+**Segunda revisión de Sonnet:** con `ignore_user_permissions`, un usuario limitado a A con escritura en Supplier por otro rol podía editar filas de B desde el formulario.
+
+**Suite de la iteración 2:**
+- 9 pruebas existentes esperaban la lista de roles anterior o vieron fechas `modified` en el futuro (puestas por el orquestador);
+- `test_firma_no_expone_parametros_inyectables` detectó un parámetro nuevo;
+- 1 falla venía de un `.pyc` mutado que dejó `mutar.sh`: una mutación del mismo tamaño aplicada y restaurada en el mismo segundo. Se borraron los `__pycache__` y se corrigió el script.
+
+**Iteración 3:**
+- las pruebas existentes se actualizaron y además exigen que el Auxiliar no escriba ni borre;
+- funciones aparte `validar_acceso_tanda_*_contabilizacion`, sin tocar la firma vigilada;
+- `validar_proveedor_doc` rechaza filas nuevas o modificadas de empresas sin acceso.
+
+El orquestador corrigió la preparación de `test_9`: en v17 hay que vaciar `role_profiles` para que se conserve un rol añadido a mano.
+
+**Verificación:**
+- integración de usuarios 9/9, navegación 4/4 y panel 6/6;
+- suite completa: 152 unitarias, 510 de integración y 843 sin categoría, todas OK;
+- 12 mutaciones detectadas:
+  - Auxiliar con Accounts User;
+  - contabilización con Auxiliar;
+  - `guardar_en_proveedor` sin rol;
+  - degradar al último administrador;
+  - cuenta de gasto sin `only_for`;
+  - sin `ignore_user_permissions` (mutado en la base);
+  - endpoints de usuarios sin `only_for`;
+  - `User Permission` sin `apply_to_all_doctypes`;
+  - traslado con Auxiliar;
+  - formulario sin control de fila nueva o editada;
+  - todas las filas tratadas como sin cambios;
+  - tanda de compras con roles de revisión.
+
+**Recorrido en `demo.localhost`:**
+- Preparación: copia `20261218_173021`, `migrate` y `bench serve`.
+- Un administrador temporal crea desde la pantalla un Contador y un Auxiliar con Carnitas. El diálogo muestra el enlace, «Copiar» y el aviso; la matriz marca Carnitas.
+- Con el enlace, el primer uso fija la contraseña (200) y el segundo da 410.
+- Los dos ven solo Carnitas en el panel, ven KontaFlow en `get_apps`, entran a «Subir DTE de compra» y reciben el rechazo en «Usuarios del despacho».
+- En el período, el Contador ve «Pasar a revisión» y el Auxiliar no ve botones.
+- Al terminar se borraron los tres usuarios, sus permisos y contactos, se limpiaron sus trabajos de la cola (incluidos los `update_all_users` que dejó `migrate`) y se apagó el servidor.
+
+**Observaciones para KF-30:**
+- En desarrollo el enlace sale sin puerto (`http://demo.localhost/update-password?...`), porque Frappe usa el nombre del sitio. En el VPS saldrá con el dominio.
+- El usuario «Administración Demo» de la demo aparece «Sin perfil»: hay que asignarle el perfil Administración al preparar los datos.
 
 ### KF-26 · Entrega y revisión · 2026-12-18 · publicada (`91d4ff7`)
 

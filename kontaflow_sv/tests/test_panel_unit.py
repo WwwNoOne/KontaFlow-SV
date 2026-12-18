@@ -37,7 +37,7 @@ from kontaflow_sv.periodo.reglas import (
 )
 from kontaflow_sv.tests.glosario_es_sv import ruta_raiz_repo
 
-ROLES_ESPERADOS = {"System Manager", "Accounts Manager", "Accounts User"}
+ROLES_ESPERADOS = {"System Manager", "Accounts Manager", "Accounts User", "Auxiliar KontaFlow"}
 
 
 class TestMesesAtrasados(unittest.TestCase):
@@ -247,6 +247,7 @@ class TestConfiguracionNavegacionYJson(unittest.TestCase):
 		)
 
 	def test_json_pagina_panel_despacho(self):
+		"""Mutación que detecta: quitar un rol autorizado (incluido Auxiliar KontaFlow) o adelantar modified en panel_despacho.json."""
 		doc = self._cargar_json("kontaflow_sv/kontaflow_sv/page/panel_despacho/panel_despacho.json")
 		self.assertEqual(doc["doctype"], "Page")
 		self.assertEqual(doc["name"], "panel-despacho")
@@ -270,6 +271,7 @@ class TestConfiguracionNavegacionYJson(unittest.TestCase):
 		self._verificar_modified_no_futuro(doc, "dock/kontaflow_sv/kontaflow_sv.json")
 
 	def test_json_workspace_kontaflow(self):
+		"""Mutación que detecta: quitar el atajo «Panel del despacho», quitar el enlace «Usuarios del despacho» o adelantar modified en el workspace."""
 		doc = self._cargar_json("kontaflow_sv/kontaflow_sv/workspace/kontaflow_sv/kontaflow_sv.json")
 		self.assertNotIn("Cuando haya datos, aquí verá el resumen del período", doc["content"])
 		self.assertIn("Panel del despacho", doc["content"])
@@ -277,6 +279,14 @@ class TestConfiguracionNavegacionYJson(unittest.TestCase):
 		self.assertIn("Panel del despacho", atajos)
 		self.assertEqual(atajos["Panel del despacho"]["type"], "Page")
 		self.assertEqual(atajos["Panel del despacho"]["link_to"], "panel-despacho")
+		enlaces_config = [
+			fila
+			for fila in doc.get("links", [])
+			if fila.get("type") == "Link" and fila.get("label") == "Usuarios del despacho"
+		]
+		self.assertEqual(len(enlaces_config), 1)
+		self.assertEqual(enlaces_config[0].get("link_type"), "Page")
+		self.assertEqual(enlaces_config[0].get("link_to"), "usuarios-despacho")
 		self._verificar_modified_no_futuro(doc, "workspace/kontaflow_sv/kontaflow_sv.json")
 
 	def test_hooks_add_to_apps_screen_apunta_al_panel(self):

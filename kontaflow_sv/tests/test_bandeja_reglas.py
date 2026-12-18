@@ -22,6 +22,7 @@ from kontaflow_sv.bandeja.reglas import (
 	ESTADOS_VALIDOS,
 	MENSAJE_CONFLICTO_CONCURRENTE,
 	PLAZO_MESES_TRASLADO,
+	ROL_AUXILIAR,
 	ErrorPermisoDTE,
 	ErrorTransicionDTE,
 	diferencia_meses,
@@ -241,9 +242,11 @@ class TestBandejaReglas(unittest.TestCase):
 		self.assertEqual(motivo_vuelta, "Se recibió después del cierre")
 		self.assertFalse(fuera_vuelta)
 
-		# Rol no autorizado
-		with self.assertRaises(ErrorPermisoDTE):
-			validar_traslado_periodo(**(base | {"roles_usuario": ["Purchase User"]}))
+		# Roles no autorizados (incluye Auxiliar KontaFlow, que no cambia libros del mes)
+		for rol_rechazado in ("Purchase User", ROL_AUXILIAR):
+			with self.subTest(rol_rechazado=rol_rechazado):
+				with self.assertRaises(ErrorPermisoDTE):
+					validar_traslado_periodo(**(base | {"roles_usuario": [rol_rechazado]}))
 
 		# Estados no trasladables
 		for estado in (ESTADO_DESCARTADO, ESTADO_APROBADO, ESTADO_CONTABILIZADO):

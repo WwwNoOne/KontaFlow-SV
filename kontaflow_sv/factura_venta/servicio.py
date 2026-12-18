@@ -18,7 +18,7 @@ from kontaflow_sv.bandeja.reglas import (
 	ESTADO_CONTABILIZADO,
 	ESTADO_EN_REVISION,
 	ESTADOS_POR_REVISAR,
-	ROLES_REVISION,
+	ROLES_CONTABILIZACION,
 	ErrorTransicionDTE,
 	validar_periodo_editable,
 )
@@ -110,7 +110,7 @@ def crear_factura_venta(dte: str) -> dict[str, Any]:
 		usuario = frappe.session.user
 		es_admin = usuario == "Administrator"
 		roles = frappe.get_roles(usuario)
-		if not es_admin and not (ROLES_REVISION & set(roles)):
+		if not es_admin and not (ROLES_CONTABILIZACION & set(roles)):
 			frappe.throw(
 				_("Su rol no tiene permiso para crear la factura de venta desde el DTE."),
 				frappe.PermissionError,

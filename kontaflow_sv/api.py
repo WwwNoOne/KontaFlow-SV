@@ -133,7 +133,32 @@ from kontaflow_sv.periodo.servicio import (
 	verificar_periodo as _verificar_periodo,
 )
 from kontaflow_sv.proveedores.servicio import (
+	asignar_cuenta_gasto_proveedor as _asignar_cuenta_gasto_proveedor,
+)
+from kontaflow_sv.proveedores.servicio import (
 	cuenta_gasto_proveedor as _cuenta_gasto_proveedor,
+)
+from kontaflow_sv.proveedores.servicio import (
+	quitar_cuenta_gasto_proveedor as _quitar_cuenta_gasto_proveedor,
+)
+from kontaflow_sv.usuarios.reglas import ROL_AUXILIAR
+from kontaflow_sv.usuarios.servicio import (
+	asignar_empresa_usuario as _asignar_empresa_usuario,
+)
+from kontaflow_sv.usuarios.servicio import (
+	cambiar_estado_usuario as _cambiar_estado_usuario,
+)
+from kontaflow_sv.usuarios.servicio import (
+	cambiar_perfil_usuario as _cambiar_perfil_usuario,
+)
+from kontaflow_sv.usuarios.servicio import (
+	crear_usuario_despacho as _crear_usuario_despacho,
+)
+from kontaflow_sv.usuarios.servicio import (
+	generar_enlace_contrasena_usuario as _generar_enlace_contrasena_usuario,
+)
+from kontaflow_sv.usuarios.servicio import (
+	listar_usuarios_despacho as _listar_usuarios_despacho,
 )
 
 
@@ -479,6 +504,22 @@ def cuenta_gasto_proveedor(proveedor: str, company: str) -> dict:
 	return _cuenta_gasto_proveedor(proveedor=proveedor, company=company)
 
 
+@frappe.whitelist(methods=["POST"])
+def asignar_cuenta_gasto_proveedor(supplier: str, company: str, cuenta_gasto: str) -> dict:
+	"""Asigna la cuenta de gasto por defecto del proveedor para una empresa sin abrir escritura sobre Supplier."""
+	return _asignar_cuenta_gasto_proveedor(
+		supplier=supplier,
+		company=company,
+		cuenta_gasto=cuenta_gasto,
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def quitar_cuenta_gasto_proveedor(supplier: str, company: str) -> dict:
+	"""Quita la cuenta de gasto por defecto del proveedor para una empresa."""
+	return _quitar_cuenta_gasto_proveedor(supplier=supplier, company=company)
+
+
 @frappe.whitelist()
 def vista_previa_partida_compra(dte: str) -> dict:
 	"""Devuelve la vista previa de la partida contable propuesta para el DTE de compra indicado."""
@@ -571,7 +612,69 @@ def panel_despacho_impuestos(periodo: str) -> dict:
 	return _panel_despacho_impuestos(periodo=periodo)
 
 
-ROLES_ACCESO_APP: frozenset[str] = frozenset({"System Manager", "Accounts Manager", "Accounts User"})
+@frappe.whitelist()
+def listar_usuarios_despacho() -> dict:
+	"""Devuelve los usuarios del despacho, sus perfiles y la matriz de empresas asignadas."""
+	return _listar_usuarios_despacho()
+
+
+@frappe.whitelist(methods=["POST"])
+def crear_usuario_despacho(
+	first_name: str,
+	last_name: str = "",
+	email: str = "",
+	perfil: str = "",
+	empresas: list | str | None = None,
+) -> dict:
+	"""Crea un usuario del despacho con su perfil, empresas y enlace de contraseña."""
+	return _crear_usuario_despacho(
+		first_name=first_name,
+		last_name=last_name,
+		email=email,
+		perfil=perfil,
+		empresas=empresas,
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def cambiar_perfil_usuario(
+	usuario: str,
+	perfil: str,
+	empresas: list | str | None = None,
+) -> dict:
+	"""Cambia el perfil de rol de un usuario del despacho y ajusta sus empresas."""
+	return _cambiar_perfil_usuario(
+		usuario=usuario,
+		perfil=perfil,
+		empresas=empresas,
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def asignar_empresa_usuario(usuario: str, company: str, asignar: int | bool | str) -> dict:
+	"""Asigna o quita una empresa para un usuario en la matriz del despacho."""
+	return _asignar_empresa_usuario(
+		usuario=usuario,
+		company=company,
+		asignar=asignar,
+	)
+
+
+@frappe.whitelist(methods=["POST"])
+def cambiar_estado_usuario(usuario: str, enabled: int | bool | str) -> dict:
+	"""Activa o desactiva un usuario del despacho."""
+	return _cambiar_estado_usuario(usuario=usuario, enabled=enabled)
+
+
+@frappe.whitelist(methods=["POST"])
+def generar_enlace_contrasena_usuario(usuario: str) -> dict:
+	"""Genera un nuevo enlace de un solo uso para que el usuario cree o restablezca su contraseña."""
+	return _generar_enlace_contrasena_usuario(usuario=usuario)
+
+
+ROLES_ACCESO_APP: frozenset[str] = frozenset(
+	{ROL_AUXILIAR, "System Manager", "Accounts Manager", "Accounts User"}
+)
 
 
 def tiene_acceso_app() -> bool:

@@ -1,0 +1,67 @@
+.kf-usuarios-contenedor {
+	padding: 16px 0 32px;
+}
+
+.kf-usuarios-seccion {
+	background: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+	padding: 16px;
+	margin-bottom: 20px;
+}
+
+.kf-usuarios-seccion-titulo {
+	font-size: var(--text-lg);
+	font-weight: 600;
+	margin: 0 0 4px;
+}
+
+.kf-usuarios-seccion-subtitulo {
+	color: var(--text-muted);
+	font-size: var(--text-sm);
+	margin: 0 0 12px;
+}
+
+.kf-usuarios-tabla-envoltura {
+	overflow-x: auto;
+}
+
+.kf-usuarios-tabla th,
+.kf-usuarios-tabla td {
+	vertical-align: middle;
+}
+
+.kf-usuarios-acciones {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.kf-matriz-tabla th.kf-matriz-col-empresa,
+.kf-matriz-tabla td.kf-matriz-celda {
+	text-align: center;
+	min-width: 110px;
+}
+
+.kf-matriz-tabla td.kf-matriz-todas {
+	text-align: center;
+	color: var(--text-muted);
+	font-style: italic;
+}
+
+.kf-matriz-check {
+	width: 16px;
+	height: 16px;
+	cursor: pointer;
+}
+
+.kf-enlace-caja {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+}
+
+.kf-enlace-caja input {
+	font-family: var(--font-stack-monospace, monospace);
+	font-size: var(--text-sm);
+}

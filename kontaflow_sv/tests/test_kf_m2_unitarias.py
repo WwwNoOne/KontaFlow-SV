@@ -261,7 +261,7 @@ class TestDocTypesPeriodoYDTEUnitarias(unittest.TestCase):
 		self.assertLessEqual(modified, datetime.datetime.now())
 
 	def test_kontaflow_dte_compra_tipo_dte_es_select_con_los_cuatro_tipos_de_ingesta(self):
-		"""Mutación que detecta: dejar tipo_dte como Data, omitir un tipo aceptado o fecha futura."""
+		"""Mutación que detecta: dejar tipo_dte como Data, omitir un tipo aceptado, alterar permisos del DocType (p. ej. quitar Auxiliar KontaFlow o darle write/delete) o usar fecha futura."""
 		ruta = RAIZ_APP / "kontaflow_sv" / "doctype" / "kontaflow_dte_compra" / "kontaflow_dte_compra.json"
 		meta = json.loads(ruta.read_text(encoding="utf-8"))
 		por_campo = {f["fieldname"]: f for f in meta["fields"]}
@@ -272,6 +272,22 @@ class TestDocTypesPeriodoYDTEUnitarias(unittest.TestCase):
 		opciones = [op for op in (campo_tipo.get("options") or "").splitlines() if op]
 		self.assertEqual(opciones, ["03", "05", "06", "14"])
 		self.assertEqual(set(opciones), set(_PERFILES_POR_TIPO.keys()))
+
+		permisos = {p["role"]: p for p in meta["permissions"]}
+		self.assertEqual(
+			set(permisos),
+			{"Accounts Manager", "Accounts User", "Auxiliar KontaFlow", "System Manager"},
+		)
+		for rol in ("Accounts Manager", "Accounts User", "Auxiliar KontaFlow"):
+			self.assertEqual(permisos[rol].get("read"), 1)
+			self.assertEqual(permisos[rol].get("create"), 1)
+			self.assertEqual(permisos[rol].get("report"), 1)
+			self.assertEqual(permisos[rol].get("export"), 1)
+			self.assertEqual(permisos[rol].get("print"), 1)
+			self.assertFalse(permisos[rol].get("write"))
+			self.assertFalse(permisos[rol].get("delete"))
+		self.assertEqual(permisos["System Manager"].get("read"), 1)
+		self.assertFalse(permisos["System Manager"].get("delete"))
 
 		modified = datetime.datetime.strptime(meta["modified"], "%Y-%m-%d %H:%M:%S.%f")
 		self.assertLessEqual(modified, datetime.datetime.now())

@@ -347,6 +347,7 @@ class TestArchivosNavegacion(unittest.TestCase):
 		self.assertTrue(encontrado_ws, "Falta el enlace «Subir DTE de compra» en el Workspace")
 
 	def test_pagina_subir_dte_compra_tiene_json_roles_y_fechas_validas(self):
+		"""Mutación que detecta: quitar un rol autorizado (incluido Auxiliar KontaFlow) o adelantar ``modified`` en ``subir_dte_compra.json``."""
 		ruta_pagina = RAIZ_APP / "kontaflow_sv" / "page" / "subir_dte_compra" / "subir_dte_compra.json"
 		self.assertTrue(ruta_pagina.is_file(), f"No existe {ruta_pagina}")
 		pagina = _cargar_json(ruta_pagina)
@@ -357,7 +358,7 @@ class TestArchivosNavegacion(unittest.TestCase):
 		self.assertEqual(pagina.get("standard"), "Yes")
 
 		roles = {r.get("role") for r in pagina.get("roles", [])}
-		self.assertEqual(roles, {"Accounts User", "Accounts Manager", "System Manager"})
+		self.assertEqual(roles, {"Accounts User", "Accounts Manager", "System Manager", "Auxiliar KontaFlow"})
 
 		hoy = date.today()
 		for campo in ("modified", "creation"):
@@ -404,7 +405,7 @@ class TestArchivosNavegacion(unittest.TestCase):
 			)
 
 	def test_pagina_subir_dte_venta_tiene_json_roles_y_fechas_validas(self):
-		"""Mutación: quitar un rol o adelantar ``modified`` en ``subir_dte_venta.json`` hace fallar esta prueba."""
+		"""Mutación que detecta: quitar un rol autorizado (incluido Auxiliar KontaFlow) o adelantar ``modified`` en ``subir_dte_venta.json``."""
 		ruta_pagina = RAIZ_APP / "kontaflow_sv" / "page" / "subir_dte_venta" / "subir_dte_venta.json"
 		self.assertTrue(ruta_pagina.is_file(), f"No existe {ruta_pagina}")
 		pagina = _cargar_json(ruta_pagina)
@@ -415,7 +416,7 @@ class TestArchivosNavegacion(unittest.TestCase):
 		self.assertEqual(pagina.get("standard"), "Yes")
 
 		roles = {r.get("role") for r in pagina.get("roles", [])}
-		self.assertEqual(roles, {"Accounts User", "Accounts Manager", "System Manager"})
+		self.assertEqual(roles, {"Accounts User", "Accounts Manager", "System Manager", "Auxiliar KontaFlow"})
 
 		hoy = date.today()
 		for campo in ("modified", "creation"):

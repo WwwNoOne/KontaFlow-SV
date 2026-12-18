@@ -34,8 +34,12 @@ function usuario_es_gestor_dte_venta() {
 	);
 }
 
-function usuario_puede_revisar_dte_venta() {
+function usuario_puede_contabilizar_dte_venta() {
 	return usuario_es_gestor_dte_venta() || frappe.user.has_role("Accounts User");
+}
+
+function usuario_puede_revisar_dte_venta() {
+	return usuario_puede_contabilizar_dte_venta() || frappe.user.has_role("Auxiliar KontaFlow");
 }
 
 function ejecutar_cambio_estado_dte_venta(frm, nuevo_estado, motivo) {
@@ -262,9 +266,10 @@ function agregar_acciones_lectura_venta(frm) {
 function agregar_acciones_flujo_venta(frm, seq, dte_actual) {
 	const estado = frm.doc.estado;
 	const gestor = usuario_es_gestor_dte_venta();
+	const contabilizador = usuario_puede_contabilizar_dte_venta();
 	const revisor = usuario_puede_revisar_dte_venta();
 
-	if (revisor && !frm.doc.factura_venta && ESTADOS_DTE_VENTA_TRASLADABLES.includes(estado)) {
+	if (contabilizador && !frm.doc.factura_venta && ESTADOS_DTE_VENTA_TRASLADABLES.includes(estado)) {
 		frm.add_custom_button(__("Crear factura de venta"), () => {
 			crear_factura_venta_dte(frm);
 		});
@@ -346,7 +351,9 @@ function agregar_acciones_flujo_venta(frm, seq, dte_actual) {
 				})
 				.catch(() => {});
 		}
+	}
 
+	if (contabilizador && ESTADOS_DTE_VENTA_TRASLADABLES.includes(estado)) {
 		frappe.call({
 			method: "kontaflow_sv.api.periodos_destino_dte_venta",
 			type: "GET",

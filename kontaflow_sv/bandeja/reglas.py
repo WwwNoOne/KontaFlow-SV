@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from kontaflow_sv.periodo.reglas import ESTADOS_ADMITEN_DTE, ESTADOS_BLOQUEAN_DTE, validar_anio_mes
+from kontaflow_sv.usuarios.reglas import ROL_AUXILIAR
 
 ESTADO_RECIBIDO = "Recibido"
 ESTADO_EN_REVISION = "En revisión"
@@ -37,7 +38,10 @@ ACCION_FACTURA_ELIMINADA = "Factura eliminada"
 ACCION_DEVOLUCION_MARCADA = "Devolución marcada"
 ACCION_DEVOLUCION_DESMARCADA = "Devolución desmarcada"
 
-ROLES_REVISION: frozenset[str] = frozenset({"Accounts User", "Accounts Manager", "System Manager"})
+ROLES_REVISION: frozenset[str] = frozenset(
+	{ROL_AUXILIAR, "Accounts User", "Accounts Manager", "System Manager"}
+)
+ROLES_CONTABILIZACION: frozenset[str] = frozenset({"Accounts User", "Accounts Manager", "System Manager"})
 ROLES_GESTION: frozenset[str] = frozenset({"Accounts Manager", "System Manager"})
 
 # Plazo máximo en meses desde el mes de emisión; debe confirmarlo el auditor (art. 64 de la Ley de IVA).
@@ -187,7 +191,7 @@ def validar_traslado_periodo(
 	motivo: str = "",
 ) -> tuple[str, bool]:
 	"""Valida las reglas puras del traslado de período y devuelve ``(motivo_limpio, fuera_de_periodo)``."""
-	if not es_admin and not (ROLES_REVISION & set(roles_usuario)):
+	if not es_admin and not (ROLES_CONTABILIZACION & set(roles_usuario)):
 		raise ErrorPermisoDTE("Su rol no tiene permiso para trasladar el DTE de período.")
 
 	if estado_dte not in ESTADOS_DTE_TRASLADABLES:

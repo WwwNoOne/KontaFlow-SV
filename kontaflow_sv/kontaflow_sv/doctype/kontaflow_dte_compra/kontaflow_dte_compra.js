@@ -38,7 +38,7 @@ function abrir_dialogo_clasificar(frm) {
 	const dialogo = new frappe.ui.Dialog({
 		title: __("Clasificar compra para los anexos"),
 		fields: clasif_ui.campos_dialogo({
-			con_casilla_proveedor: tiene_proveedor,
+			con_casilla_proveedor: tiene_proveedor && usuario_puede_contabilizar_dte(),
 			valores: {
 				tipo_operacion: frm.doc.clasif_tipo_operacion || "",
 				clasificacion: frm.doc.clasif_clasificacion || "",
@@ -92,8 +92,12 @@ function usuario_es_gestor_dte() {
 	);
 }
 
-function usuario_puede_revisar_dte() {
+function usuario_puede_contabilizar_dte() {
 	return usuario_es_gestor_dte() || frappe.user.has_role("Accounts User");
+}
+
+function usuario_puede_revisar_dte() {
+	return usuario_puede_contabilizar_dte() || frappe.user.has_role("Auxiliar KontaFlow");
 }
 
 function ejecutar_cambio_estado_dte(frm, nuevo_estado, motivo) {
@@ -300,6 +304,7 @@ function agregar_acciones_lectura(frm) {
 function agregar_acciones_flujo(frm, seq, dte_actual) {
 	const estado = frm.doc.estado;
 	const gestor = usuario_es_gestor_dte();
+	const contabilizador = usuario_puede_contabilizar_dte();
 	const revisor = usuario_puede_revisar_dte();
 
 	if (revisor && estado !== "Descartado") {
@@ -308,7 +313,7 @@ function agregar_acciones_flujo(frm, seq, dte_actual) {
 		});
 	}
 
-	if (revisor && !frm.doc.factura_compra && ESTADOS_DTE_TRASLADABLES.includes(estado)) {
+	if (contabilizador && !frm.doc.factura_compra && ESTADOS_DTE_TRASLADABLES.includes(estado)) {
 		frm.add_custom_button(__("Crear factura de compra"), () => {
 			crear_factura_compra_dte(frm);
 		});
@@ -363,7 +368,7 @@ function agregar_acciones_flujo(frm, seq, dte_actual) {
 		});
 	}
 
-	if (revisor && ESTADOS_DTE_TRASLADABLES.includes(estado)) {
+	if (contabilizador && ESTADOS_DTE_TRASLADABLES.includes(estado)) {
 		frappe.call({
 			method: "kontaflow_sv.api.periodos_destino_dte",
 			type: "GET",

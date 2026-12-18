@@ -135,6 +135,7 @@ after_install = [
 	"kontaflow_sv.clasificacion.servicio.instalar_campos_clasificacion",
 	"kontaflow_sv.anexos_f07.servicio.instalar_campos_anexos_f07",
 	"kontaflow_sv.configuracion.idioma_es_sv.instalar_idioma_es_sv",
+	"kontaflow_sv.usuarios.instalacion.instalar_perfiles_y_roles",
 ]
 after_migrate = [
 	"kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos",
@@ -150,6 +151,7 @@ after_migrate = [
 	"kontaflow_sv.clasificacion.servicio.instalar_campos_clasificacion",
 	"kontaflow_sv.anexos_f07.servicio.instalar_campos_anexos_f07",
 	"kontaflow_sv.configuracion.idioma_es_sv.instalar_idioma_es_sv",
+	"kontaflow_sv.usuarios.instalacion.instalar_perfiles_y_roles",
 ]
 
 # Uninstallation

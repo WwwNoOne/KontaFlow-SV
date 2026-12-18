@@ -9,7 +9,7 @@ from typing import Any
 import frappe
 from frappe import _
 
-from kontaflow_sv.bandeja.reglas import ROLES_REVISION
+from kontaflow_sv.bandeja.reglas import ROLES_CONTABILIZACION, ROLES_REVISION
 from kontaflow_sv.ingesta.dte_venta import DOCTYPE_DTE_VENTA
 from kontaflow_sv.ingesta.servicio import _tiene_acceso
 
@@ -51,6 +51,7 @@ def _validar_acceso_tanda_doctype(
 	*,
 	doctype: str,
 	mensaje_sin_permiso: str | None = None,
+	roles_permitidos: frozenset[str] = ROLES_REVISION,
 ) -> dict[str, Any]:
 	"""Verifica rol, lectura y acceso a la empresa de todos los DTE del DocType indicado."""
 	if doctype not in _CAMPOS_CABECERA_POR_DOCTYPE:
@@ -59,7 +60,7 @@ def _validar_acceso_tanda_doctype(
 	usuario = frappe.session.user
 	es_admin = usuario == "Administrator"
 	roles = frappe.get_roles(usuario)
-	if not es_admin and not (ROLES_REVISION & set(roles)):
+	if not es_admin and not (roles_permitidos & set(roles)):
 		mensaje_defecto = (
 			_("Su rol no tiene permiso para ejecutar esta acción sobre los DTE de venta.")
 			if doctype == DOCTYPE_DTE_VENTA
@@ -96,7 +97,7 @@ def validar_acceso_tanda(
 	*,
 	mensaje_sin_permiso: str | None = None,
 ) -> dict[str, Any]:
-	"""Verifica rol, lectura y acceso a la empresa de todos los DTE de compra antes de tocar ninguno.
+	"""Verifica rol de revisión, lectura y acceso a la empresa de todos los DTE de compra antes de tocar ninguno.
 
 	``mensaje_sin_permiso`` debe llegar ya traducido desde el llamador (con un literal en ``_()``).
 	"""
@@ -104,6 +105,7 @@ def validar_acceso_tanda(
 		dtes_unicos,
 		doctype=DOCTYPE_DTE_COMPRA,
 		mensaje_sin_permiso=mensaje_sin_permiso,
+		roles_permitidos=ROLES_REVISION,
 	)
 
 
@@ -112,9 +114,38 @@ def validar_acceso_tanda_venta(
 	*,
 	mensaje_sin_permiso: str | None = None,
 ) -> dict[str, Any]:
-	"""Verifica rol, lectura y acceso a la empresa de todos los DTE de venta antes de tocar ninguno."""
+	"""Verifica rol de revisión, lectura y acceso a la empresa de todos los DTE de venta antes de tocar ninguno."""
 	return _validar_acceso_tanda_doctype(
 		dtes_unicos,
 		doctype=DOCTYPE_DTE_VENTA,
 		mensaje_sin_permiso=mensaje_sin_permiso,
+		roles_permitidos=ROLES_REVISION,
+	)
+
+
+def validar_acceso_tanda_contabilizacion(
+	dtes_unicos: list[str],
+	*,
+	mensaje_sin_permiso: str | None = None,
+) -> dict[str, Any]:
+	"""Verifica rol de contabilización, lectura y acceso a la empresa de todos los DTE de compra."""
+	return _validar_acceso_tanda_doctype(
+		dtes_unicos,
+		doctype=DOCTYPE_DTE_COMPRA,
+		mensaje_sin_permiso=mensaje_sin_permiso,
+		roles_permitidos=ROLES_CONTABILIZACION,
+	)
+
+
+def validar_acceso_tanda_venta_contabilizacion(
+	dtes_unicos: list[str],
+	*,
+	mensaje_sin_permiso: str | None = None,
+) -> dict[str, Any]:
+	"""Verifica rol de contabilización, lectura y acceso a la empresa de todos los DTE de venta."""
+	return _validar_acceso_tanda_doctype(
+		dtes_unicos,
+		doctype=DOCTYPE_DTE_VENTA,
+		mensaje_sin_permiso=mensaje_sin_permiso,
+		roles_permitidos=ROLES_CONTABILIZACION,
 	)

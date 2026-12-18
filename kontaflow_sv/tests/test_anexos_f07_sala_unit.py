@@ -319,7 +319,7 @@ class TestDocTypesSalaImpuestos(unittest.TestCase):
 	"""Verifica la definición JSON del DocType nuevo y los campos nuevos del período."""
 
 	def test_descarga_anexo_json_fechas_y_permisos(self):
-		"""Mutación que detecta: dar permiso de escritura/creación en Descarga Anexo o borrado a roles no autorizados."""
+		"""Mutación que detecta: quitar Auxiliar KontaFlow, omitir read/report/export/print o dar create/write/delete a roles no autorizados en Descarga Anexo."""
 		hoy = date.today()
 		data = json.loads(RUTA_DT_DESCARGA.read_text(encoding="utf-8"))
 		for campo in ("creation", "modified"):
@@ -327,9 +327,15 @@ class TestDocTypesSalaImpuestos(unittest.TestCase):
 			self.assertLessEqual(fecha, hoy)
 
 		permisos = {p["role"]: p for p in data["permissions"]}
-		self.assertEqual(set(permisos), {"Accounts User", "Accounts Manager", "System Manager"})
+		self.assertEqual(
+			set(permisos),
+			{"Accounts User", "Auxiliar KontaFlow", "Accounts Manager", "System Manager"},
+		)
 		for rol, p in permisos.items():
 			self.assertEqual(p.get("read"), 1)
+			self.assertEqual(p.get("report"), 1)
+			self.assertEqual(p.get("export"), 1)
+			self.assertEqual(p.get("print"), 1)
 			self.assertFalse(p.get("create"), f"{rol} no debe crear registros manualmente")
 			self.assertFalse(p.get("write"), f"{rol} no debe editar registros")
 			if rol == "System Manager":

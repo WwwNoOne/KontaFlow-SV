@@ -309,12 +309,20 @@ class TestDefinicionDocTypesPeriodo(unittest.TestCase):
 				self.assertLessEqual(fecha, hoy, f"{ruta.name} tiene {campo} futuro: {data[campo]}")
 
 	def test_json_periodo_tiene_permisos_esperados(self):
+		"""Mutación que detecta: quitar un rol (incluido Auxiliar KontaFlow) o dar create/write/delete a roles no autorizados en KontaFlow Periodo."""
 		periodo = json.loads(RUTA_DT_PERIODO.read_text(encoding="utf-8"))
 		permisos = {p["role"]: p for p in periodo["permissions"]}
-		self.assertEqual(set(permisos), {"Accounts User", "Accounts Manager", "System Manager"})
-		self.assertEqual(permisos["Accounts User"].get("read"), 1)
-		self.assertFalse(permisos["Accounts User"].get("create"))
-		self.assertFalse(permisos["Accounts User"].get("write"))
+		self.assertEqual(
+			set(permisos),
+			{"Accounts User", "Auxiliar KontaFlow", "Accounts Manager", "System Manager"},
+		)
+		for rol_lectura in ("Accounts User", "Auxiliar KontaFlow"):
+			self.assertEqual(permisos[rol_lectura].get("read"), 1)
+			self.assertEqual(permisos[rol_lectura].get("report"), 1)
+			self.assertEqual(permisos[rol_lectura].get("export"), 1)
+			self.assertEqual(permisos[rol_lectura].get("print"), 1)
+			self.assertFalse(permisos[rol_lectura].get("create"))
+			self.assertFalse(permisos[rol_lectura].get("write"))
 		self.assertEqual(permisos["Accounts Manager"].get("read"), 1)
 		self.assertEqual(permisos["Accounts Manager"].get("create"), 1)
 		self.assertFalse(permisos["Accounts Manager"].get("write"))
