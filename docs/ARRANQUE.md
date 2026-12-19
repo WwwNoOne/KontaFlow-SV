@@ -8,7 +8,51 @@ Lee primero el [contexto actual](CONTEXTO_ACTUAL.md). Los encargos al ejecutor e
 - Los worktrees siguen en `~/.claudette/workspaces/KontaFlow-SV/`. El bench (`~/frappe-kf/kf-bench`) carga la app desde `vivid-delphinium` (rama `claudette/kf-04-2-docs-review`, mismo código que `main`) mediante un symlink y `kontaflow_sv.pth`. Para que el bench use esta carpeta hay que actualizar ambos y verificarlo con `env/bin/python -c 'import kontaflow_sv;print(kontaflow_sv.__file__)'`. Es un cambio compartido y requiere autorización.
 - Roles vigentes (los de [AGENTS.md](../AGENTS.md), aún sin commitear en `main`): Claude orquesta y planifica, Codex implementa y un revisor de solo lectura audita. KF-01 a KF-04.2 se hicieron con el esquema anterior (Claude implementaba y Codex revisaba).
 
-## Pendiente para la próxima sesión (después del 2026-12-17)
+## Pendiente para la próxima sesión (después del 2026-12-18)
+
+Estado al cerrar la sesión del 2026-12-18. Todo publicado en `origin/main` (KF-29.1 en `1067f09` y su anotación en el tablero). El árbol de trabajo está limpio, salvo `docs/VISION_SISTEMA_E_IA.md`, que sigue fuera a propósito.
+
+**Terminado en la sesión del 2026-12-18.** Cada entrega pasó por encargo, Gemini, doble revisión, suite completa, mutaciones, restos y recorrido en la demo.
+- **KF-14.1 parte 1**, anexos 1, 2, 3 y 5 del F-07 (`1ffb69e`). Decisiones de ese día:
+  - anexo 3, columna O, sin IVA;
+  - anexo 1, columna P, sin IVA;
+  - CSV con nombre corto `F07_A{n}_AAAAMM.csv`.
+- **KF-14.1 parte 2a**, sala de impuestos en el servidor (`9f345b2`).
+- **Consulta al auditor sobre meses atrasados y cierres** (`aef28e7`). Bloquea la parte 2b.
+- **KF-26**, panel del despacho (`91d4ff7`). Es el nuevo inicio de KontaFlow.
+- **Decisión de la opción B para KF-29:** un solo sitio y cada empresa con su espacio cerrado. Encargo `KF-29.md`, aprobado.
+- **KF-29.1**, perfiles y usuarios del despacho (`1067f09`).
+
+**Siguiente:**
+1. **KF-29.2, espacio de trabajo por empresa** (encargo §6 a §10, ya decidido). Primero hay que precisarlo, porque el encargo dice que se detalla al publicar la 29.1; después se le pasa a Gemini. Contenido:
+   - empresa de trabajo por usuario (`kf_empresa_trabajo`);
+   - franja fija con el color de la empresa, de una paleta de 8;
+   - cierre estricto en las pantallas de KontaFlow (`permission_query_conditions` y `has_permission`), salvo el panel del despacho;
+   - los enlaces del panel cambian la empresa de trabajo;
+   - las confirmaciones nombran la empresa.
+
+   Puntos a resolver al precisarlo:
+   - cómo convive el cierre estricto con las pruebas existentes cuando no hay empresa de trabajo (el encargo dice que se comporta como hoy);
+   - el `Custom DocPerm` y el rol Auxiliar en las listas filtradas.
+2. **KF-30, datos y ensayo de la demo.** Anotado de KF-29.1:
+   - el usuario «Administración Demo» de `demo.localhost` no tiene perfil: asignarle Administración;
+   - crear un Contador y un Auxiliar de ejemplo;
+   - en desarrollo el enlace de contraseña sale sin puerto.
+3. **KF-21.3**, textos de Frappe en «usted». Notas en la fase 4 del «Plan hacia la próxima demo».
+4. **Esperan al auditor:**
+   - KF-14.1 parte 2b y posibles cambios a la 2a ([`CONSULTA_AUDITOR_MESES_ATRASADOS.md`](CONSULTA_AUDITOR_MESES_ATRASADOS.md), siete preguntas);
+   - KF-14.2;
+   - las demás preguntas de la lista «Preguntas para el auditor».
+
+**Trampas aprendidas el 2026-12-18** (detalle en la memoria del orquestador):
+- el script de mutaciones dejaba `.pyc` mutados cuando la mutación tenía el mismo tamaño; ya está corregido, y si una prueba falla sin motivo tras mutar hay que borrar los `__pycache__`;
+- las fechas `modified` de los JSON nunca pueden quedar en el futuro;
+- un `Role Profile` guardado queda bloqueado hasta 3 horas si no hay worker;
+- Frappe aplica los `User Permission` a las filas hijas;
+- en v17 los perfiles están en la tabla `role_profiles`;
+- el recorrido en el navegador se hace con el Playwright de Node de la caché de `npx`.
+
+## Pendiente de la sesión del 2026-12-17 (histórico, superado el 2026-12-18)
 
 Estado al cerrar la sesión del 2026-12-17. Publicado en `origin/main` hasta `3cf0151`. **Sin commit en el árbol de trabajo:** la parte 1 de KF-14.1 (entregada por Gemini, en revisión) y estos cambios del tablero y del encargo; `docs/VISION_SISTEMA_E_IA.md` sigue fuera a propósito.
 
@@ -167,7 +211,7 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-14.2 | Claude (planifica) | Pendiente; espera al auditor | Anexos restantes del F-07 (7 y siguientes), F-930 y F-14. **Confirmar antes con el auditor el «anexo 7»**: según la auditoría, en el F-07 es la retención del 1 % efectuada al declarante, y las retenciones de renta van en el F-14, no en el F-07. |
 | KF-26 | Claude (planifica) / Gemini (ejecutor) | Encargo [`KF-26.md`](encargos/KF-26.md), aprobado el 2026-12-18; **publicado, `91d4ff7`**, 2026-12-18 (ver «KF-26 · Entrega y revisión») (fase 4) | **Panel del despacho** (inicio del workspace): una fila por empresa con el estado de su período y contadores (DTE por revisar, con advertencias, facturas sin contabilizar, IVA del mes, anexos listos), cada uno con enlace a su pantalla. Sustituye el «Inicio» provisional de KF-23. |
 | KF-21.3 | Claude (planifica) | Pendiente, sin encargo (fase 4, junto con KF-30) | **Textos de Frappe y ERPNext en «usted»** en las pantallas del recorrido de la demo. La traducción `es` de Frappe tutea (p. ej. «Begin typing for results.» → «Empieza a escribir para ver resultados.» en todo campo de enlace; unas 73 cadenas solo con «Empieza», «Escribe», «Selecciona», «Haz clic» y «Elige»). Se fijan en la sección «Microtexto de interfaz» del glosario las que salgan en el guion, no todas. |
-| KF-29 | Claude (planifica) | Encargo [`KF-29.md`](encargos/KF-29.md) aprobado el 2026-12-18; **29.1 entregada y verificada el 2026-12-18, lista para commit** (ver «KF-29.1 · Entrega y revisión»); dos partes: 29.1 perfiles y usuarios, 29.2 espacio por empresa (fase 4) | **Usuarios y empresas del despacho** sin consola, con **espacio de trabajo cerrado por empresa** (opción B, decidida el 2026-12-18; ver «Empresa de trabajo»): roles Administración del despacho, Contador, Auxiliar y Solo lectura, y matriz usuarios × empresas sobre `User Permission`. Incluye lo que dejó KF-23: el rol solo oculta KontaFlow del selector de apps, pero `default_app` lleva a **todos** los usuarios al inicio de KontaFlow al iniciar sesión (Frappe no lo filtra); decidir si el workspace lleva roles o si cada usuario tiene su propia app por defecto. Incluye lo que dejó KF-09 (decisión del 2026-12-10): en ERPNext los roles de Contabilidad solo **leen** Supplier, así que el contador no puede asignar la cuenta de gasto por empresa (`kf_cuentas_gasto`); hay que darle esa vía al rol Contador. Además (2026-12-10, KF-10.2): Accounts User crea, valida y cancela facturas de compra pero no las elimina; solo Accounts Manager. |
+| KF-29 | Claude (planifica) | Encargo [`KF-29.md`](encargos/KF-29.md) aprobado el 2026-12-18; **29.1 publicada, `1067f09`**, 2026-12-18 (ver «KF-29.1 · Entrega y revisión»); dos partes: 29.1 perfiles y usuarios, 29.2 espacio por empresa (fase 4) | **Usuarios y empresas del despacho** sin consola, con **espacio de trabajo cerrado por empresa** (opción B, decidida el 2026-12-18; ver «Empresa de trabajo»): roles Administración del despacho, Contador, Auxiliar y Solo lectura, y matriz usuarios × empresas sobre `User Permission`. Incluye lo que dejó KF-23: el rol solo oculta KontaFlow del selector de apps, pero `default_app` lleva a **todos** los usuarios al inicio de KontaFlow al iniciar sesión (Frappe no lo filtra); decidir si el workspace lleva roles o si cada usuario tiene su propia app por defecto. Incluye lo que dejó KF-09 (decisión del 2026-12-10): en ERPNext los roles de Contabilidad solo **leen** Supplier, así que el contador no puede asignar la cuenta de gasto por empresa (`kf_cuentas_gasto`); hay que darle esa vía al rol Contador. Además (2026-12-10, KF-10.2): Accounts User crea, valida y cancela facturas de compra pero no las elimina; solo Accounts Manager. |
 | KF-30 | Claude (planifica) | Pendiente (fase 4) | **Datos y ensayo de la demo**: una o dos empresas ficticias dadas de alta con la página; al menos 15 DTE de compra (12 aprobados y contabilizados) y 5 de venta cargados por la subida web; libros de compras y de ventas y anexos 1, 2, 3 y 5 descargados; todo cuadrando al centavo y con permisos por empresa. Ensayo completo en `demo.localhost` y guion actualizado (`KF_Workspace/demo/GUION_DEMO.md`). |
 | KF-09 | Gemini (ejecutor) | **Hecha y publicada (2026-12-10, `c4ee068`)**; doble revisión aprobada con menores, suite y navegador OK; ver «KF-09 · Entrega y revisión · 2026-12-10» ([`KF-09.md`](encargos/KF-09.md)). Decisiones del 2026-12-08: el proveedor se crea o empareja **al cargar el DTE**; sin cuenta de gasto en la empresa, se propone **«Gastos por clasificar»** | Proveedores desde el DTE: crear o emparejar el Supplier por NIT/NRC al ingerir, sin duplicados (proveedores compartidos). Cada proveedor tiene, **por empresa**, su cuenta por pagar y su **cuenta de gasto por defecto** (pedido del auditor: «según los proveedores registrados»). |
 | KF-10 | Claude (planifica) | Dividida el 2026-12-01 en KF-10.1 y KF-10.2 | Partida de compra desde el DTE. **Sin IA en la primera versión** (decisión del 2026-12-01): la cuenta del Debe sale de reglas y precedentes (KF-22). |
@@ -374,7 +418,7 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
 
-### KF-29.1 · Entrega y revisión · 2026-12-18 · lista para commit
+### KF-29.1 · Entrega y revisión · 2026-12-18 · publicada (`1067f09`)
 
 Perfiles y usuarios del despacho, en tres iteraciones de Gemini.
 
