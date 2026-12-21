@@ -24,16 +24,20 @@ Estado al cerrar la sesión del 2026-12-18. Todo publicado en `origin/main` (KF-
 - **KF-29.1**, perfiles y usuarios del despacho (`1067f09`).
 
 **Siguiente:**
-1. **KF-29.2, espacio de trabajo por empresa** (encargo §6 a §10, ya decidido). Primero hay que precisarlo, porque el encargo dice que se detalla al publicar la 29.1; después se le pasa a Gemini. Contenido:
+1. **KF-29.2, espacio de trabajo por empresa** (encargo §6 a §10). **Precisada el 2026-12-21**; lista para pasársela a Gemini. Decisiones de ese día:
+   - la franja muestra solo la empresa y su color; el «mes de trabajo» espera la respuesta del auditor sobre meses atrasados, pero el código queda preparado (`contexto_trabajo` con la clave `periodo` reservada, franja por segmentos, default `kf_periodo_trabajo` reservado);
+   - el control es una función aparte (`verificar_empresa_trabajo`) y `_tiene_acceso` no se toca, porque la usa la validación del proveedor, que es compartido;
+   - sin empresa de trabajo (consola, pruebas, `Administrator`) todo funciona como hoy; un usuario del despacho que entra sin ella debe elegirla antes de ver las pantallas de KontaFlow;
+   - las pantallas de Administración y el panel no se cierran por empresa; al dar de alta una empresa pasa a ser la de trabajo de quien la crea; la migración da color a las empresas existentes.
+
+   Contenido:
    - empresa de trabajo por usuario (`kf_empresa_trabajo`);
    - franja fija con el color de la empresa, de una paleta de 8;
    - cierre estricto en las pantallas de KontaFlow (`permission_query_conditions` y `has_permission`), salvo el panel del despacho;
    - los enlaces del panel cambian la empresa de trabajo;
    - las confirmaciones nombran la empresa.
 
-   Puntos a resolver al precisarlo:
-   - cómo convive el cierre estricto con las pruebas existentes cuando no hay empresa de trabajo (el encargo dice que se comporta como hoy);
-   - el `Custom DocPerm` y el rol Auxiliar en las listas filtradas.
+   Los dos puntos abiertos quedaron resueltos en el encargo: las pruebas existentes no cambian porque sin empresa de trabajo no se filtra, y el Auxiliar queda filtrado sin tocar sus `Custom DocPerm`, porque los hooks son por DocType.
 2. **KF-30, datos y ensayo de la demo.** Anotado de KF-29.1:
    - el usuario «Administración Demo» de `demo.localhost` no tiene perfil: asignarle Administración;
    - crear un Contador y un Auxiliar de ejemplo;
