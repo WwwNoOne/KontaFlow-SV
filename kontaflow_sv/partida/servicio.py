@@ -15,6 +15,7 @@ from kontaflow_sv.configuracion.cuentas_enlace import PAPELES_POR_CLAVE
 from kontaflow_sv.ingesta.servicio import _tiene_acceso
 from kontaflow_sv.partida.reglas import construir_partida_compra, resolver_cuenta_gasto
 from kontaflow_sv.proveedores.reglas import DOCTYPE_PROVEEDOR, DOCTYPE_PROVEEDOR_CUENTA
+from kontaflow_sv.usuarios.espacio import verificar_empresa_trabajo
 
 DOCTYPE_DTE_COMPRA = "KontaFlow DTE Compra"
 
@@ -139,9 +140,10 @@ def vista_previa_partida_compra(dte: str) -> dict[str, Any]:
 		frappe.throw(_("El DTE de compra indicado no existe."), frappe.DoesNotExistError)
 
 	doc = frappe.get_doc(DOCTYPE_DTE_COMPRA, dte)
-	frappe.has_permission(DOCTYPE_DTE_COMPRA, "read", doc=doc, throw=True)
 	if not _tiene_acceso(doc.company):
 		frappe.throw(_("No tiene acceso a la empresa del DTE indicado."), frappe.PermissionError)
+	verificar_empresa_trabajo(doc.company)
+	frappe.has_permission(DOCTYPE_DTE_COMPRA, "read", doc=doc, throw=True)
 
 	if doc.estado == ESTADO_DESCARTADO:
 		frappe.throw(_("El DTE está descartado: no tiene partida."), frappe.ValidationError)

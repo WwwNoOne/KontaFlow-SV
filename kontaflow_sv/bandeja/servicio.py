@@ -23,6 +23,7 @@ from kontaflow_sv.ingesta.dte_venta import DOCTYPE_DTE_VENTA
 from kontaflow_sv.ingesta.servicio import _tiene_acceso
 from kontaflow_sv.periodo.reglas import ESTADOS_ADMITEN_DTE, ESTADOS_BLOQUEAN_DTE
 from kontaflow_sv.periodo.servicio import mensaje_conflicto_concurrente
+from kontaflow_sv.usuarios.espacio import verificar_empresa_trabajo
 
 DOCTYPE_DTE_COMPRA = "KontaFlow DTE Compra"
 DOCTYPES_DTE_PERMITIDOS: frozenset[str] = frozenset({DOCTYPE_DTE_COMPRA, DOCTYPE_DTE_VENTA})
@@ -53,6 +54,7 @@ def _cargar_dte_autorizado(
 	company = frappe.db.get_value(doctype, dte, "company")
 	if not company or not _tiene_acceso(company):
 		frappe.throw(_("No tiene acceso al DTE indicado."), frappe.PermissionError)
+	verificar_empresa_trabajo(company)
 	frappe.has_permission(doctype, "read", throw=True)
 	return frappe.get_doc(doctype, dte, for_update=for_update)
 
@@ -65,6 +67,7 @@ def _leer_cabecera_dte_autorizado(dte: str, *, doctype: str = DOCTYPE_DTE_COMPRA
 	previo = frappe.db.get_value(doctype, dte, ["company", "periodo"], as_dict=True)
 	if not previo or not _tiene_acceso(previo.company):
 		frappe.throw(_("No tiene acceso al DTE indicado."), frappe.PermissionError)
+	verificar_empresa_trabajo(previo.company)
 	frappe.has_permission(doctype, "read", throw=True)
 	return previo
 
@@ -324,6 +327,7 @@ def obtener_dte_original(dte: str, doctype: str = DOCTYPE_DTE_COMPRA) -> tuple[s
 	)
 	if not registro or not _tiene_acceso(registro.company):
 		frappe.throw(_("No tiene acceso al DTE indicado."), frappe.PermissionError)
+	verificar_empresa_trabajo(registro.company)
 	frappe.has_permission(doctype, "read", throw=True)
 
 	contenido = (registro.dte_original or "").encode("utf-8")

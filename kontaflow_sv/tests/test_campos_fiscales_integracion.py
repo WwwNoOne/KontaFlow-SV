@@ -20,6 +20,7 @@ from kontaflow_sv.configuracion.campos_fiscales import (
 from kontaflow_sv.proveedores.reglas import CAMPOS_PROVEEDOR
 from kontaflow_sv.tests.fixtures import FixturesDePrueba
 from kontaflow_sv.tests.utilidades import NIT_EMPRESA_A
+from kontaflow_sv.usuarios.reglas_espacio import CAMPO_COLOR_EMPRESA
 
 
 class TestCamposFiscalesIntegracion(IntegrationTestCase):
@@ -255,7 +256,7 @@ class TestCamposFiscalesIntegracion(IntegrationTestCase):
 			len(campos_c),
 		)
 		en_seccion = nombres_c[idx_seccion + 1 : siguiente_corte]
-		permitidos_company = set(siete_campos) | {CAMPO_MARCA_CATALOGO}
+		permitidos_company = set(siete_campos) | {CAMPO_MARCA_CATALOGO, CAMPO_COLOR_EMPRESA}
 
 		self.assertTrue(
 			all(campo.startswith("kf_") and campo in permitidos_company for campo in en_seccion),

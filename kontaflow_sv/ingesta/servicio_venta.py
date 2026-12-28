@@ -9,6 +9,7 @@ from kontaflow_sv.bandeja.reglas import ESTADO_RECIBIDO
 from kontaflow_sv.ingesta.dte_compra import DTEInvalido, digitos, hash_contenido
 from kontaflow_sv.ingesta.dte_venta import DOCTYPE_DTE_VENTA, parsear_dte_venta
 from kontaflow_sv.ingesta.servicio import _tiene_acceso
+from kontaflow_sv.usuarios.espacio import verificar_empresa_trabajo
 
 DOCTYPE = DOCTYPE_DTE_VENTA
 
@@ -30,6 +31,7 @@ def ingestar_dte_venta(company: str, crudo) -> dict:
 		frappe.throw(_("Indique la empresa."), title=_("DTE inválido"))
 	if not _tiene_acceso(company):
 		frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
+	verificar_empresa_trabajo(company, pantalla=True)
 	frappe.has_permission(DOCTYPE, "create", throw=True)
 
 	try:

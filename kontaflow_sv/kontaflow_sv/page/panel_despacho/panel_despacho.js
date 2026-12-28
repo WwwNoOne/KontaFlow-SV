@@ -552,10 +552,24 @@ kontaflow.PanelDespacho = class PanelDespacho {
 		});
 	}
 
-	ejecutar_accion(accion, fila) {
+	async ejecutar_accion(accion, fila) {
 		if (accion === "abrir_empresa") {
 			frappe.set_route("Form", "Company", fila.company);
 			return;
+		}
+		if (
+			fila.company &&
+			frappe.session?.user !== "Administrator" &&
+			window.kontaflow?.espacio_trabajo?.fijar_empresa &&
+			window.kontaflow.espacio_trabajo.empresa_activa() !== fila.company
+		) {
+			try {
+				await window.kontaflow.espacio_trabajo.fijar_empresa(fila.company, {
+					recargar: false,
+				});
+			} catch {
+				return;
+			}
 		}
 		if (accion === "abrir_periodo" && fila.periodo) {
 			frappe.set_route("Form", "KontaFlow Periodo", fila.periodo);

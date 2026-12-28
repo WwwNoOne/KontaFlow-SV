@@ -12,6 +12,7 @@ from frappe import _
 from kontaflow_sv.bandeja.reglas import ROLES_CONTABILIZACION, ROLES_REVISION
 from kontaflow_sv.ingesta.dte_venta import DOCTYPE_DTE_VENTA
 from kontaflow_sv.ingesta.servicio import _tiene_acceso
+from kontaflow_sv.usuarios.espacio import verificar_empresa_trabajo
 
 DOCTYPE_DTE_COMPRA = "KontaFlow DTE Compra"
 _CAMPOS_CABECERA_POR_DOCTYPE: dict[str, list[str]] = {
@@ -86,6 +87,7 @@ def _validar_acceso_tanda_doctype(
 				_("No tiene acceso a la empresa del DTE «{0}».").format(nombre),
 				frappe.PermissionError,
 			)
+		verificar_empresa_trabajo(cabecera.company)
 		frappe.has_permission(doctype, "read", doc=nombre, throw=True)
 		cabeceras[nombre] = cabecera
 

@@ -1,0 +1,122 @@
+.kf-franja-trabajo {
+	width: 100%;
+	border-bottom: 1px solid rgba(15, 23, 42, 0.12);
+	font-size: 13px;
+	line-height: 1.4;
+}
+
+.kf-franja-trabajo.kf-franja-neutra {
+	background-color: #f1f5f9;
+	color: #1e293b;
+}
+
+.kf-franja-contenido {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 12px;
+	padding-top: 7px;
+	padding-bottom: 7px;
+}
+
+.kf-franja-segmento {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.kf-franja-muestra {
+	display: inline-block;
+	width: 11px;
+	height: 11px;
+	border-radius: 50%;
+	border: 1px solid rgba(255, 255, 255, 0.7);
+	flex-shrink: 0;
+}
+
+.kf-franja-neutra .kf-franja-muestra {
+	border-color: rgba(15, 23, 42, 0.25);
+}
+
+.kf-franja-texto {
+	font-weight: 600;
+}
+
+.kf-franja-boton {
+	appearance: none;
+	border: 1px solid currentColor;
+	background: transparent;
+	color: inherit;
+	border-radius: 4px;
+	padding: 2px 10px;
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+	opacity: 0.92;
+}
+
+.kf-franja-boton:hover {
+	opacity: 1;
+	background: rgba(255, 255, 255, 0.14);
+}
+
+.kf-franja-neutra .kf-franja-boton:hover {
+	background: rgba(15, 23, 42, 0.06);
+}
+
+.kf-selector-empresas-lista {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.kf-selector-empresa-opcion {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	text-align: left;
+	padding: 10px 12px;
+	border: 1px solid var(--border-color, #d1d8dd);
+	border-radius: 6px;
+	background: var(--card-bg, #ffffff);
+	color: var(--text-color, #1f272e);
+	cursor: pointer;
+}
+
+.kf-selector-empresa-opcion:hover {
+	border-color: var(--primary, #1d4ed8);
+	background: var(--subtle-fg, #f8fafc);
+}
+
+.kf-selector-empresa-opcion.kf-activa {
+	border-width: 2px;
+	border-color: var(--primary, #1d4ed8);
+}
+
+.kf-selector-empresa-izq {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	font-weight: 500;
+}
+
+.kf-selector-empresa-muestra {
+	display: inline-block;
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	flex-shrink: 0;
+	border: 1px solid rgba(15, 23, 42, 0.18);
+}
+
+.kf-color-muestra-campo {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 6px;
+	padding: 3px 10px;
+	border-radius: 4px;
+	font-size: 12px;
+	font-weight: 600;
+}

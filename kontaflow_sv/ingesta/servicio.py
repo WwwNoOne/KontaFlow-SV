@@ -34,6 +34,9 @@ def ingestar_dte_compra(company: str, crudo) -> dict:
 	# Mismo error si la empresa no existe o si el usuario no tiene acceso: no revela cuáles hay.
 	if not _tiene_acceso(company):
 		frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
+	from kontaflow_sv.usuarios.espacio import verificar_empresa_trabajo
+
+	verificar_empresa_trabajo(company, pantalla=True)
 	frappe.has_permission(DOCTYPE, "create", throw=True)
 
 	try:

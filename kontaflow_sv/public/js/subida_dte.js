@@ -110,6 +110,13 @@
 					if (this._actualizando_selector) {
 						return;
 					}
+					const activa = window.kontaflow?.espacio_trabajo?.empresa_activa?.() || "";
+					if (activa) {
+						if (this.campo_empresa.get_value() !== activa) {
+							this.seleccionar_empresa(activa, { actualizar_ruta: true });
+						}
+						return;
+					}
 					const valor = (this.campo_empresa.get_value() || "").trim();
 					this.seleccionar_empresa(valor, { actualizar_ruta: true });
 				},
@@ -121,6 +128,31 @@
 			this.page.add_inner_button(this.opciones.texto_boton_lista, () => {
 				frappe.set_route("List", this.opciones.doctype);
 			});
+
+			$(document)
+				.off(`kf_contexto_trabajo_cambiado.${this.opciones.ruta_pagina}`)
+				.on(`kf_contexto_trabajo_cambiado.${this.opciones.ruta_pagina}`, () => {
+					this.aplicar_empresa_de_trabajo();
+				});
+		}
+
+		aplicar_empresa_de_trabajo() {
+			const espacio = window.kontaflow?.espacio_trabajo;
+			const activa = espacio?.empresa_activa?.() || "";
+			if (!this.campo_empresa) {
+				return activa;
+			}
+			if (activa) {
+				this.campo_empresa.df.read_only = 1;
+				this.campo_empresa.df.description = __("Para subir a otra empresa, cámbiela en la franja.");
+				this.campo_empresa.refresh();
+				this.seleccionar_empresa(activa, { actualizar_ruta: true });
+			} else {
+				this.campo_empresa.df.read_only = 0;
+				this.campo_empresa.df.description = "";
+				this.campo_empresa.refresh();
+			}
+			return activa;
 		}
 
 		registrar_cancelacion_ruta() {
@@ -144,16 +176,51 @@
 			return params && params.company ? String(params.company).trim() : "";
 		}
 
+		es_pagina_activa() {
+			const ruta = typeof frappe.get_route === "function" ? frappe.get_route() : [];
+			return Array.isArray(ruta) && ruta[0] === this.opciones.ruta_pagina;
+		}
+
 		escribir_empresa_en_ruta(company) {
-			const base = window.location.pathname;
-			const destino = company ? `${base}?company=${encodeURIComponent(company)}` : base;
-			if (`${window.location.pathname}${window.location.search}` !== destino) {
+			if (!this.es_pagina_activa()) {
+				return;
+			}
+			const url = new URL(window.location.href);
+			if (company) {
+				url.searchParams.set("company", company);
+			} else {
+				url.searchParams.delete("company");
+			}
+			const destino = `${url.pathname}${url.search}${url.hash}`;
+			if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== destino) {
 				window.history.replaceState(null, "", destino);
 			}
 		}
 
 		sincronizar_desde_ruta() {
 			const empresa_ruta = this.leer_empresa_de_ruta();
+			const espacio = window.kontaflow?.espacio_trabajo;
+			const activa = espacio?.empresa_activa?.() || "";
+
+			if (activa) {
+				if (empresa_ruta && empresa_ruta !== activa && espacio?.mostrar_bloqueo_otra_empresa) {
+					espacio.mostrar_bloqueo_otra_empresa({
+						empresa: empresa_ruta,
+						es_pantalla: true,
+						al_cambiar: () => {
+							this.aplicar_empresa_de_trabajo();
+						},
+						al_cancelar: () => {
+							this.aplicar_empresa_de_trabajo();
+						},
+					});
+					return;
+				}
+				this.aplicar_empresa_de_trabajo();
+				return;
+			}
+
+			this.aplicar_empresa_de_trabajo();
 			if (empresa_ruta) {
 				this.seleccionar_empresa(empresa_ruta, { actualizar_ruta: true });
 			}

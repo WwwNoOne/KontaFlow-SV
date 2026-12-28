@@ -72,6 +72,7 @@ from kontaflow_sv.periodo.reglas import (
 	validar_anio_mes,
 	validar_transicion,
 )
+from kontaflow_sv.usuarios.espacio import verificar_empresa_trabajo
 
 DOCTYPE_PERIODO = "KontaFlow Periodo"
 DOCTYPE_DTE_COMPRA = "KontaFlow DTE Compra"
@@ -106,6 +107,7 @@ def _verificar_acceso_empresa(company: str) -> None:
 		frappe.throw(_("Indique la empresa."), title=_("Empresa obligatoria"))
 	if not _tiene_acceso(company):
 		frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
+	verificar_empresa_trabajo(company)
 
 
 def _leer_periodo(nombre: str, conexion_propia: bool = False) -> dict | None:
@@ -297,12 +299,19 @@ def periodo_de(company: str, anio: int | str, mes: int | str) -> dict:
 	return obtener_o_crear_periodo(company, anio, mes)
 
 
-def _cargar_periodo_autorizado(periodo: str, *, for_update: bool = False):
+def _cargar_periodo_autorizado(
+	periodo: str,
+	*,
+	for_update: bool = False,
+	verificar_espacio: bool = True,
+):
 	if not periodo or not isinstance(periodo, str):
 		frappe.throw(_("Indique el período contable."), title=_("Período obligatorio"))
 	company = frappe.db.get_value(DOCTYPE_PERIODO, periodo, "company")
 	if not company or not _tiene_acceso(company):
 		frappe.throw(_("No tiene acceso al período indicado."), frappe.PermissionError)
+	if verificar_espacio:
+		verificar_empresa_trabajo(company)
 	frappe.has_permission(DOCTYPE_PERIODO, "read", throw=True)
 	return frappe.get_doc(DOCTYPE_PERIODO, periodo, for_update=for_update)
 
@@ -1166,9 +1175,9 @@ def registrar_acuse_f07(periodo: str, file_url: str) -> dict:
 	}
 
 
-def estado_impuestos_periodo(periodo: str) -> dict:
+def estado_impuestos_periodo(periodo: str, *, verificar_espacio: bool = True) -> dict:
 	"""Devuelve el estado consolidado de la sala de impuestos (F-07) del período."""
-	doc = _cargar_periodo_autorizado(periodo)
+	doc = _cargar_periodo_autorizado(periodo, verificar_espacio=verificar_espacio)
 	resumen = resumen_f07_periodo(doc.name, verificar_permisos=False)
 	remanente_info = resolver_remanente_periodo(doc)
 	anexos = evaluar_anexos_periodo(doc)

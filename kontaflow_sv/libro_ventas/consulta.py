@@ -26,6 +26,7 @@ from kontaflow_sv.libro_compras.consulta import (
 	_verificar_periodo_de_empresa,
 	validar_modo_libro,
 )
+from kontaflow_sv.usuarios.espacio import verificar_empresa_trabajo
 
 DOCTYPE = DOCTYPE_DTE_VENTA
 
@@ -110,6 +111,7 @@ def consultar_dte_libro_ventas(
 	validar_modo_libro(modo)
 	if not _tiene_acceso(company):
 		frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
+	verificar_empresa_trabajo(company, pantalla=True)
 	frappe.has_permission(DOCTYPE, "read", throw=True)
 	_verificar_periodo_de_empresa(company, periodo)
 

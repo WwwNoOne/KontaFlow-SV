@@ -39,6 +39,7 @@ from kontaflow_sv.partida.venta import (
 	extraer_tipo_item_exportacion,
 	resolver_codigo_venta_original,
 )
+from kontaflow_sv.usuarios.espacio import verificar_empresa_trabajo
 
 _CLAVES_PAPELES_EMPRESA: tuple[str, ...] = (
 	"clientes",
@@ -945,9 +946,10 @@ def vista_previa_partida_venta(dte: str) -> dict[str, Any]:
 		frappe.throw(_("El DTE de venta indicado no existe."), frappe.DoesNotExistError)
 
 	doc = frappe.get_doc(DOCTYPE_DTE_VENTA, dte)
-	frappe.has_permission(DOCTYPE_DTE_VENTA, "read", doc=doc, throw=True)
 	if not _tiene_acceso(doc.company):
 		frappe.throw(_("No tiene acceso a la empresa del DTE indicado."), frappe.PermissionError)
+	verificar_empresa_trabajo(doc.company)
+	frappe.has_permission(DOCTYPE_DTE_VENTA, "read", doc=doc, throw=True)
 
 	if doc.estado == ESTADO_DESCARTADO:
 		frappe.throw(_("El DTE está descartado: no tiene partida."), frappe.ValidationError)

@@ -42,6 +42,7 @@ from kontaflow_sv.libro_ventas.contribuyentes import (
 )
 from kontaflow_sv.libro_ventas.vista_previa import _importes_exactos_venta
 from kontaflow_sv.periodo.reglas import ESTADO_CERRADO, MESES_ES
+from kontaflow_sv.usuarios.espacio import verificar_empresa_trabajo
 
 LIBRO_CONTRIBUYENTES = "Contribuyentes"
 LIBRO_CONSUMIDOR = "Consumidor final"
@@ -662,6 +663,7 @@ def generar_libro_ventas(
 	if not congelado:
 		if not _tiene_acceso(company):
 			frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
+		verificar_empresa_trabajo(company, pantalla=True)
 		frappe.has_permission(DOCTYPE, "read", throw=True)
 		frappe.has_permission(DOCTYPE, "export", throw=True)
 

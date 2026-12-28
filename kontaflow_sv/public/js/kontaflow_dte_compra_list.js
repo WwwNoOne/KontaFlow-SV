@@ -235,7 +235,7 @@ async function ejecutar_lote(listview, dtes, config) {
 	let dialogo;
 	try {
 		dialogo = new frappe.ui.Dialog({
-			title: config.titulo,
+			title: escapar_html(config.titulo),
 			size: "extra-large",
 			static: true,
 			fields: [
@@ -344,6 +344,16 @@ function obtener_seleccion_lote(listview, mensaje_vacio) {
 	return dtes;
 }
 
+function empresas_de_seleccion_lote(listview, dtes) {
+	const por_nombre = new Map();
+	for (const fila of listview.data || []) {
+		if (fila && fila.name && fila.company) {
+			por_nombre.set(fila.name, String(fila.company).trim());
+		}
+	}
+	return [...new Set(dtes.map((n) => por_nombre.get(n)).filter(Boolean))];
+}
+
 function iniciar_aprobacion_lote(listview) {
 	if (listview._kf_ejecutando_lote) {
 		return;
@@ -356,8 +366,14 @@ function iniciar_aprobacion_lote(listview) {
 		return;
 	}
 
+	const empresas = empresas_de_seleccion_lote(listview, dtes);
+	const titulo_lote =
+		empresas.length === 1
+			? __("Aprobar y contabilizar DTE de {0}", [empresas[0]])
+			: __("Aprobar y contabilizar DTE");
+
 	const config = {
-		titulo: __("Aprobar y contabilizar DTE"),
+		titulo: titulo_lote,
 		metodo: "kontaflow_sv.api.aprobar_lote_dte_compra",
 		args_fijos: {},
 		mensaje_error_tanda: __(
@@ -369,7 +385,13 @@ function iniciar_aprobacion_lote(listview) {
 
 	const cantidad = Number.parseInt(dtes.length, 10) || 0;
 	const cantidad_html = escapar_html(cantidad);
-	const mensaje =
+	const encabezado_empresa =
+		empresas.length === 1
+			? `<p class="mb-2"><strong>${escapar_html(__("Empresa: {0}", [empresas[0]]))}</strong></p>`
+			: empresas.length > 1
+				? `<p class="mb-2"><strong>${escapar_html(__("Empresas: {0}", [empresas.join(", ")]))}</strong></p>`
+				: "";
+	const cuerpo =
 		cantidad === 1
 			? __(
 					"Se creará y validará la factura para el DTE seleccionado si no tiene advertencias, tiene la clasificación de los anexos, su partida cuadra y su cuenta de gasto está asignada. Si no cumple, se saltará. ¿Continuar?"
@@ -378,6 +400,7 @@ function iniciar_aprobacion_lote(listview) {
 					"Se crearán y validarán las facturas de los {0} DTE seleccionados que no tengan advertencias, tengan la clasificación de los anexos, cuya partida cuadre y cuya cuenta de gasto esté asignada. Los demás se saltarán. ¿Continuar?",
 					[cantidad_html]
 				);
+	const mensaje = `${encabezado_empresa}${cuerpo}`;
 	confirmar_lote(listview, mensaje, () => {
 		ejecutar_lote(listview, dtes, config);
 	});
@@ -480,6 +503,7 @@ function iniciar_aplicar_clasificacion_lote(listview) {
 frappe.listview_settings["KontaFlow DTE Compra"] = {
 	hide_name_column: true,
 	add_fields: [
+		"company",
 		"estado",
 		"periodo",
 		"fuera_de_periodo",

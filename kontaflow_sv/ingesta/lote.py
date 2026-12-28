@@ -14,6 +14,7 @@ from kontaflow_sv.ingesta.dte_compra import DTEInvalido
 from kontaflow_sv.ingesta.servicio import DOCTYPE, _tiene_acceso, ingestar_dte_compra
 from kontaflow_sv.ingesta.servicio_venta import DOCTYPE as DOCTYPE_VENTA
 from kontaflow_sv.ingesta.servicio_venta import ingestar_dte_venta
+from kontaflow_sv.usuarios.espacio import verificar_empresa_trabajo
 from kontaflow_sv.util_lote import limpiar_message_log
 from kontaflow_sv.util_lote import texto_plano as _texto_plano
 
@@ -160,6 +161,7 @@ def ingestar_lote_dte(
 		frappe.throw(_("Indique la empresa."), title=_("DTE inválido"))
 	if not _tiene_acceso(company):
 		frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
+	verificar_empresa_trabajo(company, pantalla=True)
 	frappe.has_permission(doctype, "create", throw=True)
 
 	lote = _validar_y_decodificar_lote(archivos)

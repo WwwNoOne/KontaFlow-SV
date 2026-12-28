@@ -185,13 +185,13 @@ function renderizar_resumen_lote_venta(resultados, error_tanda) {
 	);
 }
 
-async function ejecutar_lote_venta(listview, dtes) {
+async function ejecutar_lote_venta(listview, dtes, titulo) {
 	listview._kf_ejecutando_lote_venta = true;
 
 	let dialogo;
 	try {
 		dialogo = new frappe.ui.Dialog({
-			title: __("Aprobar en lote"),
+			title: escapar_html_venta(titulo || __("Aprobar en lote")),
 			size: "extra-large",
 			static: true,
 			fields: [
@@ -245,6 +245,16 @@ async function ejecutar_lote_venta(listview, dtes) {
 	}
 }
 
+function empresas_de_seleccion_lote_venta(listview, dtes) {
+	const por_nombre = new Map();
+	for (const fila of listview.data || []) {
+		if (fila && fila.name && fila.company) {
+			por_nombre.set(fila.name, String(fila.company).trim());
+		}
+	}
+	return [...new Set(dtes.map((n) => por_nombre.get(n)).filter(Boolean))];
+}
+
 function iniciar_aprobacion_lote_venta(listview) {
 	if (listview._kf_ejecutando_lote_venta) {
 		return;
@@ -264,9 +274,20 @@ function iniciar_aprobacion_lote_venta(listview) {
 		return;
 	}
 
+	const empresas = empresas_de_seleccion_lote_venta(listview, dtes);
+	const titulo_lote =
+		empresas.length === 1
+			? __("Aprobar y contabilizar DTE de {0}", [empresas[0]])
+			: __("Aprobar en lote");
+	const encabezado_empresa =
+		empresas.length === 1
+			? `<p class="mb-2"><strong>${escapar_html_venta(__("Empresa: {0}", [empresas[0]]))}</strong></p>`
+			: empresas.length > 1
+				? `<p class="mb-2"><strong>${escapar_html_venta(__("Empresas: {0}", [empresas.join(", ")]))}</strong></p>`
+				: "";
 	const cantidad = Number.parseInt(dtes.length, 10) || 0;
 	const cantidad_html = escapar_html_venta(cantidad);
-	const mensaje =
+	const cuerpo =
 		cantidad === 1
 			? __(
 					"Se creará y validará la factura de venta para el DTE seleccionado si no tiene advertencias y su partida cuadra. Si no cumple, se saltará. ¿Continuar?"
@@ -275,6 +296,7 @@ function iniciar_aprobacion_lote_venta(listview) {
 					"Se crearán y validarán las facturas de venta de los {0} DTE seleccionados que no tengan advertencias y cuya partida cuadre. Los demás se saltarán. ¿Continuar?",
 					[cantidad_html]
 				);
+	const mensaje = `${encabezado_empresa}${cuerpo}`;
 
 	listview._kf_ejecutando_lote_venta = true;
 	try {
@@ -282,7 +304,7 @@ function iniciar_aprobacion_lote_venta(listview) {
 			mensaje,
 			() => {
 				try {
-					ejecutar_lote_venta(listview, dtes);
+					ejecutar_lote_venta(listview, dtes, titulo_lote);
 				} catch (err) {
 					listview._kf_ejecutando_lote_venta = false;
 					throw err;
@@ -301,6 +323,7 @@ function iniciar_aprobacion_lote_venta(listview) {
 frappe.listview_settings["KontaFlow DTE Venta"] = {
 	hide_name_column: true,
 	add_fields: [
+		"company",
 		"estado",
 		"fecha_emision",
 		"tipo_dte",

@@ -5,6 +5,10 @@ frappe.query_reports["Libro de Ventas a Consumidor Final"] = {
 			label: __("Empresa"),
 			fieldtype: "Link",
 			options: "Company",
+			default:
+				window.kontaflow?.espacio_trabajo?.empresa_activa?.() ||
+				frappe.defaults.get_user_default("company") ||
+				"",
 			reqd: 1,
 			on_change() {
 				frappe.query_report.set_filter_value("periodo", "");
@@ -35,6 +39,7 @@ frappe.query_reports["Libro de Ventas a Consumidor Final"] = {
 		},
 	],
 	onload(report) {
+		window.kontaflow?.espacio_trabajo?.configurar_filtro_empresa_reporte?.(report);
 		let exportando = false;
 		report.page.add_inner_button(__("Descargar Excel"), async () => {
 			if (exportando) {

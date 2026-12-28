@@ -1,8 +1,10 @@
 """Registro único de campos personalizados ``kf_*`` vigentes por DocType.
 
-Reúne los campos fiscales (KF-08.2), los campos de cuentas de enlace (KF-08.6) y la marca
-``kf_plantilla_kontaflow`` de las plantillas de impuestos (KF-08.4) para que la limpieza de campos obsoletos en ``after_install`` / ``after_migrate`` nunca borre un campo
-vigente, sin importar el orden en que corran los hooks.
+Reúne todos los campos ``kf_*`` que instala KontaFlow SV en DocTypes estándar (datos fiscales SV,
+cuentas de enlace, inventario, plantillas de impuestos, alta de empresa, proveedores, clientes,
+facturas de compra y venta, clasificación F-07, tipo de ingreso de Renta y color de empresa en la
+franja) para que la limpieza de campos obsoletos en ``after_install`` / ``after_migrate`` nunca
+borre un campo vigente, sin importar el orden en que corran los hooks.
 """
 
 from __future__ import annotations
@@ -10,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from kontaflow_sv.anexos_f07.renta import CAMPOS_RENTA_EMPRESA
 from kontaflow_sv.clasificacion.reglas import CAMPOS_CLASIFICACION_EMPRESA
 from kontaflow_sv.clientes.reglas import CAMPOS_CLIENTE
 from kontaflow_sv.configuracion.alta_empresa import CAMPOS_ALTA_EMPRESA
@@ -20,6 +23,7 @@ from kontaflow_sv.configuracion.inventario import CAMPOS_INVENTARIO_EMPRESA
 from kontaflow_sv.factura_compra.reglas import CAMPOS_FACTURA_COMPRA
 from kontaflow_sv.factura_venta.reglas import CAMPOS_FACTURA_VENTA
 from kontaflow_sv.proveedores.reglas import CAMPOS_PROVEEDOR
+from kontaflow_sv.usuarios.reglas_espacio import CAMPOS_COLOR_EMPRESA
 
 
 def _construir_registro_vigentes() -> dict[str, frozenset[str]]:
@@ -35,6 +39,8 @@ def _construir_registro_vigentes() -> dict[str, frozenset[str]]:
 		CAMPOS_FACTURA_COMPRA,
 		CAMPOS_FACTURA_VENTA,
 		CAMPOS_CLASIFICACION_EMPRESA,
+		CAMPOS_RENTA_EMPRESA,
+		CAMPOS_COLOR_EMPRESA,
 	):
 		for doctype, definiciones in origen.items():
 			acumulado.setdefault(doctype, set()).update(d["fieldname"] for d in definiciones)

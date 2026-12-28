@@ -963,7 +963,13 @@ def crear_empresa_sv(datos: Mapping[str, Any] | str, confirmar: int | bool = 0) 
 	savepoint = "kf_crear_empresa_sv"
 	frappe.db.savepoint(savepoint)
 	try:
-		doc = frappe.get_doc(dict(plan["datos"]))
+		from kontaflow_sv.usuarios.espacio import color_para_nueva_empresa
+		from kontaflow_sv.usuarios.reglas_espacio import CAMPO_COLOR_EMPRESA
+
+		datos_doc = dict(plan["datos"])
+		if not datos_doc.get(CAMPO_COLOR_EMPRESA):
+			datos_doc[CAMPO_COLOR_EMPRESA] = color_para_nueva_empresa()
+		doc = frappe.get_doc(datos_doc)
 		doc.insert()
 
 		if _bandera(doc.get("enable_perpetual_inventory")):
@@ -1004,6 +1010,33 @@ def crear_empresa_sv(datos: Mapping[str, Any] | str, confirmar: int | bool = 0) 
 		raise
 	else:
 		frappe.db.release_savepoint(savepoint)
+
+	if frappe.session.user != "Administrator":
+		from frappe import _
+
+		from kontaflow_sv.ingesta.servicio import _tiene_acceso
+		from kontaflow_sv.usuarios.espacio import fijar_empresa_trabajo
+
+		empresa_trabajo_fijada = False
+		savepoint_fijar = "kf_alta_fijar_empresa_trabajo"
+		frappe.db.savepoint(savepoint_fijar)
+		try:
+			if _tiene_acceso(doc.name):
+				fijar_empresa_trabajo(doc.name)
+				empresa_trabajo_fijada = True
+		except Exception:
+			frappe.db.rollback(save_point=savepoint_fijar)
+			frappe.defaults.clear_defaults_cache(frappe.session.user)
+			frappe.log_error(
+				title="Error al fijar empresa de trabajo tras alta",
+				message=frappe.get_traceback(),
+			)
+		else:
+			frappe.db.release_savepoint(savepoint_fijar)
+		if not empresa_trabajo_fijada:
+			advertencias_alta.append(
+				_("La empresa se creó, pero no quedó como su empresa de trabajo. Elíjala en la franja.")
+			)
 
 	estado = estado_alta_empresa(doc.name)
 	return {

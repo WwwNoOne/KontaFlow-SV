@@ -63,7 +63,7 @@ function abrir_dialogo_motivo_dte_venta(
 	{ titulo, etiqueta_motivo, descripcion, etiqueta_boton, nuevo_estado, mensaje_vacio }
 ) {
 	const dialogo = new frappe.ui.Dialog({
-		title: titulo,
+		title: frappe.utils.escape_html(titulo == null ? "" : String(titulo)),
 		fields: [
 			{
 				fieldname: "motivo",
@@ -282,9 +282,12 @@ function agregar_acciones_flujo_venta(frm, seq, dte_actual) {
 			});
 		}
 		if (gestor) {
+			const titulo_descartar = frm.doc.company
+				? __("Descartar DTE de {0}", [frm.doc.company])
+				: __("Descartar DTE");
 			frm.add_custom_button(__("Descartar"), () => {
 				abrir_dialogo_motivo_dte_venta(frm, {
-					titulo: __("Descartar DTE"),
+					titulo: titulo_descartar,
 					etiqueta_motivo: __("Motivo del descarte"),
 					descripcion: __(
 						"Indique por qué descarta este DTE. Quedará registrado en la bitácora."
@@ -302,9 +305,12 @@ function agregar_acciones_flujo_venta(frm, seq, dte_actual) {
 			});
 		}
 		if (gestor) {
+			const titulo_descartar = frm.doc.company
+				? __("Descartar DTE de {0}", [frm.doc.company])
+				: __("Descartar DTE");
 			frm.add_custom_button(__("Descartar"), () => {
 				abrir_dialogo_motivo_dte_venta(frm, {
-					titulo: __("Descartar DTE"),
+					titulo: titulo_descartar,
 					etiqueta_motivo: __("Motivo del descarte"),
 					descripcion: __(
 						"Indique por qué descarta este DTE. Quedará registrado en la bitácora."

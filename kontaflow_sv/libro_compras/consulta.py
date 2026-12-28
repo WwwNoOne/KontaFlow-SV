@@ -10,6 +10,7 @@ from frappe import _
 
 from kontaflow_sv.bandeja.reglas import ESTADO_CONTABILIZADO, ESTADO_DESCARTADO
 from kontaflow_sv.ingesta.servicio import _tiene_acceso
+from kontaflow_sv.usuarios.espacio import verificar_empresa_trabajo
 
 DOCTYPE = "KontaFlow DTE Compra"
 DOCTYPE_PERIODO = "KontaFlow Periodo"
@@ -118,6 +119,7 @@ def consultar_dte_libro(company: str, periodo: str, modo: str) -> list[dict]:
 	validar_modo_libro(modo)
 	if not _tiene_acceso(company):
 		frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
+	verificar_empresa_trabajo(company, pantalla=True)
 	frappe.has_permission(DOCTYPE, "read", throw=True)
 	_verificar_periodo_de_empresa(company, periodo)
 

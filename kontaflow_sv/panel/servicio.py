@@ -222,7 +222,7 @@ def panel_despacho(mes: str | None = None) -> dict[str, Any]:
 def panel_despacho_impuestos(periodo: str) -> dict[str, Any]:
 	"""Devuelve IVA del mes y resumen de anexos de un período a partir de ``estado_impuestos_periodo``."""
 	_verificar_acceso_panel()
-	estado = estado_impuestos_periodo(periodo)
+	estado = estado_impuestos_periodo(periodo, verificar_espacio=False)
 	iva = formatear_iva_mes(estado)
 	anexos = formatear_resumen_anexos(estado.get("anexos"))
 	return {

@@ -72,6 +72,7 @@ from kontaflow_sv.libro_ventas.exportacion import (
 )
 from kontaflow_sv.libro_ventas.vista_previa import _importes_exactos_venta
 from kontaflow_sv.periodo.reglas import ESTADO_CERRADO, MESES_ES
+from kontaflow_sv.usuarios.espacio import verificar_empresa_trabajo
 
 DOCTYPE_DESCARGA_ANEXO = "KontaFlow Descarga Anexo"
 ANEXOS_VALIDOS: tuple[str, ...] = ("1", "2", "3", "5")
@@ -426,6 +427,7 @@ def consultar_anexo_f07(
 	if verificar_permisos:
 		if not _tiene_acceso(company):
 			frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
+		verificar_empresa_trabajo(company, pantalla=True)
 		frappe.has_permission(doctype, "read", throw=True)
 		if para_exportar:
 			frappe.has_permission(doctype, "export", throw=True)
@@ -975,6 +977,7 @@ def generar_anexo_f07(
 		doctype = _CONFIG_ANEXO[codigo_anexo]["doctype"]
 		if not _tiene_acceso(company):
 			frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
+		verificar_empresa_trabajo(company, pantalla=True)
 		frappe.has_permission(doctype, "read", throw=True)
 		frappe.has_permission(doctype, "export", throw=True)
 		datos_periodo = _verificar_periodo_de_empresa(company, periodo)

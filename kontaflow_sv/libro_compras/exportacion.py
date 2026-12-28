@@ -35,6 +35,7 @@ from kontaflow_sv.libro_compras.consulta import (
 from kontaflow_sv.libro_compras.signos import aplicar_signo, importes_netos
 from kontaflow_sv.libro_compras.vista_previa import CAMPOS_IMPORTES, _documentos_relacionados
 from kontaflow_sv.periodo.reglas import ESTADO_CERRADO
+from kontaflow_sv.usuarios.espacio import verificar_empresa_trabajo
 
 _PLANTILLA = Path(__file__).with_name("plantilla_libro_compras.xlsx")
 _PRIMER_DETALLE = 8
@@ -231,6 +232,7 @@ def generar_libro_compras(
 	if not congelado:
 		if not _tiene_acceso(company):
 			frappe.throw(_("No tiene acceso a la empresa indicada."), frappe.PermissionError)
+		verificar_empresa_trabajo(company, pantalla=True)
 		frappe.has_permission(DOCTYPE, "read", throw=True)
 		frappe.has_permission(DOCTYPE, "export", throw=True)
 	datos_periodo = _verificar_periodo_de_empresa(company, periodo)

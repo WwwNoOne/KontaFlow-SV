@@ -213,9 +213,14 @@ function renderizar_resumen_verificacion(resumen, moneda) {
 function mostrar_dialogo_verificacion(frm, nuevo_estado, datos, moneda) {
 	const es_cierre = nuevo_estado === "Cerrado";
 	const titulo_periodo = frm.doc.titulo || frm.doc.name;
+	const empresa_doc = (frm.doc.company || "").trim();
 	const titulo_dialogo = es_cierre
-		? __("Cerrar el período {0}", [titulo_periodo])
-		: __("Declarar el período {0}", [titulo_periodo]);
+		? empresa_doc
+			? __("Cerrar {0} de {1}", [titulo_periodo, empresa_doc])
+			: __("Cerrar el período {0}", [titulo_periodo])
+		: empresa_doc
+			? __("Declarar {0} de {1}", [titulo_periodo, empresa_doc])
+			: __("Declarar el período {0}", [titulo_periodo]);
 
 	const bloqueos = Array.isArray(datos?.bloqueos) ? datos.bloqueos : [];
 	const avisos = Array.isArray(datos?.avisos) ? datos.avisos : [];
@@ -493,8 +498,14 @@ function abrir_dialogo_reapertura(frm) {
 		});
 	}
 
+	const titulo_periodo = frm.doc.titulo || frm.doc.name;
+	const empresa_doc = (frm.doc.company || "").trim();
+	const titulo_reapertura = empresa_doc
+		? __("Reabrir {0} de {1}", [titulo_periodo, empresa_doc])
+		: __("Reabrir período contable");
+
 	const dialogo = new frappe.ui.Dialog({
-		title: __("Reabrir período contable"),
+		title: escapar_html_periodo(titulo_reapertura),
 		fields: campos,
 		primary_action_label: __("Reabrir"),
 		primary_action(valores) {

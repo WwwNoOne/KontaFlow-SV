@@ -36,6 +36,7 @@ from kontaflow_sv.libro_ventas.contribuyentes import (
 )
 from kontaflow_sv.libro_ventas.vista_previa import _importes_exactos_venta
 from kontaflow_sv.periodo.reglas import ESTADO_CERRADO
+from kontaflow_sv.usuarios.espacio import verificar_empresa_trabajo
 
 ORIGEN_REMANENTE_PERIODO_ANTERIOR = "Período anterior"
 ORIGEN_REMANENTE_MANUAL = "Indicado por el contador"
@@ -351,6 +352,7 @@ def resumen_f07_periodo(periodo: str, *, verificar_permisos: bool = True) -> dic
 		company = frappe.db.get_value(DOCTYPE_PERIODO, periodo, "company")
 		if not company or not _tiene_acceso(company):
 			frappe.throw(_("No tiene acceso al período indicado."), frappe.PermissionError)
+		verificar_empresa_trabajo(company)
 		frappe.has_permission(DOCTYPE_PERIODO, "read", throw=True)
 
 	doc = frappe.get_doc(DOCTYPE_PERIODO, periodo)

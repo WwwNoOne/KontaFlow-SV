@@ -348,6 +348,8 @@ class FixturesDePrueba:
 		)
 
 		for correo in reversed(self.usuarios):
+			frappe.defaults.clear_user_default("kf_empresa_trabajo", user=correo)
+			frappe.defaults.clear_user_default("company", user=correo)
 			frappe.db.delete("User Permission", {"user": correo})
 			if frappe.db.exists("User", correo):
 				frappe.delete_doc("User", correo, force=True, ignore_permissions=True)

@@ -38,9 +38,10 @@ add_to_apps_screen = [
 # ------------------
 
 # include js, css files in header of desk.html
-# app_include_css = "/assets/kontaflow_sv/css/kontaflow_sv.css"
+app_include_css = ["/assets/kontaflow_sv/css/espacio_trabajo.css"]
 app_include_js = [
 	"/assets/kontaflow_sv/js/mensajes_servidor.js",
+	"/assets/kontaflow_sv/js/espacio_trabajo.js",
 	"/assets/kontaflow_sv/js/clasificacion_anexos.js",
 	"/assets/kontaflow_sv/js/libro_compras.js",
 	"/assets/kontaflow_sv/js/libro_ventas.js",
@@ -136,6 +137,7 @@ after_install = [
 	"kontaflow_sv.anexos_f07.servicio.instalar_campos_anexos_f07",
 	"kontaflow_sv.configuracion.idioma_es_sv.instalar_idioma_es_sv",
 	"kontaflow_sv.usuarios.instalacion.instalar_perfiles_y_roles",
+	"kontaflow_sv.usuarios.espacio.instalar_campos_color_empresa",
 ]
 after_migrate = [
 	"kontaflow_sv.catalogos.sincronizar.sincronizar_catalogos",
@@ -152,6 +154,7 @@ after_migrate = [
 	"kontaflow_sv.anexos_f07.servicio.instalar_campos_anexos_f07",
 	"kontaflow_sv.configuracion.idioma_es_sv.instalar_idioma_es_sv",
 	"kontaflow_sv.usuarios.instalacion.instalar_perfiles_y_roles",
+	"kontaflow_sv.usuarios.espacio.instalar_campos_color_empresa",
 ]
 
 # Uninstallation
@@ -214,13 +217,21 @@ after_migrate = [
 # -----------
 # Permissions evaluated in scripted ways
 
-# permission_query_conditions = {
-# 	"Event": "frappe.desk.doctype.event.event.get_permission_query_conditions",
-# }
-#
-# has_permission = {
-# 	"Event": "frappe.desk.doctype.event.event.has_permission",
-# }
+boot_session = "kontaflow_sv.usuarios.espacio.boot_session"
+
+permission_query_conditions = {
+	"KontaFlow DTE Compra": "kontaflow_sv.usuarios.espacio.permission_query_conditions",
+	"KontaFlow DTE Venta": "kontaflow_sv.usuarios.espacio.permission_query_conditions",
+	"KontaFlow Periodo": "kontaflow_sv.usuarios.espacio.permission_query_conditions",
+	"KontaFlow Descarga Anexo": "kontaflow_sv.usuarios.espacio.permission_query_conditions",
+}
+
+has_permission = {
+	"KontaFlow DTE Compra": "kontaflow_sv.usuarios.espacio.has_permission",
+	"KontaFlow DTE Venta": "kontaflow_sv.usuarios.espacio.has_permission",
+	"KontaFlow Periodo": "kontaflow_sv.usuarios.espacio.has_permission",
+	"KontaFlow Descarga Anexo": "kontaflow_sv.usuarios.espacio.has_permission",
+}
 
 # Document Events
 # ---------------
@@ -265,6 +276,9 @@ doc_events = {
 	},
 	"File": {
 		"on_trash": "kontaflow_sv.periodo.servicio.proteger_libro_congelado_al_eliminar",
+	},
+	"DocShare": {
+		"validate": "kontaflow_sv.usuarios.espacio.impedir_compartir_documento_espacio",
 	},
 }
 

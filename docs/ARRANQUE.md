@@ -422,6 +422,31 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
 
+### KF-29.2 · Entrega y revisión · 2026-12-28 · publicada
+
+**Ejecutores:** Gemini (`gemini-4-neon-medium`) y, para la sincronización de la franja, Opus 5.6 en alto. **Revisores (a prueba en esta tarea y fijos desde entonces):** `gemini-helium-high` y `gpt-6.3-astra` en bajo, cinco rondas sobre lo corregido cada vez. Última ronda: Helium aprueba; Astra deja un detalle menor.
+
+**Qué se corrigió el 2026-12-28:**
+- **Sincronización de la franja, reescrita.** Cada pestaña hace un cambio a la vez y, si algo falla o llega en desorden, toma lo que diga el servidor. Antes la franja podía quedar en una empresa y el servidor en otra.
+- **Permisos sin caché.** La empresa vigente se lee de `DefaultValue` en la base: Frappe limpia `defaults::{usuario}` antes del commit y una lectura simultánea podía reponer la anterior.
+- **Registro de campos.** `kf_color` y `kf_renta_tipo_ingreso` (este ya publicado) faltaban en `CAMPOS_KF_VIGENTES` y `instalar_campos_fiscales` los borraba. Por eso las pruebas de esta tarea se omitían en la suite completa sin avisar; ahora fallan si falta el campo.
+- Compartir documentos de KontaFlow uno por uno queda bloqueado (`DocShare`), también al asignarlos.
+- Se quitó una mutación olvidada el 2026-12-21 en `proveedores/servicio.py`.
+
+**Comprobado:**
+- Suite completa: 1.550 pruebas, 0 fallos, 23 omitidas (esquemas de Hacienda, como siempre), sin restos.
+- Fallos a propósito: 32 distintos, todos detectados. Uno se escapó al principio (períodos destino de un DTE) y se añadió su prueba.
+- Simulador de la franja: 35 de 35 casos (24 de 35 antes de la última corrección).
+- Navegador, en una copia de la demo: selector obligatorio, dos pestañas, documento de otra empresa, X y Escape, cambios seguidos con red lenta, corte y reconexión, reportes, pérdida de acceso, usuario con una sola empresa y Administrator. `demo.localhost` no se tocó: le falta `bench migrate`.
+
+**Menores pendientes (ninguno muestra ni guarda datos en otra empresa):**
+1. Tras un cambio fallido, si otra pestaña elige esa misma empresa sin conexión, la franja se corrige pero no avisa (`empresa_sin_respuesta`).
+2. Con el diálogo «Cambiar» abierto, perder el acceso a la empresa no lo vuelve obligatorio.
+3. Al perder el acceso a todas las empresas, la pantalla de subida sigue mostrando la anterior; el servidor rechaza la subida.
+4. «Filter missing» puede salir en la consola del navegador (límite de 300 ms de Frappe).
+
+El simulador, los recorridos y las capturas están en `KF_Workspace/pruebas-kf-29.2/`, fuera del repositorio.
+
 ### KF-29.1 · Entrega y revisión · 2026-12-18 · publicada (`1067f09`)
 
 Perfiles y usuarios del despacho, en tres iteraciones de Gemini.

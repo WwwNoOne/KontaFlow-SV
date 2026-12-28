@@ -141,6 +141,15 @@ from kontaflow_sv.proveedores.servicio import (
 from kontaflow_sv.proveedores.servicio import (
 	quitar_cuenta_gasto_proveedor as _quitar_cuenta_gasto_proveedor,
 )
+from kontaflow_sv.usuarios.espacio import (
+	contexto_trabajo as _contexto_trabajo,
+)
+from kontaflow_sv.usuarios.espacio import (
+	empresa_de_documento as _empresa_de_documento,
+)
+from kontaflow_sv.usuarios.espacio import (
+	fijar_empresa_trabajo as _fijar_empresa_trabajo,
+)
 from kontaflow_sv.usuarios.reglas import ROL_AUXILIAR
 from kontaflow_sv.usuarios.servicio import (
 	asignar_empresa_usuario as _asignar_empresa_usuario,
@@ -670,6 +679,24 @@ def cambiar_estado_usuario(usuario: str, enabled: int | bool | str) -> dict:
 def generar_enlace_contrasena_usuario(usuario: str) -> dict:
 	"""Genera un nuevo enlace de un solo uso para que el usuario cree o restablezca su contraseña."""
 	return _generar_enlace_contrasena_usuario(usuario=usuario)
+
+
+@frappe.whitelist()
+def contexto_trabajo() -> dict:
+	"""Devuelve el contexto de trabajo del usuario en sesión (empresa, color, período y lista accesible)."""
+	return _contexto_trabajo()
+
+
+@frappe.whitelist(methods=["POST"])
+def fijar_empresa_trabajo(company: str, origen: str | None = None) -> dict:
+	"""Fija la empresa de trabajo del usuario en sesión y devuelve el contexto actualizado."""
+	return _fijar_empresa_trabajo(company=company, origen=origen)
+
+
+@frappe.whitelist()
+def empresa_de_documento(doctype: str, name: str) -> dict:
+	"""Devuelve la empresa de un documento de KontaFlow solo si el usuario tiene acceso a ella."""
+	return _empresa_de_documento(doctype=doctype, name=name)
 
 
 ROLES_ACCESO_APP: frozenset[str] = frozenset(
