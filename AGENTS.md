@@ -28,16 +28,18 @@ Este repositorio utiliza una arquitectura de **Orquestador-Ejecutor-Revisor**.
         3.  Genera un informe de feedback con hallazgos (bugs, malas prácticas, etc.).
         4.  Envía el informe a **Claude Code** para que tome la decisión final.
 
-## Equipo y modelos (actualizado el 2026-11-30)
+## Equipo y modelos (actualizado el 2026-12-28)
 
-Desde el 2026-11-30 **Gemini sustituye a Codex** (sin créditos de Codex). Gemini se invoca con el CLI de Antigravity, `agy` (`~/.local/bin/agy`). Cuando vuelva a haber créditos, la configuración anterior con Codex queda descrita al final de esta sección.
+Desde el 2026-11-30 **Gemini sustituye a Codex como ejecutor**. Se invoca con el CLI de Antigravity, `agy` (`~/.local/bin/agy`). El 2026-12-28 la persona responsable fijó los dos revisores actuales y asignó a Opus 5.6 lo grave o complejo, tras probarlos en KF-29.2.
 
 | Rol | Agente | Modelo | Esfuerzo | Cómo se invoca |
 |---|---|---|---|---|
-| Orquestador / Planificador | Claude Code | Opus 5.5 | — | Sesión principal |
+| Orquestador / Planificador | Claude Code | Opus 5.6 | — | Sesión principal |
 | Ejecutor (Builder) | Gemini (Antigravity CLI) | `gemini-4-neon-medium` | medium | `agy -p` en modo `accept-edits` (ver abajo) |
-| Revisor 1 (solo lectura) | `sonnet-reviewer` | Sonnet 5.5 | low | Subagente nativo `.claude/agents/sonnet-reviewer.md` |
-| Revisor 2 (solo lectura) | Gemini (Antigravity CLI) | `gemini-4-neon-low` | low | `agy -p` en modo `plan`, que no escribe en el workspace |
+| Ejecutor de lo grave o complejo | Claude Code (`Agent`) | Opus 5.6 | high | Subagente con `model: "opus"` y `effort: "high"` |
+| Revisor 1 (solo lectura) | Gemini Helium (Antigravity CLI) | `gemini-helium-high` | high | `agy -p` en modo `plan`, que no escribe en el workspace |
+| Revisor 2 (solo lectura) | GPT Astra (Codex CLI) | `gpt-6.3-astra` | low | `codex exec` con `--sandbox read-only` |
+| Revisor de respaldo | `sonnet-reviewer` | Sonnet 5.5 | low | Subagente nativo, solo si falta uno de los dos |
 | Ejecutor de respaldo | `sonnet-implementer` | Sonnet 5.5 | medium | Subagente nativo, solo si Gemini no está disponible |
 
 **Ejecutor (implementación):**
@@ -45,13 +47,22 @@ Desde el 2026-11-30 **Gemini sustituye a Codex** (sin créditos de Codex). Gemin
 agy -p "<prompt de ejecución>" --model gemini-4-neon-medium --mode accept-edits
 ```
 
+**Fallos graves y funciones complejas:** el Orquestador los asigna a Opus 5.6 en alto con la herramienta `Agent` (`model: "opus"`, `effort: "high"`). Decide la gravedad después de comprobar el hallazgo en el código, no por la etiqueta del revisor. No hace commit y su trabajo pasa por la misma doble revisión.
+
+**Revisor 1 (auditoría):**
+```bash
+agy -p "<prompt de revisión>" --model gemini-helium-high --mode plan --settings <permisos.json> < /dev/null
+```
+Prohíbele en el prompt **todo comando de terminal** (también `git`, `grep` y `ls`) y nómbrale los archivos que debe leer. Si intenta uno sin permiso, la sesión termina sin informe y aun así sale con código 0. Para leer Frappe necesita la regla `read_file(/home/miranda/frappe-kf)`.
+
 **Revisor 2 (auditoría):**
 ```bash
-agy -p "<prompt de revisión con el diff y criterios>" --model gemini-4-neon-low --mode plan
+codex exec -m gpt-6.3-astra -c model_reasoning_effort='"low"' --sandbox read-only --color never -o <informe.md> - < <prompt.md>
 ```
+Permítele en el prompt los comandos de lectura (`cat`, `sed -n`, `rg`, `git diff`, `git show`): sin ellos no puede leer el código y responde «CAMBIOS» sin haber revisado. Suele exagerar la gravedad.
 
 Ejecuta `agy` desde la raíz del repositorio. **En modo no interactivo (`-p`) `agy` deniega todo comando sin regla de permiso, y una sola denegación corta la sesión**. Pásale una lista de permitidos con `--settings <archivo.json>` (`{"permissions":{"allow":["command(git status)","command(bench)",...]}}`), pon `~/frappe-kf/tools/venv/bin` en el `PATH`, exporta `KF_ESQUEMA_CCF_V3` y `KF_ESQUEMAS_ZIP` antes de lanzarlo, y en el prompt exígele un comando simple por llamada (sin `&&`, `;`, `|` ni redirecciones) y que fije el directorio de trabajo desde la herramienta. Pasa el prompt desde un archivo con heredoc entre comillas (`<<'EOF'`) para que la shell no ejecute los backticks. Los comandos de terminal de `agy` corren en su sandbox (`CASCADE_COMMANDS_AUTO_EXECUTION_PROCEED_IN_SANDBOX`). El sandbox de `agy` **no alcanza MariaDB** (127.0.0.1:3307): el ejecutor corre las pruebas unitarias y el Orquestador corre `bench migrate` y la integración.
 
-**Doble revisión:** toda tarea pasa por los dos revisores (Sonnet y Gemini) de forma independiente. El Orquestador contrasta ambos informes, verifica cada hallazgo contra el código y decide.
+**Doble revisión:** toda tarea pasa por los dos revisores (Helium y Astra) de forma independiente. El Orquestador comprueba que cada informe exista y cite código, contrasta ambos, verifica cada hallazgo contra el código y decide. En la suite completa revisa también el total de pruebas y las omitidas: un resultado en verde puede esconder una clase entera omitida.
 
-**Configuración anterior (Codex, en pausa):** ejecutor `codex exec -m gpt-6.2-sol -c model_reasoning_effort='"medium"' --sandbox workspace-write --color never "<prompt>"`; revisor 2 el mismo modelo con esfuerzo `low` y `--sandbox read-only`. El puente Codex de gossipcat (`codexCli`) está fijado a `gpt-6.1-sol` y no sirve para esto.
+**Configuración anterior:** revisores `sonnet-reviewer` y `gemini-4-neon-low` (hasta el 2026-12-28); con Codex, ejecutor `codex exec -m gpt-6.2-sol -c model_reasoning_effort='"medium"' --sandbox workspace-write --color never "<prompt>"`; revisor 2 el mismo modelo con esfuerzo `low` y `--sandbox read-only`. El puente Codex de gossipcat (`codexCli`) está fijado a `gpt-6.1-sol` y no sirve para esto.

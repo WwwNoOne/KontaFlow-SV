@@ -1,6 +1,6 @@
 # Consulta al auditor · Meses atrasados, cierre contable y cierre del IVA
 
-> **Estado: en espera del auditor** (registrado el 2026-12-18). Bloquea la parte 2b de KF-14.1 (interfaz de la sala de impuestos) y puede cambiar parte de la 2a, ya publicada (`9f345b2`). No se avanza en esto hasta hablarlo con él.
+> **Estado: respondida en lo necesario el 2026-12-28.** Ya no bloquea la sala de impuestos: las respuestas pasaron a los encargos [KF-14.3](encargos/KF-14.3.md), [KF-31](encargos/KF-31.md) y [KF-32](encargos/KF-32.md). Las secciones 1 a 3 describen la situación del 2026-12-18.
 
 ## 1. El flujo real del despacho (según la persona responsable)
 
@@ -66,10 +66,35 @@ Se haría **antes** de la interfaz (2b), para no construir pantallas sobre la re
 6. **Declaraciones modificatorias del F-07:** ¿cada cuánto ocurren? ¿Cómo las maneja hoy el despacho (nuevo acuse, nuevos anexos completos)?
 7. ¿Le parece bien la **separación de los dos cierres** de la sección 3?
 
-## 5. Qué queda bloqueado y qué no
+### Respuestas recibidas (2026-12-28, por medio de la persona responsable)
 
-- **Bloqueado hasta la respuesta:**
-  - la parte 2b de KF-14.1 (interfaz de la sala de impuestos);
-  - el posible ajuste de la parte 2a (momento del congelado y cadena del remanente);
-  - el futuro encargo de cierre del ejercicio.
-- **No bloqueado:** se puede seguir con otras tareas del tablero (fase 4: KF-26, KF-29, KF-30; menores pendientes).
+- **Pregunta 1, respondida:** la contabilidad puede ir atrasada, pero la declaración de IVA (F-07) va siempre al día.
+- **Pregunta 2, respondida:** se usa el calendario del Ministerio de Hacienda. El cierre en junio del ejemplo de la sección 1 fue un error de la persona responsable.
+- **Pregunta 3, respondida en lo principal con el diario de un ejercicio cerrado** (exportado del programa contable del despacho; datos reales y análisis fuera del repositorio, en `KF_Workspace/auditor/material-2026-12-28/`). Todo lleva fecha 31 de diciembre:
+  - el pago a cuenta se aplica contra el ISR por pagar;
+  - ingresos, costos y gastos se liquidan contra «Pérdidas y ganancias»;
+  - de ahí salen la reserva legal (7 %), el ISR (30 % de la utilidad menos la reserva, en ese caso) y la utilidad del ejercicio.
+- **Pregunta 4, con indicios:** partidas de meses viejos parecen digitadas al final con la fecha de su mes, y hay ajustes de meses pasados con fecha de diciembre. Falta confirmarlo.
+- **Pregunta 5, confirmada con un F-07 presentado:** su remanente (casilla 155) y su excedente (casilla 167) son exactamente los que arrastra la partida del mes siguiente, aunque el mes declarado no tiene liquidación en los libros. El dato que pasa al mes siguiente es el del F-07 presentado.
+- **Pregunta 6, respondida en parte** (criterio del auditor):
+  - **compras:** se declaran dentro del plazo de 3 meses;
+  - **ventas:** es obligatorio declararlas en el mes de emisión; si hay un error, se compensa en la declaración siguiente.
+  - **venta omitida** en un mes cuyo F-07 ya se presentó: se presenta una declaración modificatoria de ese mes; no se compensa en la siguiente.
+- **Pregunta 7, respondida: el sistema «debería ser flexible».** Interpretación del orquestador, llevada a KF-14.3: presentar guarda una versión y de ella sale el arrastre, pero no es un candado; se puede reabrir, corregir y presentar otra versión, y se avisa con motivo en lugar de bloquear.
+
+**Hallazgos para KontaFlow** (recogidos en KF-14.3, KF-31 y KF-32):
+- el despacho lleva **dos arrastres separados**, regla verificada en 20 liquidaciones mensuales:
+  1. impuesto = débito − crédito − remanente de crédito fiscal anterior; si es negativo, es el remanente siguiente;
+  2. al impuesto se le restan percepción, retención y el excedente anterior de ambas; lo que sobra es el excedente siguiente y lo que falta, el IVA por pagar;
+- el resumen actual (`anexos_f07/resumen.py`) calcula el paso 1, pero no el 2: muestra retención y percepción solo como información y no arrastra su excedente;
+- casillas del F-07 v14 que corresponden: 110 remanente anterior, 145 créditos, 150 débitos, 155 remanente siguiente, 160 impuesto determinado, 161 anticipo 2 %, 162 retención 1 %, 163 percepción 1 %, 164 excedente anterior, 166 total a favor, 167 excedente siguiente, 168 impuesto del período;
+- lo que el declarante retiene o percibe a otros (casillas 169 a 172 y 187) se suma aparte al total a pagar (198), sin mezclarse con el impuesto propio;
+- las ventas usan hoy la misma regla de traslado de hasta 3 meses que las compras (`bandeja/reglas.py`); no debería poder trasladarse una venta por elección;
+- KontaFlow no genera la partida mensual de liquidación de IVA.
+
+## 5. Qué queda abierto
+
+- **Ya no hay nada bloqueado para la demo.**
+- **Pregunta 4:** falta confirmar si hay partidas que se rehacen a mano al cerrar tarde un mes. No frena ningún encargo previo a la demo.
+- **Modificatorias:** falta saber si también se modifican los meses siguientes cuando cambia el remanente (KF-14.3 solo avisa) y cómo se llena la casilla 165.
+- **Cierre del ejercicio (KF-33):** reserva legal cuando ya se alcanzó su límite, y tasa de ISR. Ver las [fichas](encargos/DESPUES-DE-LA-DEMO.md).

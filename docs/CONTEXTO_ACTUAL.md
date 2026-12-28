@@ -1,9 +1,10 @@
 # Contexto actual de KontaFlow SV
 
-Actualizado el 18 de diciembre de 2026. Punto de entrada para una sesión nueva o para retomar después de una compactación.
+Actualizado el 28 de diciembre de 2026. Punto de entrada para una sesión nueva o para retomar después de una compactación.
 
 ## Dónde continuar
 
+- **Sesión del 2026-12-28:** llegaron las respuestas del auditor sobre el IVA y los meses atrasados. Se reordenaron los encargos y se redactaron KF-14.3, KF-31, KF-32, KF-21.3 y KF-30, más la interfaz de KF-14.1 (§9.8). **KF-29.2 publicada (`242be0a`)**; siguiente: KF-14.3a. El orden completo está en «Orden de trabajo vigente» del [tablero](ARRANQUE.md).
 - **Sesión del 2026-12-18 (cierre):** publicados en `origin/main`:
   - KF-14.1 parte 1, anexos 1, 2, 3 y 5 del F-07 (`1ffb69e`);
   - KF-14.1 parte 2a, sala de impuestos en el servidor (`9f345b2`);
@@ -11,7 +12,7 @@ Actualizado el 18 de diciembre de 2026. Punto de entrada para una sesión nueva 
   - KF-26, panel del despacho y nuevo inicio (`91d4ff7`);
   - KF-29.1, perfiles y usuarios del despacho (`1067f09`).
 
-  **Siguiente: KF-29.2**, el espacio de trabajo por empresa con franja y color (opción B). Primero hay que precisar el encargo §6 a §10. Después vienen KF-30 y KF-21.3. KF-14.1 parte 2b espera al auditor. El detalle está en «Pendiente para la próxima sesión (después del 2026-12-18)» del [tablero](ARRANQUE.md).
+  Lo que seguía entonces quedó superado por el orden del 2026-12-28.
 - **El ejecutor es Gemini** (`agy`, `gemini-4-neon-medium`) desde el 2026-11-30, con doble revisión de Sonnet y Gemini low. El servidor MCP gossipcat no conectó en esta sesión: los revisores se llamaron directamente.
 - **Sesión del 2026-12-14 (cierre):** publicadas KF-05-6.1 (`8d7d3b4`), KF-05-6.2 (`2d346ba`), KF-04.4.1 (`9c4e5f7`), KF-M3 (`473b590`) y KF-04.4.2 (`6f9d4fc`). **La fase 1 del «Plan hacia la próxima demo» está completa**: clasificación del anexo 3, libro de compras definitivo que se congela al cerrar y diálogo de verificación en tres pasos antes de declarar y cerrar. Ya se puede desplegar en `demo.localhost` (copia de seguridad antes). Siguiente: fase 2, con **KF-13.1** (ventas desde los DTE emitidos), sin encargo todavía; luego KF-13.2 y KF-14.1, para la que la persona responsable pasará las plantillas de los anexos. Pendientes y notas al inicio del [tablero](ARRANQUE.md).
 - `main` está publicado en `origin/main` y contiene la app completa hasta **KF-03-1** (commit `4c74361` y el commit de documentación que lo sigue). El bench carga la app desde la carpeta de `main`. Consulta el [tablero](ARRANQUE.md) antes de ejecutar pruebas. **No ejecutes dos suites a la vez** sobre `kf.localhost`: comprueba antes con `ps -eo pid,args | grep bench_helper`.
@@ -39,7 +40,7 @@ Actualizado el 18 de diciembre de 2026. Punto de entrada para una sesión nueva 
 
 ## Equipo
 
-Desde el 2026-11-30 **Gemini sustituye a Codex** (sin créditos). Claude (Opus 5.5) planifica y delega; el ejecutor es Gemini `gemini-4-neon-medium` con `agy -p --mode accept-edits`; revisan Sonnet (`sonnet-reviewer`, low) y Gemini `gemini-4-neon-low` con `--mode plan`. Detalles y trampas de `agy` (lista de permisos con `--settings`, un comando simple por llamada, `read_file(/home/miranda/frappe-kf)` para leer Frappe, el sandbox no alcanza MariaDB salvo por `python3`) en la tabla «Equipo y modelos» de [AGENTS.md](../AGENTS.md).
+Desde el 2026-11-30 **Gemini sustituye a Codex** (sin créditos). Claude (Opus 5.6) planifica y delega; el ejecutor es Gemini `gemini-4-neon-medium` con `agy -p --mode accept-edits`; desde el 2026-12-28 revisan `gemini-helium-high` (`agy --mode plan`) y `gpt-6.3-astra` en low (`codex exec`), y lo grave o complejo lo implementa Opus 5.6 en alto. Detalles y trampas de `agy` (lista de permisos con `--settings`, un comando simple por llamada, `read_file(/home/miranda/frappe-kf)` para leer Frappe, el sandbox no alcanza MariaDB salvo por `python3`) en la tabla «Equipo y modelos» de [AGENTS.md](../AGENTS.md).
 
 ## Qué existe
 
