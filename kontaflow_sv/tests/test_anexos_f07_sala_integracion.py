@@ -15,9 +15,11 @@ from frappe.tests import IntegrationTestCase
 from kontaflow_sv import api
 from kontaflow_sv.anexos_f07.renta import CAMPO_RENTA_TIPO_INGRESO
 from kontaflow_sv.anexos_f07.resumen import (
+	DOCTYPE_F07_PRESENTADO,
 	ESTADO_ANEXO_DESCARGADO,
 	ESTADO_ANEXO_VACIO,
 	ESTADO_ANEXO_VALIDO,
+	ORIGEN_F07_PRESENTADO,
 	ORIGEN_REMANENTE_MANUAL,
 	ORIGEN_REMANENTE_PERIODO_ANTERIOR,
 	resumen_f07_periodo,
@@ -235,6 +237,38 @@ class TestSalaImpuestosF07Integracion(IntegrationTestCase):
 		api.registrar_acuse_f07(periodo, url_acuse)
 		periodo_servicio.cambiar_estado_periodo(periodo, "Cerrado", confirmacion=titulo)
 
+	def _simular_presentado_con_regla_anterior(
+		self, periodo: str, *, remanente_siguiente: str, iva_a_pagar: str
+	) -> None:
+		"""Deja ``periodo`` y su versión como un mes cerrado con la regla anterior y ya migrado."""
+		frappe.db.set_value(
+			DOCTYPE_PERIODO,
+			periodo,
+			{
+				"f07_regla": 0,
+				"f07_iva_mes": D(iva_a_pagar),
+				"f07_iva_a_pagar": D(iva_a_pagar),
+				"f07_remanente_siguiente": D(remanente_siguiente),
+				"f07_excedente_siguiente": D("0.00"),
+			},
+			update_modified=False,
+		)
+		frappe.db.set_value(
+			DOCTYPE_F07_PRESENTADO,
+			{"periodo": periodo},
+			{
+				"regla": 0,
+				"iva_mes": D(iva_a_pagar),
+				"iva_a_pagar": D(iva_a_pagar),
+				"iva_a_pagar_presentado": D(iva_a_pagar),
+				"remanente_siguiente": D(remanente_siguiente),
+				"remanente_siguiente_presentado": D(remanente_siguiente),
+				"excedente_siguiente_presentado": D("0.00"),
+				"excedente_presentado_conocido": 0,
+			},
+			update_modified=False,
+		)
+
 	def test_resumen_f07_coincide_con_libros_definitivos_con_notas_de_credito(self):
 		"""Mutación que detecta: desalinear el resumen del F-07 respecto a los libros definitivos o mal aplicar el signo de las 05."""
 		# Ventas: FE (iva=3.25), CCF (iva=26.00, ret=2.00, perc=2.00), NC 05 (iva=-13.00)
@@ -294,8 +328,8 @@ class TestSalaImpuestosF07Integracion(IntegrationTestCase):
 		self.assertEqual(resumen["iva_terceros"], D("3.00"))
 		self.assertEqual(resumen["total_a_pagar"], D("3.00"))
 
-	def test_remanente_manual_validaciones_permisos_y_herencia_de_periodo_anterior_cerrado(self):
-		"""Mutación que detecta: permitir indicar remanente con rol indebido, monto negativo, en Declarado o con período anterior cerrado."""
+	def test_remanente_manual_validaciones_permisos_y_herencia_del_f07_anterior(self):
+		"""Mutación que detecta: permitir indicar remanente con rol indebido, monto negativo, en Declarado o, con un F-07 anterior presentado, sin nota."""
 		marzo = self._periodo(2025, 3)
 		self._ingestar_compra_contabilizada(ccf_con_importes(20, "2025-03-05", gravada="100.00", iva="13.00"))
 
@@ -338,16 +372,18 @@ class TestSalaImpuestosF07Integracion(IntegrationTestCase):
 		api.registrar_acuse_f07(marzo, url_acuse)
 		periodo_servicio.cambiar_estado_periodo(marzo, "Cerrado", confirmacion="Marzo 2025")
 
-		# Abril hereda 13.00 de marzo cerrado y rechaza indicación manual
+		# Abril hereda 13.00 del F-07 presentado de marzo; otro valor exige nota (KF-14.3 §6)
 		abril = self._periodo(2025, 4)
 		estado_abril = api.estado_impuestos_periodo(abril)
 		self.assertEqual(estado_abril["remanente"]["monto"], "13.00")
-		self.assertEqual(estado_abril["remanente"]["origen"], ORIGEN_REMANENTE_PERIODO_ANTERIOR)
-		self.assertFalse(estado_abril["remanente"]["puede_indicar_manual"])
+		self.assertEqual(estado_abril["remanente"]["origen"], ORIGEN_F07_PRESENTADO)
+		self.assertTrue(estado_abril["remanente"]["puede_indicar_manual"])
 
 		with self.assertRaises(frappe.ValidationError) as cm:
 			api.indicar_remanente_anterior(abril, "5.00")
-		self.assertIn("período anterior cerrado (Marzo 2025)", str(cm.exception))
+		self.assertIn("Explique en la nota", str(cm.exception))
+		self.assertIn("Marzo 2025 (13.00)", str(cm.exception))
+		self.assertEqual(api.estado_impuestos_periodo(abril)["remanente"]["monto"], "13.00")
 
 	def test_descarga_csv_registra_bitacora_y_detecta_cambio_tras_nuevo_dte(self):
 		"""Mutación que detecta: no registrar descarga CSV, registrar descarga Excel o dejar «Descargado» al cambiar los DTE."""
@@ -509,7 +545,7 @@ class TestSalaImpuestosF07Integracion(IntegrationTestCase):
 		self.assertIn(sha1[:12], motivo_reemplazo)
 
 	def test_cerrar_bloqueado_sin_acuse_congelado_descarga_y_reapertura(self):
-		"""Mutación que detecta: cerrar sin acuse, regenerar en vez de servir el congelado, no validar huella o no vaciar campos al reabrir."""
+		"""Mutación que detecta: cerrar sin acuse, regenerar en vez de servir el congelado, no validar huella o vaciar lo presentado al reabrir."""
 		self._ingestar_compra_contabilizada(ccf_con_importes(50, "2025-08-05", gravada="100.00", iva="13.00"))
 		agosto = self._periodo(2025, 8)
 		api.indicar_remanente_anterior(agosto, "4.00", "Remanente previo manual", excedente="0.00")
@@ -571,27 +607,28 @@ class TestSalaImpuestosF07Integracion(IntegrationTestCase):
 		self.assertEqual(items["anexo_f07_1"]["valor"], ESTADO_ANEXO_VACIO)
 		self.assertEqual(items["acuse_f07"]["estado"], "ok")
 
-		# Reabrir vacía anexos congelados, f07_* y acuse, guarda huellas en bitácora y conserva remanente manual
+		# Reabrir conserva anexos, resumen y acuse presentados (KF-14.3 §7) y el remanente manual
 		sha_acuse = cerrado.acuse_f07_sha256
 		periodo_servicio.cambiar_estado_periodo(agosto, "En revisión", motivo="Rectificación F-07")
 		reabierto = frappe.get_doc(DOCTYPE_PERIODO, agosto)
 		self.assertEqual(reabierto.estado, "En revisión")
-		self.assertFalse(reabierto.anexo3_archivo)
-		self.assertFalse(reabierto.anexo3_sha256)
-		self.assertEqual(reabierto.anexo3_filas, 0)
-		self.assertEqual(D(str(reabierto.f07_credito_fiscal)), D("0.00"))
-		self.assertEqual(D(str(reabierto.f07_remanente_siguiente)), D("0.00"))
-		self.assertFalse(reabierto.f07_remanente_origen)
-		self.assertFalse(reabierto.acuse_f07)
-		self.assertFalse(reabierto.acuse_f07_sha256)
-		self.assertFalse(reabierto.acuse_f07_subido_por)
-		self.assertIsNone(reabierto.acuse_f07_subido_en)
+		self.assertEqual(reabierto.anexo3_archivo, cerrado.anexo3_archivo)
+		self.assertEqual(reabierto.anexo3_sha256, sha_original)
+		self.assertEqual(reabierto.anexo3_filas, 1)
+		self.assertEqual(D(str(reabierto.f07_credito_fiscal)), D("13.00"))
+		self.assertEqual(D(str(reabierto.f07_remanente_siguiente)), D("17.00"))
+		self.assertEqual(reabierto.f07_remanente_origen, ORIGEN_REMANENTE_MANUAL)
+		self.assertEqual(reabierto.acuse_f07, cerrado.acuse_f07)
+		self.assertEqual(reabierto.acuse_f07_sha256, sha_acuse)
+		self.assertEqual(reabierto.acuse_f07_subido_por, cerrado.acuse_f07_subido_por)
+		self.assertEqual(reabierto.acuse_f07_subido_en, cerrado.acuse_f07_subido_en)
+		self.assertEqual(reabierto.f07_vigente, cerrado.f07_vigente)
 		# Remanente indicado a mano se conserva
 		self.assertEqual(D(str(reabierto.remanente_anterior)), D("4.00"))
 		self.assertEqual(reabierto.remanente_anterior_origen, ORIGEN_REMANENTE_MANUAL)
-		# Bitácora guarda nombre y huella de anexo 3 y acuse
+		# La bitácora nombra la versión que se conserva y la huella de su acuse
 		ultimo_motivo = reabierto.bitacora[-1].motivo
-		self.assertIn(sha_original[:12], ultimo_motivo)
+		self.assertIn("Se conserva el F-07 presentado, versión 1 (Original)", ultimo_motivo)
 		self.assertIn(sha_acuse[:12], ultimo_motivo)
 
 	def test_anexo_congelado_con_enie_y_tildes_identico_byte_a_byte(self):
@@ -637,7 +674,7 @@ class TestSalaImpuestosF07Integracion(IntegrationTestCase):
 		self.assertEqual(est_oct["remanente"]["monto"], "0.00")
 
 		# (b) Diciembre tiene manual 4.00; luego se cierra noviembre con remanente siguiente 7.00;
-		# al cerrar diciembre congela 7.00 y origen «Período anterior» conservando manual 4.00.
+		# al presentar diciembre congela 7.00 y origen «F-07 presentado» conservando manual 4.00.
 		diciembre = self._periodo(2025, 12)
 		api.indicar_remanente_anterior(diciembre, "4.00", "Remanente manual previo", excedente="0.00")
 
@@ -645,7 +682,7 @@ class TestSalaImpuestosF07Integracion(IntegrationTestCase):
 			ccf_con_importes(61, "2025-11-05", gravada="53.85", iva="7.00")
 		)
 		noviembre = self._periodo(2025, 11)
-		# Octubre está cerrado con regla 2: noviembre hereda su remanente y excedente y no admite indicarlos a mano.
+		# Octubre tiene F-07 presentado con regla 2: noviembre hereda su remanente y su excedente.
 		self._declarar_y_cerrar(noviembre, remanente=None, excedente=None)
 		doc_nov = frappe.get_doc(DOCTYPE_PERIODO, noviembre)
 		self.assertEqual(D(str(doc_nov.f07_remanente_siguiente)), D("7.00"))
@@ -653,17 +690,17 @@ class TestSalaImpuestosF07Integracion(IntegrationTestCase):
 		self._declarar_y_cerrar(diciembre, remanente=None, excedente=None)
 		doc_dic = frappe.get_doc(DOCTYPE_PERIODO, diciembre)
 		self.assertEqual(D(str(doc_dic.f07_remanente_anterior)), D("7.00"))
-		self.assertEqual(doc_dic.f07_remanente_origen, ORIGEN_REMANENTE_PERIODO_ANTERIOR)
+		self.assertEqual(doc_dic.f07_remanente_origen, ORIGEN_F07_PRESENTADO)
 		self.assertEqual(D(str(doc_dic.remanente_anterior)), D("4.00"))
 		self.assertEqual(doc_dic.remanente_anterior_origen, ORIGEN_REMANENTE_MANUAL)
 
 		res_dic = resumen_f07_periodo(diciembre)
 		est_dic = api.estado_impuestos_periodo(diciembre)
 		self.assertEqual(res_dic["remanente_anterior"], D("7.00"))
-		self.assertEqual(res_dic["remanente_origen"], ORIGEN_REMANENTE_PERIODO_ANTERIOR)
+		self.assertEqual(res_dic["remanente_origen"], ORIGEN_F07_PRESENTADO)
 		self.assertEqual(est_dic["resumen"]["remanente_anterior"], "7.00")
 		self.assertEqual(est_dic["remanente"]["monto"], "7.00")
-		self.assertEqual(est_dic["remanente"]["origen"], ORIGEN_REMANENTE_PERIODO_ANTERIOR)
+		self.assertEqual(est_dic["remanente"]["origen"], ORIGEN_F07_PRESENTADO)
 
 		# (c) Cambiar un dato en vivo del DTE no cambia el resumen del período cerrado (sale de f07_*)
 		frappe.db.set_value(
@@ -779,8 +816,8 @@ class TestSalaImpuestosF07Integracion(IntegrationTestCase):
 	# Pruebas de integración KF-14.3a §2 (excedente anterior y f07_regla)
 	# ------------------------------------------------------------------
 
-	def test_congelado_al_cerrar_y_vaciado_al_reabrir_campos_excedente_y_regla_2(self):
-		"""Mutación que detecta: no congelar f07_regla=2 o los campos de excedente/total al cerrar, o no vaciarlos al reabrir."""
+	def test_congelado_al_presentar_y_conservado_al_reabrir_campos_excedente_y_regla_2(self):
+		"""Mutación que detecta: no guardar f07_regla=2 o los campos de excedente/total al presentar, o vaciarlos al reabrir."""
 		# Venta CCF con IVA 26.00, retención a favor 2.00 y percepción por pagar 2.00
 		self._ingestar_venta_contabilizada(
 			construir_ccf_venta_con_percepcion_y_retenciones(70, NIT_EMPRESA_A, fecha="2025-03-05")
@@ -811,21 +848,21 @@ class TestSalaImpuestosF07Integracion(IntegrationTestCase):
 		self.assertEqual(D(str(cerrado.f07_excedente_siguiente)), D("5.00"))
 		self.assertEqual(D(str(cerrado.f07_total_a_pagar)), D("2.00"))
 
-		# Reabrir vacía los campos congelados nuevos y f07_regla, conservando el excedente manual
+		# Reabrir conserva los importes presentados y f07_regla (KF-14.3 §7), y el excedente manual
 		periodo_servicio.cambiar_estado_periodo(marzo, "En revisión", motivo="Ajuste de excedente")
 		reabierto = frappe.get_doc(DOCTYPE_PERIODO, marzo)
-		self.assertEqual(reabierto.f07_regla, 0)
-		self.assertEqual(D(str(reabierto.f07_impuesto_determinado)), D("0.00"))
-		self.assertEqual(D(str(reabierto.f07_excedente_anterior)), D("0.00"))
-		self.assertEqual(reabierto.f07_excedente_origen or "", "")
-		self.assertEqual(D(str(reabierto.f07_total_a_favor)), D("0.00"))
-		self.assertEqual(D(str(reabierto.f07_excedente_siguiente)), D("0.00"))
-		self.assertEqual(D(str(reabierto.f07_total_a_pagar)), D("0.00"))
+		self.assertEqual(reabierto.f07_regla, 2)
+		self.assertEqual(D(str(reabierto.f07_impuesto_determinado)), D("13.00"))
+		self.assertEqual(D(str(reabierto.f07_excedente_anterior)), D("15.00"))
+		self.assertEqual(reabierto.f07_excedente_origen, ORIGEN_REMANENTE_MANUAL)
+		self.assertEqual(D(str(reabierto.f07_total_a_favor)), D("18.00"))
+		self.assertEqual(D(str(reabierto.f07_excedente_siguiente)), D("5.00"))
+		self.assertEqual(D(str(reabierto.f07_total_a_pagar)), D("2.00"))
 		self.assertEqual(D(str(reabierto.excedente_anterior)), D("15.00"))
 		self.assertEqual(reabierto.excedente_anterior_origen, ORIGEN_REMANENTE_MANUAL)
 
-	def test_arrastre_excedente_desde_mes_cerrado_con_regla_2_y_rechazo_manual(self):
-		"""Mutación que detecta: no arrastrar f07_excedente_siguiente desde un mes cerrado con regla 2 o permitir indicarlo a mano."""
+	def test_arrastre_excedente_desde_mes_presentado_con_regla_2_y_nota_para_indicar_otro(self):
+		"""Mutación que detecta: no arrastrar el excedente presentado con regla 2 o permitir indicar otro sin nota."""
 		self._ingestar_venta_contabilizada(
 			construir_ccf_venta_con_percepcion_y_retenciones(72, NIT_EMPRESA_A, fecha="2025-04-05")
 		)
@@ -836,33 +873,30 @@ class TestSalaImpuestosF07Integracion(IntegrationTestCase):
 		mayo = self._periodo(2025, 5)
 		estado_mayo = api.estado_impuestos_periodo(mayo)
 		self.assertEqual(estado_mayo["excedente"]["monto"], "6.00")
-		self.assertEqual(estado_mayo["excedente"]["origen"], ORIGEN_REMANENTE_PERIODO_ANTERIOR)
+		self.assertEqual(estado_mayo["excedente"]["origen"], ORIGEN_F07_PRESENTADO)
 		self.assertFalse(estado_mayo["excedente"]["falta_indicar"])
-		self.assertFalse(estado_mayo["excedente"]["puede_indicar_manual"])
+		self.assertTrue(estado_mayo["excedente"]["puede_indicar_manual"])
 		self.assertEqual(estado_mayo["resumen"]["excedente_anterior"], "6.00")
 
 		with self.assertRaises(frappe.ValidationError) as cm:
 			api.indicar_remanente_anterior(mayo, excedente="1.00")
-		self.assertIn("período anterior cerrado (Abril 2025)", str(cm.exception))
+		self.assertIn("Explique en la nota", str(cm.exception))
+		self.assertIn("Abril 2025 (6.00)", str(cm.exception))
+		self.assertEqual(api.estado_impuestos_periodo(mayo)["excedente"]["monto"], "6.00")
 
 	def test_mes_cerrado_con_regla_anterior_deja_excedente_falta_indicar_y_permite_indicarlo(self):
 		"""Mutación que detecta: tratar f07_excedente_siguiente=0 de un mes cerrado con regla 0/vacía como 0.00 real en vez de «Falta indicar»."""
 		junio = self._periodo(2025, 6)
 		self._declarar_y_cerrar(junio, remanente="0.00", excedente="0.00")
-		# Simula un período cerrado antes de KF-14.3a (f07_regla = 0)
-		frappe.db.set_value(
-			DOCTYPE_PERIODO,
-			junio,
-			{"f07_regla": 0, "f07_remanente_siguiente": D("11.00"), "f07_excedente_siguiente": D("0.00")},
-			update_modified=False,
-		)
+		# Simula un período cerrado antes de KF-14.3a (f07_regla = 0) tal como lo deja la migración
+		self._simular_presentado_con_regla_anterior(junio, remanente_siguiente="11.00", iva_a_pagar="0.00")
 
 		julio = self._periodo(2025, 7)
 		estado_julio = api.estado_impuestos_periodo(julio)
 		# El remanente sí se hereda de junio cerrado, pero el excedente queda como «Falta indicar»
 		self.assertEqual(estado_julio["remanente"]["monto"], "11.00")
 		self.assertFalse(estado_julio["remanente"]["falta_indicar"])
-		self.assertFalse(estado_julio["remanente"]["puede_indicar_manual"])
+		self.assertTrue(estado_julio["remanente"]["puede_indicar_manual"])
 		self.assertIsNone(estado_julio["excedente"]["monto"])
 		self.assertTrue(estado_julio["excedente"]["falta_indicar"])
 		self.assertTrue(estado_julio["excedente"]["puede_indicar_manual"])
@@ -967,7 +1001,7 @@ class TestSalaImpuestosF07Integracion(IntegrationTestCase):
 		api.indicar_remanente_anterior(marzo, nota="Excedente corregido", excedente="4.00")
 		periodo_servicio.cambiar_estado_periodo(marzo, "Declarado", confirmacion="Marzo 2025")
 		url_acuse2 = self._adjuntar_archivo_periodo(marzo, "acuse_marzo_v2.pdf", PDF_VALIDO_2)
-		api.registrar_acuse_f07(marzo, url_acuse2)
+		api.registrar_acuse_f07(marzo, url_acuse2, motivo="Excedente anterior mal indicado")
 		periodo_servicio.cambiar_estado_periodo(marzo, "Cerrado", confirmacion="Marzo 2025")
 
 		cerrado = frappe.get_doc(DOCTYPE_PERIODO, marzo)
@@ -1006,18 +1040,7 @@ class TestSalaImpuestosF07Integracion(IntegrationTestCase):
 		"""Mutación que detecta: recalcular un mes cerrado con regla 0 o mostrar «Falta indicar» en vez de «—» en excedente_anterior_texto y los campos que no existían."""
 		junio = self._periodo(2025, 6)
 		self._declarar_y_cerrar(junio, remanente="0.00", excedente="0.00")
-		frappe.db.set_value(
-			DOCTYPE_PERIODO,
-			junio,
-			{
-				"f07_regla": 0,
-				"f07_iva_mes": D("42.50"),
-				"f07_iva_a_pagar": D("42.50"),
-				"f07_remanente_siguiente": D("0.00"),
-				"f07_excedente_siguiente": D("0.00"),
-			},
-			update_modified=False,
-		)
+		self._simular_presentado_con_regla_anterior(junio, remanente_siguiente="0.00", iva_a_pagar="42.50")
 
 		est = api.estado_impuestos_periodo(junio)
 		res = est["resumen"]

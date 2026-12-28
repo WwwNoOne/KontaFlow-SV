@@ -8,6 +8,7 @@
   "periodo",
   "company",
   "anexo",
+  "version_f07",
   "cb_meta",
   "usuario",
   "fecha",
@@ -51,6 +52,15 @@
    "reqd": 1
   },
   {
+   "default": "0",
+   "description": "Versión presentada que se pidió expresamente; 0 si se descargó el anexo del período.",
+   "fieldname": "version_f07",
+   "fieldtype": "Int",
+   "label": "Versión del F-07",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "cb_meta",
    "fieldtype": "Column Break"
   },
@@ -92,7 +102,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-18 16:45:00.000000",
+ "modified": "2026-12-28 14:20:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow Descarga Anexo",

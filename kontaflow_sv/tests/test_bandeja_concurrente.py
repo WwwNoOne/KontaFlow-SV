@@ -35,7 +35,11 @@ from kontaflow_sv.tests.limpieza import (
 	borrar_proveedores_creados,
 )
 from kontaflow_sv.tests.utilidades import NIT_PROVEEDOR
-from kontaflow_sv.tests.utilidades_periodo import indicar_remanente_cero, registrar_acuse_prueba
+from kontaflow_sv.tests.utilidades_periodo import (
+	indicar_remanente_cero,
+	pdf_minimo_valido,
+	registrar_acuse_prueba,
+)
 
 DOCTYPE_DTE = "KontaFlow DTE Compra"
 DOCTYPE_PERIODO = "KontaFlow Periodo"
@@ -367,3 +371,57 @@ class TestBandejaConcurrente(IntegrationTestCase):
 			self.assertEqual(frappe.db.count(DOCTYPE_DTE, {"company": self.empresa}), 2)
 		else:
 			self.assertEqual(frappe.db.count(DOCTYPE_DTE, {"company": self.empresa}), 1)
+
+	def test_dos_registros_simultaneos_del_acuse_no_crean_dos_versiones(self):
+		"""Mutación que detecta: registrar el F-07 sin bloquear la fila del período o sin tratar el choque como conflicto."""
+		marzo = periodo_servicio.periodo_de(self.empresa, 2025, 3)["name"]
+		dte = self._ingestar(60, "2025-03-05")
+		marcar_dte_contabilizado_para_prueba(dte)
+		indicar_remanente_cero(marzo)
+		periodo_servicio.cambiar_estado_periodo(marzo, "En revisión")
+		periodo_servicio.cambiar_estado_periodo(marzo, "Declarado", confirmacion="Marzo 2025")
+		urls = [
+			frappe.get_doc(
+				{
+					"doctype": "File",
+					"file_name": f"acuse_concurrente_{i}.pdf",
+					"attached_to_doctype": DOCTYPE_PERIODO,
+					"attached_to_name": marzo,
+					"is_private": 1,
+					"content": pdf_minimo_valido(f"Acuse concurrente {i}"),
+				}
+			)
+			.insert(ignore_permissions=True)
+			.file_url
+			for i in (1, 2)
+		]
+		frappe.db.commit()
+
+		resultados = self._lanzar(
+			[
+				{
+					"accion": "registrar_acuse",
+					"periodo": marzo,
+					"file_url": url,
+					"usuario": self.manager,
+					"espera_antes_commit": 1.5,
+				}
+				for url in urls
+			]
+		)
+
+		versiones = frappe.get_all(
+			"KontaFlow F07 Presentado",
+			filters={"periodo": marzo},
+			fields=["name", "version", "acuse_f07", "acuse_f07_sha256", "anexo3_archivo"],
+		)
+		self.assertEqual(len(versiones), 1, resultados)
+		self.assertEqual(versiones[0].version, 1)
+		self.assertIn("ok", [r["estado"] for r in resultados])
+		for r in resultados:
+			# El segundo se rechaza por conflicto o, si lee después, corrige el acuse de la misma versión.
+			self.assertIn(r["estado"], ("ok", "conflicto"), resultados)
+		periodo = frappe.get_doc(DOCTYPE_PERIODO, marzo)
+		self.assertEqual(periodo.f07_vigente, versiones[0].name)
+		self.assertEqual(periodo.acuse_f07_sha256, versiones[0].acuse_f07_sha256)
+		self.assertTrue(os.path.exists(frappe.get_site_path(versiones[0].anexo3_archivo.lstrip("/"))))

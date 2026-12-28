@@ -41,6 +41,10 @@ def main():
 				periodo_servicio.cambiar_estado_periodo(periodo, "Declarado", confirmacion=confirmacion)
 				registrar_acuse_prueba(periodo)
 			resultado = periodo_servicio.cambiar_estado_periodo(periodo, "Cerrado", confirmacion=confirmacion)
+		elif accion == "registrar_acuse":
+			resultado = periodo_servicio.registrar_acuse_f07(
+				cfg["periodo"], cfg["file_url"], motivo=cfg.get("motivo") or ""
+			)
 		elif accion == "descartar_dte":
 			resultado = bandeja_servicio.cambiar_estado_dte(
 				cfg["dte"],

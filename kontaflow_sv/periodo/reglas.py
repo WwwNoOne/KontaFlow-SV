@@ -259,6 +259,49 @@ def confirmacion_coincide(confirmacion: str | None, titulo: str) -> bool:
 	return confirmacion.strip().casefold() == titulo_limpio.casefold()
 
 
+def _mensaje_saldo_distinto(
+	saldo: str,
+	indicado: Decimal,
+	anterior: Decimal,
+	titulo_f07_anterior: str | None,
+) -> str:
+	montos = (f"{indicado:.2f}", f"{anterior:.2f}")
+	if titulo_f07_anterior:
+		if saldo == "excedente":
+			mensaje = _("El excedente indicado ({0}) no coincide con el F-07 presentado de {1} ({2}).")
+		else:
+			mensaje = _("El remanente indicado ({0}) no coincide con el F-07 presentado de {1} ({2}).")
+		return mensaje.format(montos[0], titulo_f07_anterior, montos[1])
+	if saldo == "excedente":
+		mensaje = _("El excedente indicado ({0}) no coincide con el del período anterior cerrado ({1}).")
+	else:
+		mensaje = _("El remanente indicado ({0}) no coincide con el del período anterior cerrado ({1}).")
+	return mensaje.format(*montos)
+
+
+def avisos_saldos_distintos(
+	*,
+	remanente_indicado: Decimal | None,
+	remanente_anterior: Decimal | None,
+	excedente_indicado: Decimal | None,
+	excedente_anterior: Decimal | None,
+	titulo_f07_anterior: str | None = None,
+) -> list[str]:
+	"""Avisa cuando un saldo indicado por el contador no coincide con el que dejó el mes anterior.
+
+	``titulo_f07_anterior`` es el título del mes anterior si ese mes tiene un F-07 presentado; sin él, el
+	saldo viene de un período cerrado antes de guardar versiones.
+	"""
+	return [
+		_mensaje_saldo_distinto(saldo, indicado, anterior, titulo_f07_anterior)
+		for saldo, indicado, anterior in (
+			("remanente", remanente_indicado, remanente_anterior),
+			("excedente", excedente_indicado, excedente_anterior),
+		)
+		if indicado is not None and anterior is not None and indicado != anterior
+	]
+
+
 def evaluar_verificacion_periodo(
 	nuevo_estado: str,
 	*,
@@ -288,6 +331,7 @@ def evaluar_verificacion_periodo(
 	remanente_periodo_anterior_cerrado: Decimal | None = None,
 	excedente_indicado: Decimal | None = None,
 	excedente_periodo_anterior_cerrado: Decimal | None = None,
+	titulo_f07_anterior: str | None = None,
 ) -> tuple[list[str], list[str]]:
 	"""Evalúa las reglas puras de bloqueos y avisos para declarar o cerrar un período."""
 	if nuevo_estado not in (ESTADO_DECLARADO, ESTADO_CERRADO):
@@ -550,29 +594,19 @@ def evaluar_verificacion_periodo(
 			)
 
 	if es_cierre and falta_acuse:
-		bloqueos.append(_("Suba el acuse de la declaración del F-07 antes de cerrar el período."))
+		bloqueos.append(_("Registre el acuse del F-07 antes de cerrar el período."))
 
-	if es_cierre and remanente_indicado is not None and remanente_periodo_anterior_cerrado is not None:
-		if remanente_indicado != remanente_periodo_anterior_cerrado:
-			avisos.append(
-				_(
-					"El remanente indicado ({0}) no coincide con el del período anterior cerrado ({1})."
-				).format(
-					f"{remanente_indicado:.2f}",
-					f"{remanente_periodo_anterior_cerrado:.2f}",
-				)
+	# Con un F-07 presentado el aviso sale también al declarar: aún se puede corregir antes de presentar.
+	if es_cierre or titulo_f07_anterior:
+		avisos.extend(
+			avisos_saldos_distintos(
+				remanente_indicado=remanente_indicado,
+				remanente_anterior=remanente_periodo_anterior_cerrado,
+				excedente_indicado=excedente_indicado,
+				excedente_anterior=excedente_periodo_anterior_cerrado,
+				titulo_f07_anterior=titulo_f07_anterior,
 			)
-
-	if es_cierre and excedente_indicado is not None and excedente_periodo_anterior_cerrado is not None:
-		if excedente_indicado != excedente_periodo_anterior_cerrado:
-			avisos.append(
-				_(
-					"El excedente indicado ({0}) no coincide con el del período anterior cerrado ({1})."
-				).format(
-					f"{excedente_indicado:.2f}",
-					f"{excedente_periodo_anterior_cerrado:.2f}",
-				)
-			)
+		)
 
 	return bloqueos, avisos
 

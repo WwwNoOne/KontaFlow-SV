@@ -41,14 +41,18 @@
   "remanente_anterior",
   "remanente_anterior_origen",
   "remanente_anterior_nota",
+  "remanente_anterior_sobre_f07",
   "excedente_anterior",
   "excedente_anterior_origen",
   "excedente_anterior_nota",
+  "excedente_anterior_sobre_f07",
   "cb_impuestos_acuse",
   "acuse_f07",
   "acuse_f07_sha256",
   "acuse_f07_subido_por",
   "acuse_f07_subido_en",
+  "f07_vigente",
+  "f07_reabierto",
   "sb_f07_congelado",
   "f07_regla",
   "f07_debito_contribuyentes",
@@ -346,13 +350,22 @@
    "fieldtype": "Select",
    "label": "Origen del remanente anterior",
    "no_copy": 1,
-   "options": "\nPeríodo anterior\nIndicado por el contador",
+   "options": "\nF-07 presentado\nPeríodo anterior\nIndicado por el contador",
    "read_only": 1
   },
   {
    "fieldname": "remanente_anterior_nota",
    "fieldtype": "Small Text",
    "label": "Nota del remanente anterior",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "remanente_anterior_sobre_f07",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Remanente indicado en lugar del F-07 presentado",
    "no_copy": 1,
    "read_only": 1
   },
@@ -369,13 +382,22 @@
    "fieldtype": "Select",
    "label": "Origen del excedente anterior",
    "no_copy": 1,
-   "options": "\nPeríodo anterior\nIndicado por el contador",
+   "options": "\nF-07 presentado\nPeríodo anterior\nIndicado por el contador",
    "read_only": 1
   },
   {
    "fieldname": "excedente_anterior_nota",
    "fieldtype": "Small Text",
    "label": "Nota del excedente anterior",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "excedente_anterior_sobre_f07",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Excedente indicado en lugar del F-07 presentado",
    "no_copy": 1,
    "read_only": 1
   },
@@ -413,9 +435,26 @@
    "read_only": 1
   },
   {
+   "fieldname": "f07_vigente",
+   "fieldtype": "Link",
+   "label": "F-07 presentado vigente",
+   "no_copy": 1,
+   "options": "KontaFlow F07 Presentado",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "f07_reabierto",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Reabierto desde el F-07 presentado",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "sb_f07_congelado",
    "fieldtype": "Section Break",
-   "label": "Resumen F-07 congelado al cierre"
+   "label": "Resumen del F-07 presentado"
   },
   {
    "fieldname": "f07_regla",
@@ -581,7 +620,7 @@
   {
    "fieldname": "sb_anexos_congelados",
    "fieldtype": "Section Break",
-   "label": "Anexos F-07 congelados al cierre"
+   "label": "Anexos del F-07 presentados"
   },
   {
    "fieldname": "anexo1_archivo",
@@ -696,7 +735,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-28 13:30:00.000000",
+ "modified": "2026-12-28 14:20:00.000000",
  "modified_by": "Administrator",
  "module": "KontaFlow SV",
  "name": "KontaFlow Periodo",

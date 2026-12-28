@@ -224,6 +224,7 @@ permission_query_conditions = {
 	"KontaFlow DTE Venta": "kontaflow_sv.usuarios.espacio.permission_query_conditions",
 	"KontaFlow Periodo": "kontaflow_sv.usuarios.espacio.permission_query_conditions",
 	"KontaFlow Descarga Anexo": "kontaflow_sv.usuarios.espacio.permission_query_conditions",
+	"KontaFlow F07 Presentado": "kontaflow_sv.usuarios.espacio.permission_query_conditions",
 }
 
 has_permission = {
@@ -231,6 +232,7 @@ has_permission = {
 	"KontaFlow DTE Venta": "kontaflow_sv.usuarios.espacio.has_permission",
 	"KontaFlow Periodo": "kontaflow_sv.usuarios.espacio.has_permission",
 	"KontaFlow Descarga Anexo": "kontaflow_sv.usuarios.espacio.has_permission",
+	"KontaFlow F07 Presentado": "kontaflow_sv.usuarios.espacio.has_permission",
 }
 
 # Document Events
@@ -275,6 +277,7 @@ doc_events = {
 		"on_trash": "kontaflow_sv.factura_venta.servicio.sincronizar_dte_venta_al_eliminar",
 	},
 	"File": {
+		"before_validate": "kontaflow_sv.periodo.f07_presentado.proteger_archivo_presentado",
 		"on_trash": "kontaflow_sv.periodo.servicio.proteger_libro_congelado_al_eliminar",
 	},
 	"DocShare": {

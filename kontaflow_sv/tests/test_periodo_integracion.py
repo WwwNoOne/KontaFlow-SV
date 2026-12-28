@@ -215,15 +215,6 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 			)
 			for campo in ("libro_ventas_contrib_archivo", "libro_ventas_consumidor_archivo")
 		}
-		nombre_anexo3_previo = frappe.db.get_value(
-			"File",
-			{
-				"file_url": cerrado.anexo3_archivo,
-				"attached_to_doctype": DOCTYPE_PERIODO,
-				"attached_to_name": periodo_nombre,
-			},
-			"file_name",
-		)
 		nombre_acuse_previo = frappe.db.get_value(
 			"File",
 			{
@@ -244,6 +235,10 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 		# Al reabrir se conservan los totales congelados anteriores
 		self.assertEqual(D(str(reabierto.total_gravado)), total_previo)
 		self.assertEqual(reabierto.congelado_en, congelado_previo)
+		# Y también el anexo y el acuse del F-07 presentado (KF-14.3 §7)
+		self.assertEqual(reabierto.anexo3_archivo, cerrado.anexo3_archivo)
+		self.assertEqual(reabierto.anexo3_sha256, cerrado.anexo3_sha256)
+		self.assertEqual(reabierto.acuse_f07, cerrado.acuse_f07)
 
 		self.assertEqual(len(reabierto.bitacora), 8)
 		pares = [(f.estado_anterior, f.estado_nuevo) for f in reabierto.bitacora]
@@ -269,8 +264,8 @@ class TestPeriodoIntegracion(IntegrationTestCase):
 			" · Libro de ventas a consumidor final anterior: "
 			f"{nombres_ventas_previos['libro_ventas_consumidor_archivo']} "
 			f"(SHA-256 {cerrado.libro_ventas_consumidor_sha256[:12]})"
-			f" · Anexo 3 anterior: {nombre_anexo3_previo} (SHA-256 {cerrado.anexo3_sha256[:12]})"
-			f" · Acuse del F-07 anterior: {nombre_acuse_previo} (SHA-256 {cerrado.acuse_f07_sha256[:12]})",
+			" · Se conserva el F-07 presentado, versión 1 (Original): "
+			f"acuse {nombre_acuse_previo} (SHA-256 {cerrado.acuse_f07_sha256[:12]})",
 		)
 		self.assertEqual(reabierto.bitacora[-1].usuario, "Administrator")
 		self.assertIsNotNone(reabierto.bitacora[-1].fecha)

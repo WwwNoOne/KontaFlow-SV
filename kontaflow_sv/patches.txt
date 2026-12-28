@@ -10,6 +10,7 @@ kontaflow_sv.patches.v0_kf27_1_estado_recibido_dte_compra
 kontaflow_sv.patches.v0_kf09_1_documento_normalizado_proveedor
 kontaflow_sv.patches.v0_kf09_2_proveedor_en_dte_compra
 kontaflow_sv.patches.v0_kf13_1a_documento_normalizado_cliente
+kontaflow_sv.patches.v0_kf14_3b_f07_presentado
 
 [post_fixture_sync]
 # Patches added in this section will be executed after fixtures and customizations

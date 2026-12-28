@@ -13,10 +13,13 @@ from kontaflow_sv.anexos_f07.resumen import (
 	ESTADO_ANEXO_DESCARGADO,
 	ESTADO_ANEXO_VACIO,
 	ESTADO_ANEXO_VALIDO,
+	LINEAS_F07,
 	REGLA_F07_ACTUAL,
 	TEXTO_FALTA_INDICAR,
 	TEXTO_NO_CALCULADO,
 	calcular_resumen_f07,
+	comparar_anexos_f07,
+	comparar_resumen_f07,
 	estado_anexo,
 	periodo_anterior_anio_mes,
 )
@@ -29,6 +32,9 @@ from kontaflow_sv.periodo.reglas import (
 D = Decimal
 RAIZ_APP = Path(__file__).resolve().parent.parent
 RUTA_DT_PERIODO = RAIZ_APP / "kontaflow_sv" / "doctype" / "kontaflow_periodo" / "kontaflow_periodo.json"
+RUTA_DT_PRESENTADO = (
+	RAIZ_APP / "kontaflow_sv" / "doctype" / "kontaflow_f07_presentado" / "kontaflow_f07_presentado.json"
+)
 RUTA_DT_DESCARGA = (
 	RAIZ_APP / "kontaflow_sv" / "doctype" / "kontaflow_descarga_anexo" / "kontaflow_descarga_anexo.json"
 )
@@ -509,7 +515,7 @@ class TestVerificacionPeriodoF07(unittest.TestCase):
 		self.assertEqual(bloqueos_dec, [])
 
 		bloqueos_cer, _ = evaluar_verificacion_periodo(ESTADO_CERRADO, cantidad_dte_libro=1, falta_acuse=True)
-		self.assertIn("Suba el acuse de la declaración del F-07 antes de cerrar el período.", bloqueos_cer)
+		self.assertIn("Registre el acuse del F-07 antes de cerrar el período.", bloqueos_cer)
 
 	def test_remanente_divergente_da_aviso_solo_en_cerrar(self):
 		"""Mutación que detecta: omitir el aviso de divergencia en cerrar o emitirlo cuando coinciden."""
@@ -571,6 +577,26 @@ class TestVerificacionPeriodoF07(unittest.TestCase):
 		)
 		self.assertEqual(avisos_igual, [])
 
+	def test_saldo_distinto_del_f07_presentado_avisa_al_declarar_y_al_cerrar(self):
+		"""Mutación que detecta: avisar solo al cerrar, omitir el mes o confundir remanente con excedente."""
+		esperados = [
+			"El remanente indicado (10.00) no coincide con el F-07 presentado de Marzo 2025 (25.00).",
+			"El excedente indicado (5.00) no coincide con el F-07 presentado de Marzo 2025 (12.00).",
+		]
+		for estado in (ESTADO_DECLARADO, ESTADO_CERRADO):
+			with self.subTest(estado=estado):
+				bloqueos, avisos = evaluar_verificacion_periodo(
+					estado,
+					cantidad_dte_libro=1,
+					remanente_indicado=D("10.00"),
+					remanente_periodo_anterior_cerrado=D("25.00"),
+					excedente_indicado=D("5.00"),
+					excedente_periodo_anterior_cerrado=D("12.00"),
+					titulo_f07_anterior="Marzo 2025",
+				)
+				self.assertEqual(bloqueos, [])
+				self.assertEqual(avisos, esperados)
+
 	def test_parametros_nuevos_por_defecto_no_cambian_resultado_existente(self):
 		"""Mutación que detecta: cambiar los valores por defecto de ``evaluar_verificacion_periodo`` rompiendo llamadores previos."""
 		bloqueos_dec, avisos_dec = evaluar_verificacion_periodo(ESTADO_DECLARADO, cantidad_dte_libro=2)
@@ -586,6 +612,72 @@ class TestVerificacionPeriodoF07(unittest.TestCase):
 		)
 		self.assertEqual(bloqueos_cer, [])
 		self.assertEqual(avisos_cer, [])
+
+
+class TestCompararF07Presentado(unittest.TestCase):
+	"""Pruebas puras de la comparación entre lo calculado al presentar y los datos actuales (KF-14.3 §7)."""
+
+	def _resumen(self, **cambios) -> dict:
+		datos = {
+			"debito_contribuyentes": D("130.00"),
+			"debito_consumidor": D("0.00"),
+			"credito_fiscal": D("50.00"),
+			"remanente_anterior": D("0.00"),
+			"excedente_anterior": D("0.00"),
+		}
+		return calcular_resumen_f07(**{**datos, **cambios})
+
+	def test_sin_cambios_no_hay_diferencias_y_cada_linea_cuenta(self):
+		"""Mutación que detecta: dejar alguna línea del F-07 fuera de la comparación o marcar diferencias inexistentes."""
+		resumen = self._resumen()
+		self.assertEqual(comparar_resumen_f07(resumen, dict(resumen), regla=2), [])
+		for linea, etiqueta in LINEAS_F07:
+			with self.subTest(linea=linea):
+				actual = {**resumen, linea: resumen[linea] + D("0.01")}
+				(diferencia,) = comparar_resumen_f07(resumen, actual, regla=2)
+				self.assertEqual((diferencia["linea"], diferencia["etiqueta"]), (linea, etiqueta))
+				self.assertEqual(diferencia["presentado"], f"{resumen[linea]:.2f}")
+
+	def test_importe_actual_desconocido_es_diferencia_y_no_cero(self):
+		"""Mutación que detecta: tratar un saldo actual desconocido (``None``) como 0.00."""
+		diferencias = comparar_resumen_f07(self._resumen(), self._resumen(excedente_anterior=None), regla=2)
+		self.assertIn("excedente_anterior", {d["linea"] for d in diferencias})
+
+	def test_regla_anterior_no_compara_lineas_que_no_existian(self):
+		"""Mutación que detecta: exigir motivo a un mes migrado por líneas que la regla anterior no calculaba."""
+		presentado = self._resumen()
+		actual = self._resumen(excedente_anterior=D("7.00"), iva_retenido_a_favor=D("0.00"))
+		self.assertEqual(comparar_resumen_f07(presentado, actual, regla=0), [])
+		self.assertNotEqual(comparar_resumen_f07(presentado, actual, regla=2), [])
+		otro_credito = self._resumen(credito_fiscal=D("51.00"))
+		lineas = {d["linea"] for d in comparar_resumen_f07(presentado, otro_credito, regla=0)}
+		self.assertEqual(lineas, {"credito_fiscal", "iva_mes"})
+
+	def test_anexos_se_comparan_por_huella_y_un_anexo_con_errores_cuenta_como_cambio(self):
+		"""Mutación que detecta: comparar solo la cantidad de filas, ignorar errores o marcar distinto un anexo vacío."""
+		presentados = {
+			"1": {"filas": 2, "sha256": "a" * 64},
+			"3": {"filas": 0, "sha256": None},
+		}
+		igual = [
+			{"anexo": "1", "filas": 2, "sha256": "a" * 64, "errores": 0},
+			{"anexo": "3", "filas": 0, "sha256": "", "errores": 0},
+		]
+		self.assertEqual(comparar_anexos_f07(presentados, igual), [])
+		casos = {
+			"otra huella": {**igual[0], "sha256": "b" * 64},
+			"con errores": {**igual[0], "errores": 1},
+			"quedó vacío": {**igual[0], "filas": 0, "sha256": ""},
+		}
+		for caso, actual in casos.items():
+			with self.subTest(caso=caso):
+				self.assertEqual(
+					[d["linea"] for d in comparar_anexos_f07(presentados, [actual, igual[1]])], ["anexo1"]
+				)
+		con_filas = {**igual[1], "filas": 1, "sha256": "c" * 64}
+		self.assertEqual(
+			[d["linea"] for d in comparar_anexos_f07(presentados, [igual[0], con_filas])], ["anexo3"]
+		)
 
 
 class TestDocTypesSalaImpuestos(unittest.TestCase):
@@ -615,6 +707,30 @@ class TestDocTypesSalaImpuestos(unittest.TestCase):
 				self.assertEqual(p.get("delete"), 1)
 			else:
 				self.assertFalse(p.get("delete"), f"{rol} no debe borrar registros")
+
+	def test_f07_presentado_json_permisos_y_lineas(self):
+		"""Mutación que detecta: dar create/write a algún rol, delete a otro que no sea System Manager, permitir renombrar u omitir una línea del F-07."""
+		data = json.loads(RUTA_DT_PRESENTADO.read_text(encoding="utf-8"))
+		for campo in ("creation", "modified"):
+			fecha = datetime.strptime(data[campo], "%Y-%m-%d %H:%M:%S.%f").date()
+			self.assertLessEqual(fecha, date.today())
+		self.assertFalse(data.get("allow_rename"))
+		permisos = {p["role"]: p for p in data["permissions"]}
+		self.assertEqual(
+			set(permisos), {"Accounts User", "Auxiliar KontaFlow", "Accounts Manager", "System Manager"}
+		)
+		for rol, p in permisos.items():
+			with self.subTest(rol=rol):
+				self.assertEqual(p.get("read"), 1)
+				for accion in ("create", "write", "submit", "cancel", "amend", "share", "import"):
+					self.assertFalse(p.get(accion), accion)
+				self.assertEqual(bool(p.get("delete")), rol == "System Manager")
+		campos = {f["fieldname"]: f for f in data["fields"]}
+		periodo = {f["fieldname"] for f in json.loads(RUTA_DT_PERIODO.read_text(encoding="utf-8"))["fields"]}
+		for linea, _etiqueta in LINEAS_F07:
+			self.assertIn(linea, campos)
+			self.assertIn(f"f07_{linea}", periodo)
+		self.assertIn("excedente_presentado_conocido", campos)
 
 	def test_periodo_json_contiene_campos_nuevos_y_fecha_no_futura(self):
 		"""Mutación que detecta: olvidar alguno de los campos del F-07, remanente, acuse o anexos congelados."""

@@ -32,7 +32,7 @@ from kontaflow_sv.anexos_f07.renta import (
 	CAMPOS_RENTA_EMPRESA,
 	validar_tipo_ingreso_empresa,
 )
-from kontaflow_sv.anexos_f07.resumen import estado_anexo
+from kontaflow_sv.anexos_f07.resumen import DOCTYPE_F07_PRESENTADO, estado_anexo, ultima_version_f07
 from kontaflow_sv.bandeja.reglas import (
 	ESTADO_APROBADO,
 	ESTADO_CONTABILIZADO,
@@ -797,8 +797,10 @@ def _leer_anexo_congelado(
 	file_url: str | None,
 	sha256_esperado: str | None,
 	filas: int | None,
+	*,
+	doctype_adjunto: str = DOCTYPE_PERIODO,
 ) -> tuple[str, bytes, int]:
-	"""Lee el CSV congelado de un anexo en período cerrado y verifica su huella SHA-256."""
+	"""Lee el CSV guardado de un anexo (del período o de una versión presentada) y verifica su huella SHA-256."""
 	url_limpia = file_url.strip() if isinstance(file_url, str) else file_url
 	sha_limpio = sha256_esperado.strip() if isinstance(sha256_esperado, str) else sha256_esperado
 	filas_int = int(filas or 0)
@@ -812,7 +814,7 @@ def _leer_anexo_congelado(
 		"File",
 		{
 			"file_url": url_limpia,
-			"attached_to_doctype": DOCTYPE_PERIODO,
+			"attached_to_doctype": doctype_adjunto,
 			"attached_to_name": periodo,
 		},
 		"name",
@@ -836,6 +838,58 @@ def _leer_anexo_congelado(
 	return archivo_doc.file_name or nombre_por_defecto, contenido_bytes, filas_int
 
 
+def normalizar_version_f07(version: int | str | None) -> int | None:
+	"""Valida el número de versión pedido; ``None`` (o vacío) significa el anexo del período, sin versión."""
+	if version is None or (isinstance(version, str) and not version.strip()):
+		return None
+	texto = str(version).strip()
+	if isinstance(version, bool) or not texto.isdecimal() or int(texto) < 1:
+		frappe.throw(_("Indique un número de versión válido del F-07."), title=_("Versión inválida"))
+	return int(texto)
+
+
+def _leer_anexo_de_version(
+	periodo: str,
+	codigo_anexo: str,
+	nombre_por_defecto: str,
+	*,
+	version: int | None = None,
+	copia_periodo: dict[str, Any] | None = None,
+) -> tuple[str, bytes, int]:
+	"""Lee el CSV de un anexo tal como se presentó en ``version`` (por defecto, la vigente).
+
+	Con ``copia_periodo`` exige además que la copia guardada en el período coincida con la versión: si no
+	coincide, alguna de las dos se alteró y no se entrega ninguna.
+	"""
+	filtros: dict[str, Any] = {"periodo": periodo}
+	if version is None:
+		ultima = ultima_version_f07(periodo)
+		filtros["name"] = ultima["name"] if ultima else ""
+	else:
+		filtros["version"] = version
+	campos = [f"anexo{codigo_anexo}_{sufijo}" for sufijo in ("archivo", "sha256", "filas")]
+	datos = frappe.db.get_value(DOCTYPE_F07_PRESENTADO, filtros, ["name", *campos], as_dict=True)
+	if not datos:
+		frappe.throw(
+			_("El período no tiene la versión {0} del F-07 presentado.").format(version or 1),
+			title=_("Versión inválida"),
+		)
+	archivo, sha256, filas = (datos.get(campo) for campo in campos)
+	if copia_periodo is not None and (
+		(copia_periodo.get(campos[0]) or "") != (archivo or "")
+		or (copia_periodo.get(campos[1]) or "") != (sha256 or "")
+	):
+		_lanzar_error_huella_anexo()
+	return _leer_anexo_congelado(
+		datos["name"],
+		nombre_por_defecto,
+		archivo,
+		sha256,
+		filas,
+		doctype_adjunto=DOCTYPE_F07_PRESENTADO,
+	)
+
+
 def registrar_descarga_anexo(
 	*,
 	periodo: str,
@@ -843,8 +897,12 @@ def registrar_descarga_anexo(
 	anexo: str,
 	contenido: bytes,
 	filas: int,
+	version_f07: int | None = None,
 ) -> dict[str, Any]:
-	"""Registra una descarga CSV exitosa en ``KontaFlow Descarga Anexo``."""
+	"""Registra una descarga CSV exitosa en ``KontaFlow Descarga Anexo``.
+
+	``version_f07`` se indica solo cuando se pidió una versión presentada concreta.
+	"""
 	codigo_anexo = normalizar_anexo(anexo)
 	sha256 = hashlib.sha256(contenido).hexdigest()
 	ahora = now_datetime()
@@ -855,6 +913,7 @@ def registrar_descarga_anexo(
 			"periodo": periodo,
 			"company": company,
 			"anexo": codigo_anexo,
+			"version_f07": int(version_f07 or 0),
 			"usuario": usuario,
 			"fecha": ahora,
 			"sha256": sha256,
@@ -875,11 +934,15 @@ def registrar_descarga_anexo(
 
 
 def obtener_ultima_descarga_anexo(periodo: str, anexo: str) -> dict[str, Any] | None:
-	"""Devuelve la última descarga CSV registrada para ``(periodo, anexo)`` o ``None``."""
+	"""Devuelve la última descarga CSV registrada para ``(periodo, anexo)`` o ``None``.
+
+	No cuenta las descargas de una versión presentada pedida expresamente: consultar una versión antigua
+	no dice nada sobre el anexo actual.
+	"""
 	codigo_anexo = normalizar_anexo(anexo)
 	filas = frappe.get_all(
 		DOCTYPE_DESCARGA_ANEXO,
-		filters={"periodo": periodo, "anexo": codigo_anexo},
+		filters={"periodo": periodo, "anexo": codigo_anexo, "version_f07": 0},
 		fields=["usuario", "fecha", "sha256", "filas"],
 		order_by="fecha desc, creation desc",
 		limit_page_length=1,
@@ -943,12 +1006,53 @@ def evaluar_un_anexo_periodo(doc, anexo: str) -> dict[str, Any]:
 		"congelado": esta_cerrado_congelado,
 		"archivo_congelado": archivo_congelado,
 		"sha256_congelado": sha256_congelado,
+		"filas_actuales": filas_count,
+		"sha256_actual": sha256_actual,
 	}
 
 
 def evaluar_anexos_periodo(doc) -> list[dict[str, Any]]:
 	"""Evalúa los cuatro anexos (1, 2, 3 y 5) de ``doc`` para la sala de impuestos y la verificación."""
 	return [evaluar_un_anexo_periodo(doc, codigo) for codigo in ANEXOS_VALIDOS]
+
+
+def _leer_anexo_guardado(
+	company: str,
+	periodo: str,
+	codigo_anexo: str,
+	datos_periodo: Any,
+	*,
+	numero_version: int | None,
+) -> tuple[str, bytes, int] | None:
+	"""Devuelve el CSV guardado que corresponde entregar, o ``None`` si hay que generarlo con los datos actuales."""
+	mes_codigo = f"{int(datos_periodo.anio):04d}-{int(datos_periodo.mes):02d}"
+	nombre_defecto = nombre_archivo_anexo(company, mes_codigo, codigo_anexo, "csv")
+	if numero_version is not None:
+		return _leer_anexo_de_version(periodo, codigo_anexo, nombre_defecto, version=numero_version)
+
+	campos = [f"anexo{codigo_anexo}_{sufijo}" for sufijo in ("archivo", "sha256", "filas")]
+	copia = frappe.db.get_value(DOCTYPE_PERIODO, periodo, ["acuse_f07", *campos], as_dict=True) or {}
+	esta_cerrado = datos_periodo.get("estado") == ESTADO_CERRADO
+	vigente = ultima_version_f07(periodo)
+	if vigente is not None:
+		if not esta_cerrado:
+			# Sin permisos de usuario: la huella presentada es la del anexo completo del período.
+			actual = consultar_anexo_f07(company, periodo, codigo_anexo, verificar_permisos=False)
+			if tiene_errores(actual["problemas"]):
+				return None
+			contenido_actual = (
+				serializar_csv([actual["fila_a_csv"](f) for f in actual["filas"]]) if actual["filas"] else b""
+			)
+			sha_actual = hashlib.sha256(contenido_actual).hexdigest() if actual["filas"] else ""
+			sha_presentado = frappe.db.get_value(DOCTYPE_F07_PRESENTADO, vigente["name"], campos[1]) or ""
+			if sha_actual != sha_presentado:
+				return None
+		return _leer_anexo_de_version(periodo, codigo_anexo, nombre_defecto, copia_periodo=copia)
+
+	if esta_cerrado and (copia.get("acuse_f07") or "").strip():
+		# Cerrado antes de guardar versiones del F-07 y todavía sin migrar.
+		return _leer_anexo_congelado(periodo, nombre_defecto, *(copia.get(campo) for campo in campos))
+	return None
 
 
 def generar_anexo_f07(
@@ -959,15 +1063,23 @@ def generar_anexo_f07(
 	*,
 	congelado: bool = False,
 	incluir_conteo: bool = False,
+	version: int | str | None = None,
 ) -> tuple[str, bytes] | tuple[str, bytes, int]:
 	"""Genera el archivo CSV (para el portal de Hacienda) o el Excel de revisión del anexo indicado.
 
-	Con el período «Cerrado» y ``formato="csv"`` (cuando ``congelado=False``), entrega el archivo
-	congelado después de verificar su huella SHA-256.
-	``congelado=True`` es de uso interno desde el cierre del período.
+	Con un F-07 presentado y ``formato="csv"``, entrega el archivo guardado después de verificar su huella
+	SHA-256; si el período se reabrió y los datos del anexo cambiaron, genera un CSV nuevo para preparar la
+	modificatoria. ``version`` pide el CSV de una versión presentada concreta.
+	``congelado=True`` es de uso interno al registrar el F-07.
 	"""
 	fmt = normalizar_formato(formato)
 	codigo_anexo = normalizar_anexo(anexo)
+	numero_version = normalizar_version_f07(version)
+	if numero_version is not None and fmt != "csv":
+		frappe.throw(
+			_("De una versión presentada solo se descarga el archivo CSV."),
+			title=_("Formato inválido"),
+		)
 
 	if not congelado and fmt == "csv":
 		if not company or not isinstance(company, str):
@@ -981,32 +1093,11 @@ def generar_anexo_f07(
 		frappe.has_permission(doctype, "read", throw=True)
 		frappe.has_permission(doctype, "export", throw=True)
 		datos_periodo = _verificar_periodo_de_empresa(company, periodo)
-		if datos_periodo.get("estado") == ESTADO_CERRADO:
-			campo_archivo = f"anexo{codigo_anexo}_archivo"
-			campo_sha = f"anexo{codigo_anexo}_sha256"
-			campo_filas = f"anexo{codigo_anexo}_filas"
-			congelado_datos = (
-				frappe.db.get_value(
-					DOCTYPE_PERIODO,
-					periodo,
-					["acuse_f07", campo_archivo, campo_sha, campo_filas],
-					as_dict=True,
-				)
-				or {}
-			)
-			if (congelado_datos.get("acuse_f07") or "").strip():
-				mes_codigo = f"{int(datos_periodo.anio):04d}-{int(datos_periodo.mes):02d}"
-				nombre_defecto = nombre_archivo_anexo(company, mes_codigo, codigo_anexo, "csv")
-				nombre_cong, contenido_cong, filas_cong = _leer_anexo_congelado(
-					periodo,
-					nombre_defecto,
-					congelado_datos.get(campo_archivo),
-					congelado_datos.get(campo_sha),
-					congelado_datos.get(campo_filas),
-				)
-				if incluir_conteo:
-					return nombre_cong, contenido_cong, filas_cong
-				return nombre_cong, contenido_cong
+		entregado = _leer_anexo_guardado(
+			company, periodo, codigo_anexo, datos_periodo, numero_version=numero_version
+		)
+		if entregado is not None:
+			return entregado if incluir_conteo else entregado[:2]
 
 	resultado = consultar_anexo_f07(
 		company,

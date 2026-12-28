@@ -9,6 +9,7 @@
 		"KontaFlow DTE Venta",
 		"KontaFlow Periodo",
 		"KontaFlow Descarga Anexo",
+		"KontaFlow F07 Presentado",
 	]);
 
 	const PAGINAS_ESPACIO = new Set(["subir-dte-compra", "subir-dte-venta"]);

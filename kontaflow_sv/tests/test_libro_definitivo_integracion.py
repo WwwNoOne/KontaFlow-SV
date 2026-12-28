@@ -362,16 +362,6 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 			as_dict=True,
 		)
 		sha_anexo3_1 = cerrado1.anexo3_sha256
-		file_anexo3_1 = frappe.db.get_value(
-			"File",
-			{
-				"file_url": cerrado1.anexo3_archivo,
-				"attached_to_doctype": DOCTYPE_PERIODO,
-				"attached_to_name": abril,
-			},
-			["name", "file_name"],
-			as_dict=True,
-		)
 		sha_acuse_1 = cerrado1.acuse_f07_sha256
 		file_acuse_1 = frappe.db.get_value(
 			"File",
@@ -391,13 +381,15 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 		self.assertIsNone(reabierto.libro_compras_congelado_en)
 		self.assertEqual(reabierto.libro_compras_filas or 0, 0)
 		self.assertTrue(frappe.db.exists("File", file_1.name))
+		self.assertEqual(reabierto.anexo3_archivo, cerrado1.anexo3_archivo)
+		self.assertEqual(reabierto.anexo3_sha256, sha_anexo3_1)
 		self.assertEqual(
 			reabierto.bitacora[-1].motivo,
 			f"Corrección solicitada · Libro congelado anterior: {file_1.file_name} (SHA-256 {sha_1[:12]})"
 			f" · Libro de ventas a contribuyentes anterior: {file_contrib_1.file_name} (SHA-256 {sha_contrib_1[:12]})"
 			f" · Libro de ventas a consumidor final anterior: {file_cons_1.file_name} (SHA-256 {sha_cons_1[:12]})"
-			f" · Anexo 3 anterior: {file_anexo3_1.file_name} (SHA-256 {sha_anexo3_1[:12]})"
-			f" · Acuse del F-07 anterior: {file_acuse_1.file_name} (SHA-256 {sha_acuse_1[:12]})",
+			" · Se conserva el F-07 presentado, versión 1 (Original): "
+			f"acuse {file_acuse_1.file_name} (SHA-256 {sha_acuse_1[:12]})",
 		)
 
 		# Volver a cerrar genera un segundo File sin chocar
@@ -406,6 +398,7 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 			abril,
 			nombre_archivo=f"acuse_{abril}_2.pdf",
 			titulo_pdf="Acuse F-07 segundo cierre",
+			motivo="Se presentó otra vez",
 		)
 		periodo_servicio.cambiar_estado_periodo(abril, "Cerrado", confirmacion="Abril 2025")
 		archivos = frappe.get_all(
@@ -642,7 +635,10 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 		frappe.db.set_value(DOCTYPE_DTE, dte, "company", self.empresa_b, update_modified=False)
 
 		with self.assertRaises(frappe.ValidationError) as ctx:
-			periodo_servicio.cambiar_estado_periodo(agosto, "Cerrado", confirmacion="Agosto 2025")
+			# El dato incoherente también cambia el F-07 presentado; con motivo se llega al cuadre del libro.
+			periodo_servicio.cambiar_estado_periodo(
+				agosto, "Cerrado", motivo="Diferencia explicada", confirmacion="Agosto 2025"
+			)
 		self.assertIn(
 			"El libro de compras generado (0 filas) no coincide con los totales del período (1 DTE). "
 			"No se puede cerrar.",
@@ -731,7 +727,16 @@ class TestLibroDefinitivoIntegracion(IntegrationTestCase):
 		for otro_estado in ("Abierto", "En revisión"):
 			with self.subTest(estado=otro_estado):
 				res_otro = api.verificar_periodo(julio, otro_estado)
-				self.assertEqual(res_otro, {"bloqueos": [], "avisos": [], "resumen": {}})
+				self.assertEqual(
+					res_otro,
+					{
+						"bloqueos": [],
+						"avisos": [],
+						"resumen": {},
+						"requiere_motivo": False,
+						"diferencias": [],
+					},
+				)
 
 		frappe.set_user(self.manager_b)
 		with self.assertRaises(frappe.PermissionError) as ctx:

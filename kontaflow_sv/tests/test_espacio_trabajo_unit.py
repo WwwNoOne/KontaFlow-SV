@@ -461,13 +461,14 @@ class TestEspacioTrabajoUnitario(unittest.TestCase):
 			)
 		perm_mock.assert_called_once_with("KontaFlow DTE Compra", "read")
 
-	def test_impedir_compartir_documento_espacio_bloquea_cuatro_doctypes_y_permite_otros(self):
-		"""Puntos J, S y U: DocShare.validate bloquea los cuatro DocTypes de KontaFlow y permite otros."""
+	def test_impedir_compartir_documento_espacio_bloquea_doctypes_kontaflow_y_permite_otros(self):
+		"""Puntos J, S y U: DocShare.validate bloquea los cinco DocTypes de KontaFlow y permite otros."""
 		doctypes_esperados = (
 			"KontaFlow DTE Compra",
 			"KontaFlow DTE Venta",
 			"KontaFlow Periodo",
 			"KontaFlow Descarga Anexo",
+			"KontaFlow F07 Presentado",
 		)
 		self.assertEqual(DOCTYPES_ESPACIO, doctypes_esperados)
 

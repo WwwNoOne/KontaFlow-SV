@@ -21,6 +21,7 @@ HIJAS_VENTA = (
 )
 DOCTYPE_PERIODO = "KontaFlow Periodo"
 HIJA_PERIODO = "KontaFlow Periodo Bitacora"
+DOCTYPE_F07_PRESENTADO = "KontaFlow F07 Presentado"
 DOCTYPE_ACCOUNTING_PERIOD = "Accounting Period"
 DOCTYPE_PURCHASE_INVOICE = "Purchase Invoice"
 HIJAS_PURCHASE_INVOICE = (
@@ -86,7 +87,7 @@ def borrar_dte_venta(empresas: list[str], nombres: list[str] | None = None) -> i
 
 
 def borrar_periodos(empresas: list[str], nombres: list[str] | None = None) -> int:
-	"""Borra los períodos contables (su bitácora y archivos adjuntos) de las ``empresas`` indicadas."""
+	"""Borra los períodos contables (bitácora, F-07 presentados y archivos adjuntos) de las ``empresas`` indicadas."""
 	if not empresas or not all(isinstance(e, str) and e for e in empresas):
 		raise ValueError("borrar_periodos exige indicar las empresas de prueba; no borra sin alcance")
 	filtros = {"company": ["in", list(empresas)]}
@@ -95,12 +96,34 @@ def borrar_periodos(empresas: list[str], nombres: list[str] | None = None) -> in
 	registros = frappe.get_all(DOCTYPE_PERIODO, filters=filtros, pluck="name")
 	if not registros:
 		return 0
+	versiones = frappe.get_all(
+		DOCTYPE_F07_PRESENTADO,
+		filters={"periodo": ["in", registros]},
+		pluck="name",
+		limit_page_length=0,
+	)
 	archivos = frappe.get_all(
 		"File",
 		filters={"attached_to_doctype": DOCTYPE_PERIODO, "attached_to_name": ["in", registros]},
 		pluck="name",
 		limit_page_length=0,
 	)
+	if versiones:
+		archivos += frappe.get_all(
+			"File",
+			filters={"attached_to_doctype": DOCTYPE_F07_PRESENTADO, "attached_to_name": ["in", versiones]},
+			pluck="name",
+			limit_page_length=0,
+		)
+		frappe.db.delete(DOCTYPE_F07_PRESENTADO, {"name": ["in", versiones]})
+		frappe.db.delete(
+			"Comment", {"reference_doctype": DOCTYPE_F07_PRESENTADO, "reference_name": ["in", versiones]}
+		)
+	for registro in registros:
+		frappe.db.delete(
+			"Deleted Document",
+			{"deleted_doctype": DOCTYPE_F07_PRESENTADO, "deleted_name": ["like", f"{registro}-F07-%"]},
+		)
 	if archivos:
 		with patch("kontaflow_sv.periodo.servicio.proteger_libro_congelado_al_eliminar"):
 			for nombre_archivo in archivos:

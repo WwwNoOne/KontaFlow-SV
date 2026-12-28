@@ -56,10 +56,14 @@ CAMPOS_F07_CONGELADOS: tuple[str, ...] = (
 	"f07_iva_percibido_por_pagar",
 	"f07_iva_retenido_por_pagar",
 	"f07_total_a_pagar",
+	"f07_reabierto",
+	"remanente_anterior_sobre_f07",
+	"excedente_anterior_sobre_f07",
 )
 CAMPOS_F07_TEXTO: tuple[str, ...] = (
 	"f07_remanente_origen",
 	"f07_excedente_origen",
+	"f07_vigente",
 )
 CAMPOS_ANEXOS_TEXTO: tuple[str, ...] = (
 	"anexo1_archivo",
@@ -310,5 +314,10 @@ class KontaFlowPeriodo(Document):
 		if frappe.db.exists("KontaFlow DTE Compra", {"periodo": self.name}):
 			frappe.throw(
 				_("No puede eliminar el período {0} porque tiene DTE de compra asociados.").format(self.name),
+				title=_("Eliminación no permitida"),
+			)
+		if frappe.db.exists("KontaFlow F07 Presentado", {"periodo": self.name}):
+			frappe.throw(
+				_("No puede eliminar el período {0} porque tiene un F-07 presentado.").format(self.name),
 				title=_("Eliminación no permitida"),
 			)

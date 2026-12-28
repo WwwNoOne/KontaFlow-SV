@@ -4,6 +4,7 @@ from kontaflow_sv.anexos_f07.servicio import (
 	generar_anexo_f07,
 	normalizar_anexo,
 	normalizar_formato,
+	normalizar_version_f07,
 	registrar_descarga_anexo,
 )
 from kontaflow_sv.bandeja.servicio import (
@@ -230,10 +231,16 @@ def exportar_anexo_f07(
 	periodo: str = "",
 	anexo: str = "",
 	formato: str = "csv",
+	version: str | int | None = None,
 ) -> None:
-	"""Descarga el anexo 1, 2, 3 o 5 del F-07 en formato CSV (portal) o Excel de revisión."""
+	"""Descarga el anexo 1, 2, 3 o 5 del F-07 en formato CSV (portal) o Excel de revisión.
+
+	``version`` pide el CSV tal como se presentó en esa versión del F-07.
+	"""
 	fmt = normalizar_formato(formato or "csv")
-	nombre, contenido, filas = generar_anexo_f07(company, periodo, anexo, fmt, incluir_conteo=True)
+	nombre, contenido, filas = generar_anexo_f07(
+		company, periodo, anexo, fmt, incluir_conteo=True, version=version
+	)
 	if fmt == "csv":
 		datos_periodo = (
 			frappe.db.get_value(DOCTYPE_PERIODO, periodo, ["estado", "acuse_f07"], as_dict=True) or {}
@@ -249,6 +256,7 @@ def exportar_anexo_f07(
 				anexo=normalizar_anexo(anexo),
 				contenido=contenido,
 				filas=filas,
+				version_f07=normalizar_version_f07(version),
 			)
 	content_type = (
 		"text/csv; charset=windows-1252"
@@ -394,6 +402,8 @@ def verificar_periodo(periodo: str, nuevo_estado: str) -> dict:
 		"bloqueos": list(resultado["bloqueos"]),
 		"avisos": list(resultado["avisos"]),
 		"resumen": _serializar_resumen_verificacion(resultado["resumen"]),
+		"requiere_motivo": bool(resultado["requiere_motivo"]),
+		"diferencias": list(resultado["diferencias"]),
 	}
 
 
@@ -415,25 +425,47 @@ def indicar_remanente_anterior(
 	monto: str | float | int | None = None,
 	nota: str = "",
 	excedente: str | float | int | None = None,
+	usar_f07_anterior: int | str | bool = 0,
 ) -> dict:
-	"""Indica manualmente el remanente de crédito fiscal y/o el excedente del mes anterior para el período."""
+	"""Indica el remanente de crédito fiscal y/o el excedente del mes anterior, o vuelve al F-07 presentado."""
 	return _indicar_remanente_anterior(
 		periodo=periodo,
 		monto=monto,
 		nota=nota,
 		excedente=excedente,
+		usar_f07_anterior=usar_f07_anterior,
 	)
 
 
 @frappe.whitelist(methods=["POST"])
-def registrar_acuse_f07(periodo: str, file_url: str) -> dict:
-	"""Valida y registra el PDF del acuse de presentación del F-07 en el período declarado."""
-	return _registrar_acuse_f07(periodo=periodo, file_url=file_url)
+def registrar_acuse_f07(
+	periodo: str,
+	file_url: str,
+	numero_declaracion: str | int = "",
+	fecha_presentacion: str | None = None,
+	remanente_presentado: str | float | int | None = None,
+	excedente_presentado: str | float | int | None = None,
+	iva_a_pagar_presentado: str | float | int | None = None,
+	nota: str = "",
+	motivo: str = "",
+) -> dict:
+	"""Registra el acuse del F-07: guarda la versión presentada con sus anexos e importes."""
+	return _registrar_acuse_f07(
+		periodo=periodo,
+		file_url=file_url,
+		numero_declaracion=numero_declaracion,
+		fecha_presentacion=fecha_presentacion,
+		remanente_presentado=remanente_presentado,
+		excedente_presentado=excedente_presentado,
+		iva_a_pagar_presentado=iva_a_pagar_presentado,
+		nota=nota,
+		motivo=motivo,
+	)
 
 
 @frappe.whitelist()
 def estado_impuestos_periodo(periodo: str) -> dict:
-	"""Devuelve el resumen del F-07, el remanente, el estado de los cuatro anexos y el acuse del período."""
+	"""Devuelve el resumen del F-07, los saldos, los anexos, el acuse y las versiones presentadas del período."""
 	return _estado_impuestos_periodo(periodo=periodo)
 
 

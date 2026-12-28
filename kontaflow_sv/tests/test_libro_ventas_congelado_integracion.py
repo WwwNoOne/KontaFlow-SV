@@ -353,6 +353,7 @@ class TestLibroVentasCongeladoIntegracion(IntegrationTestCase):
 			mayo,
 			nombre_archivo=f"acuse_{mayo}_2.pdf",
 			titulo_pdf="Acuse F-07 segundo cierre",
+			motivo="Se presentó otra vez",
 		)
 		periodo_servicio.cambiar_estado_periodo(mayo, "Cerrado", confirmacion="Mayo 2025")
 		for campo in ("libro_ventas_contrib_archivo", "libro_ventas_consumidor_archivo"):
@@ -397,7 +398,9 @@ class TestLibroVentasCongeladoIntegracion(IntegrationTestCase):
 		indicar_remanente_cero(julio)
 		periodo_servicio.cambiar_estado_periodo(julio, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(julio, "Declarado", confirmacion="Julio 2025")
-		res_acuse = registrar_acuse_prueba(julio)
+		registrar_acuse_prueba(julio)
+		# El acuse y los anexos del F-07 ya estaban guardados al presentar: el fallo al cerrar no los toca.
+		archivos_presentados = set(self._archivos_del_periodo(julio))
 
 		rutas_creadas: list[str] = []
 		insert_original = FileDoc.insert
@@ -426,17 +429,9 @@ class TestLibroVentasCongeladoIntegracion(IntegrationTestCase):
 		for ruta in rutas_creadas:
 			self.assertFalse(os.path.exists(ruta), f"Quedó archivo huérfano en disco: {ruta}")
 
-		# Ningún File debe quedar en BD para este período (salvo el acuse previo)
-		archivos_bd = frappe.get_all(
-			"File",
-			filters={
-				"attached_to_doctype": DOCTYPE_PERIODO,
-				"attached_to_name": julio,
-				"file_url": ["!=", res_acuse["acuse_f07"]],
-			},
-			pluck="name",
-		)
-		self.assertEqual(archivos_bd, [])
+		# Ningún File debe quedar en BD para este período (salvo los del F-07 presentado)
+		archivos_bd = self._archivos_del_periodo(julio)
+		self.assertEqual(set(archivos_bd), archivos_presentados)
 
 		# El período no quedó cerrado ni con campos de libros llenos
 		doc = frappe.get_doc(DOCTYPE_PERIODO, julio)
@@ -561,6 +556,14 @@ class TestLibroVentasCongeladoIntegracion(IntegrationTestCase):
 			)
 		self.assertIn(MENSAJE_HUELLA_CONGELADO, str(ctx_huella.exception))
 
+	def _archivos_del_periodo(self, periodo: str) -> list[str]:
+		return frappe.get_all(
+			"File",
+			filters={"attached_to_doctype": DOCTYPE_PERIODO, "attached_to_name": periodo},
+			pluck="name",
+			limit_page_length=0,
+		)
+
 	def test_fallo_al_guardar_periodo_tras_tres_files_no_deja_huerfanos_ni_cierra(self):
 		"""Mutación que detecta: dejar alguno de los 3 File en BD o en disco, o el período cerrado, si falla doc.save() tras insertarlos."""
 		self._ingestar_y_contabilizar(
@@ -571,7 +574,9 @@ class TestLibroVentasCongeladoIntegracion(IntegrationTestCase):
 		indicar_remanente_cero(noviembre)
 		periodo_servicio.cambiar_estado_periodo(noviembre, "En revisión")
 		periodo_servicio.cambiar_estado_periodo(noviembre, "Declarado", confirmacion="Noviembre 2025")
-		res_acuse = registrar_acuse_prueba(noviembre)
+		registrar_acuse_prueba(noviembre)
+		# El acuse y los anexos del F-07 ya estaban guardados al presentar: el fallo al cerrar no los toca.
+		archivos_presentados = set(self._archivos_del_periodo(noviembre))
 
 		rutas_creadas: list[str] = []
 		insert_original = FileDoc.insert
@@ -599,20 +604,13 @@ class TestLibroVentasCongeladoIntegracion(IntegrationTestCase):
 		):
 			periodo_servicio.cambiar_estado_periodo(noviembre, "Cerrado", confirmacion="Noviembre 2025")
 
-		self.assertEqual(len(rutas_creadas), 5)
+		# Los tres libros: cerrar ya no genera anexos (KF-14.3 §7)
+		self.assertEqual(len(rutas_creadas), 3)
 		for ruta in rutas_creadas:
 			self.assertFalse(os.path.exists(ruta), f"Quedó archivo huérfano en disco: {ruta}")
 
-		archivos_bd = frappe.get_all(
-			"File",
-			filters={
-				"attached_to_doctype": DOCTYPE_PERIODO,
-				"attached_to_name": noviembre,
-				"file_url": ["!=", res_acuse["acuse_f07"]],
-			},
-			pluck="name",
-		)
-		self.assertEqual(archivos_bd, [])
+		archivos_bd = self._archivos_del_periodo(noviembre)
+		self.assertEqual(set(archivos_bd), archivos_presentados)
 
 		doc = frappe.get_doc(DOCTYPE_PERIODO, noviembre)
 		self.assertEqual(doc.estado, "Declarado")
@@ -660,24 +658,6 @@ class TestLibroVentasCongeladoIntegracion(IntegrationTestCase):
 			},
 			"file_name",
 		)
-		file_anexo1 = frappe.db.get_value(
-			"File",
-			{
-				"file_url": cerrado.anexo1_archivo,
-				"attached_to_doctype": DOCTYPE_PERIODO,
-				"attached_to_name": diciembre,
-			},
-			"file_name",
-		)
-		file_anexo2 = frappe.db.get_value(
-			"File",
-			{
-				"file_url": cerrado.anexo2_archivo,
-				"attached_to_doctype": DOCTYPE_PERIODO,
-				"attached_to_name": diciembre,
-			},
-			"file_name",
-		)
 		file_acuse = frappe.db.get_value(
 			"File",
 			{
@@ -696,13 +676,16 @@ class TestLibroVentasCongeladoIntegracion(IntegrationTestCase):
 
 		periodo_servicio.cambiar_estado_periodo(diciembre, "En revisión", motivo="Corrección de ventas")
 		reabierto = frappe.get_doc(DOCTYPE_PERIODO, diciembre)
+		self.assertEqual(reabierto.anexo1_sha256, sha_anexo1)
+		self.assertEqual(reabierto.anexo2_sha256, sha_anexo2)
+		self.assertEqual(reabierto.anexo1_archivo, cerrado.anexo1_archivo)
+		self.assertEqual(reabierto.anexo2_archivo, cerrado.anexo2_archivo)
 		self.assertEqual(
 			reabierto.bitacora[-1].motivo,
 			f"Corrección de ventas"
 			f" · Libro congelado anterior: {file_compras} (SHA-256 {sha_compras[:12]})"
 			f" · Libro de ventas a contribuyentes anterior: {file_contrib} (SHA-256 {sha_contrib[:12]})"
 			f" · Libro de ventas a consumidor final anterior: {file_cons} (SHA-256 {sha_cons[:12]})"
-			f" · Anexo 1 anterior: {file_anexo1} (SHA-256 {sha_anexo1[:12]})"
-			f" · Anexo 2 anterior: {file_anexo2} (SHA-256 {sha_anexo2[:12]})"
-			f" · Acuse del F-07 anterior: {file_acuse} (SHA-256 {sha_acuse[:12]})",
+			" · Se conserva el F-07 presentado, versión 1 (Original): "
+			f"acuse {file_acuse} (SHA-256 {sha_acuse[:12]})",
 		)

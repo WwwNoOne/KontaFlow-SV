@@ -1,7 +1,8 @@
-"""Cálculo puro del resumen del F-07, estado de anexos y consulta por período (KF-14.1 y KF-14.3a)."""
+"""Cálculo puro del resumen del F-07, arrastre entre meses y consulta por período (KF-14.1 y KF-14.3)."""
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from decimal import Decimal
 from typing import Any
 
@@ -38,6 +39,10 @@ from kontaflow_sv.libro_ventas.vista_previa import _importes_exactos_venta
 from kontaflow_sv.periodo.reglas import ESTADO_CERRADO
 from kontaflow_sv.usuarios.espacio import verificar_empresa_trabajo
 
+DOCTYPE_F07_PRESENTADO = "KontaFlow F07 Presentado"
+
+ORIGEN_F07_PRESENTADO = "F-07 presentado"
+# Meses cerrados antes de guardar versiones del F-07 y sin versión: se leen sus campos «f07_*».
 ORIGEN_REMANENTE_PERIODO_ANTERIOR = "Período anterior"
 ORIGEN_REMANENTE_MANUAL = "Indicado por el contador"
 
@@ -50,6 +55,40 @@ ESTADO_ANEXO_VALIDO = "Válido"
 
 TEXTO_FALTA_INDICAR = "Falta indicar"
 TEXTO_NO_CALCULADO = "—"
+
+# Líneas del F-07 que guarda cada versión presentada, en el orden del formulario.
+LINEAS_F07: tuple[tuple[str, str], ...] = (
+	("debito_contribuyentes", "Débito fiscal (contribuyentes)"),
+	("debito_consumidor", "Débito fiscal (consumidor final)"),
+	("debito_total", "Débito fiscal total"),
+	("credito_fiscal", "Crédito fiscal del mes"),
+	("remanente_anterior", "Remanente del mes anterior"),
+	("iva_mes", "IVA del mes"),
+	("impuesto_determinado", "Impuesto determinado"),
+	("remanente_siguiente", "Remanente para el mes siguiente"),
+	("iva_retenido_a_favor", "IVA retenido al declarante"),
+	("iva_percibido_a_favor", "IVA percibido al declarante"),
+	("excedente_anterior", "Excedente del mes anterior"),
+	("total_a_favor", "Total a favor"),
+	("iva_a_pagar", "IVA a pagar"),
+	("excedente_siguiente", "Excedente para el mes siguiente"),
+	("iva_percibido_por_pagar", "IVA percibido a clientes"),
+	("iva_retenido_por_pagar", "IVA retenido a proveedores"),
+	("total_a_pagar", "Total a pagar"),
+)
+# Líneas que no existían, o se calculaban de otra forma, antes de la regla 2 (KF-14.3a).
+LINEAS_DESDE_REGLA_2: frozenset[str] = frozenset(
+	{
+		"impuesto_determinado",
+		"excedente_anterior",
+		"total_a_favor",
+		"iva_a_pagar",
+		"excedente_siguiente",
+		"total_a_pagar",
+	}
+)
+
+_REFERENCIA_SIN_LEER: Any = object()
 
 _CAMPOS_IMPORTES_VENTA_RESUMEN: tuple[str, ...] = tuple(
 	dict.fromkeys((*CAMPOS_IMPORTES_CONTRIBUYENTES, *CAMPOS_IMPORTES_CONSUMIDOR))
@@ -297,8 +336,41 @@ def estado_anexo(
 	return {"estado": ESTADO_ANEXO_VALIDO, "nota": "", "cambio_desde_descarga": False}
 
 
-def obtener_periodo_anterior_cerrado(company: str, anio: int, mes: int) -> dict | None:
-	"""Devuelve el período del mes anterior de ``company`` si existe y está «Cerrado»."""
+def ultima_version_f07(periodo: str) -> dict[str, Any] | None:
+	"""Devuelve la última versión del F-07 presentada para ``periodo`` (la vigente) o ``None``."""
+	filas = frappe.get_all(
+		DOCTYPE_F07_PRESENTADO,
+		filters={"periodo": periodo},
+		fields=[
+			"name",
+			"version",
+			"tipo",
+			"registrado_en",
+			"regla",
+			"remanente_anterior",
+			"excedente_anterior",
+			"remanente_siguiente_presentado",
+			"excedente_siguiente_presentado",
+			"excedente_presentado_conocido",
+		],
+		order_by="version desc",
+		limit_page_length=1,
+	)
+	return dict(filas[0]) if filas else None
+
+
+def obtener_f07_vigente_anterior(company: str, anio: int, mes: int) -> dict[str, Any] | None:
+	"""Devuelve los saldos que el mes anterior de ``company`` deja para ``(anio, mes)``, o ``None``.
+
+	1. Si el mes anterior tiene un F-07 presentado, manda su última versión con los importes
+	   **presentados**, sin mirar el estado del mes (KF-14.3 §6).
+	2. Si está «Cerrado» con acuse pero sin versión (cerrado antes de guardar versiones), se leen sus
+	   campos ``f07_*``.
+	3. En cualquier otro caso no hay saldo conocido: un mes cerrado sin acuse nunca guardó su F-07 y no
+	   se le inventan ceros.
+
+	``excedente`` es ``None`` cuando no se conoce (presentado con la regla anterior a KF-14.3a).
+	"""
 	anio_ant, mes_ant = periodo_anterior_anio_mes(int(anio), int(mes))
 	anterior = frappe.db.get_value(
 		DOCTYPE_PERIODO,
@@ -307,209 +379,208 @@ def obtener_periodo_anterior_cerrado(company: str, anio: int, mes: int) -> dict 
 			"name",
 			"titulo",
 			"estado",
+			"acuse_f07",
 			"f07_remanente_siguiente",
 			"f07_excedente_siguiente",
 			"f07_regla",
 		],
 		as_dict=True,
 	)
-	if anterior and anterior.get("estado") == ESTADO_CERRADO:
-		return dict(anterior)
-	return None
-
-
-def _anterior_cerrado_con_regla_actual(anterior_cerrado: dict | None) -> dict | None:
-	if anterior_cerrado is None:
+	if not anterior:
 		return None
-	if int(anterior_cerrado.get("f07_regla") or 0) >= REGLA_F07_ACTUAL:
-		return anterior_cerrado
+
+	base = {"name": anterior["name"], "titulo": anterior["titulo"]}
+	version = ultima_version_f07(anterior["name"])
+	if version is not None:
+		return {
+			**base,
+			"origen": ORIGEN_F07_PRESENTADO,
+			"version": int(version["version"]),
+			"tipo": version["tipo"],
+			"registrado_en": version["registrado_en"],
+			"remanente": _decimal_desde_campo(version["remanente_siguiente_presentado"]),
+			"excedente": (
+				_decimal_desde_campo(version["excedente_siguiente_presentado"])
+				if int(version["excedente_presentado_conocido"] or 0)
+				else None
+			),
+		}
+
+	if _es_cerrado_con_f07_congelado(anterior):
+		return {
+			**base,
+			"origen": ORIGEN_REMANENTE_PERIODO_ANTERIOR,
+			"version": None,
+			"tipo": None,
+			"registrado_en": None,
+			"remanente": _decimal_desde_campo(anterior.get("f07_remanente_siguiente")),
+			"excedente": (
+				_decimal_desde_campo(anterior.get("f07_excedente_siguiente"))
+				if int(anterior.get("f07_regla") or 0) >= REGLA_F07_ACTUAL
+				else None
+			),
+		}
 	return None
 
 
-def resolver_excedente_periodo(doc, *, anterior_cerrado: dict | None = None) -> dict[str, Any]:
-	"""Resuelve el excedente del mes anterior de ``doc`` según KF-14.3 §2.
+def _resolver_saldo(doc, saldo: str, referencia: dict[str, Any] | None, *, en_vivo: bool) -> dict[str, Any]:
+	"""Resuelve ``saldo`` («remanente» o «excedente») del mes anterior de ``doc`` según KF-14.3 §6.
 
-	Si el mes anterior está «Cerrado» con ``f07_regla >= 2``, toma su ``f07_excedente_siguiente``.
-	Si está «Cerrado» con regla vacía o 0, su excedente no se conoce y se trata como «Falta indicar»
-	hasta que el contador lo indique manualmente (distinguido de 0.00 por el campo de origen).
+	Los dos saldos se resuelven por separado y nunca se mezclan. El valor indicado por el contador
+	prevalece sobre el F-07 presentado solo si lo indicó existiendo ya ese F-07; uno anotado antes de
+	que el mes anterior se presentara cede ante lo presentado.
 	"""
-	if anterior_cerrado is None:
-		anterior_cerrado = obtener_periodo_anterior_cerrado(doc.company, int(doc.anio), int(doc.mes))
-	anterior_regla_actual = _anterior_cerrado_con_regla_actual(anterior_cerrado)
+	monto_referencia: Decimal | None = referencia[saldo] if referencia is not None else None
+	origen_actual = doc.get(f"{saldo}_anterior_origen") or ""
+	manual: Decimal | None = None
+	if origen_actual == ORIGEN_REMANENTE_MANUAL:
+		manual = _decimal_desde_campo(doc.get(f"{saldo}_anterior"))
+	manual_prevalece = manual is not None and (
+		monto_referencia is None or bool(int(doc.get(f"{saldo}_anterior_sobre_f07") or 0))
+	)
 
-	excedente_manual: Decimal | None = None
-	if doc.get("excedente_anterior_origen") == ORIGEN_REMANENTE_MANUAL:
-		excedente_manual = _decimal_desde_campo(doc.get("excedente_anterior"))
+	periodo_anterior = (
+		{"name": referencia["name"], "titulo": referencia["titulo"]} if monto_referencia is not None else None
+	)
+	comunes = {
+		"periodo_anterior": periodo_anterior,
+		"manual_previo": manual,
+		"monto_f07_anterior": monto_referencia,
+		"origen_f07_anterior": referencia["origen"] if monto_referencia is not None else "",
+	}
 
-	if _es_cerrado_con_f07_congelado(doc):
-		if int(doc.get("f07_regla") or 0) < REGLA_F07_ACTUAL:
-			return {
-				"monto": None,
-				"origen": "",
-				"nota": "",
-				"falta_indicar": False,
-				"periodo_anterior": (
-					{"name": anterior_regla_actual["name"], "titulo": anterior_regla_actual["titulo"]}
-					if anterior_regla_actual is not None
-					else None
-				),
-				"excedente_manual_previo": excedente_manual,
-				"excedente_periodo_anterior_cerrado": (
-					_decimal_desde_campo(anterior_regla_actual.get("f07_excedente_siguiente"))
-					if anterior_regla_actual is not None
-					else None
-				),
+	if not en_vivo and _es_cerrado_con_f07_congelado(doc):
+		if saldo == "excedente" and int(doc.get("f07_regla") or 0) < REGLA_F07_ACTUAL:
+			return {**comunes, "monto": None, "origen": "", "nota": "", "falta_indicar": False}
+		origen_congelado = (doc.get(f"f07_{saldo}_origen") or "").strip() or origen_actual
+		return {
+			**comunes,
+			"monto": _decimal_desde_campo(doc.get(f"f07_{saldo}_anterior")),
+			"origen": origen_congelado,
+			"nota": (
+				(doc.get(f"{saldo}_anterior_nota") or "")
+				if origen_congelado == ORIGEN_REMANENTE_MANUAL
+				else ""
+			),
+			"falta_indicar": False,
+		}
+
+	if manual_prevalece:
+		return {
+			**comunes,
+			"monto": manual,
+			"origen": ORIGEN_REMANENTE_MANUAL,
+			"nota": doc.get(f"{saldo}_anterior_nota") or "",
+			"falta_indicar": False,
+		}
+	if monto_referencia is not None:
+		return {
+			**comunes,
+			"monto": monto_referencia,
+			"origen": referencia["origen"],
+			"nota": "",
+			"falta_indicar": False,
+		}
+	return {**comunes, "monto": None, "origen": "", "nota": "", "falta_indicar": True}
+
+
+def _leer_referencia(doc, referencia: Any) -> dict[str, Any] | None:
+	if referencia is _REFERENCIA_SIN_LEER:
+		return obtener_f07_vigente_anterior(doc.company, int(doc.anio), int(doc.mes))
+	return referencia
+
+
+def resolver_excedente_periodo(
+	doc, *, referencia: Any = _REFERENCIA_SIN_LEER, en_vivo: bool = False
+) -> dict[str, Any]:
+	"""Resuelve el excedente de retención y percepción del mes anterior de ``doc``.
+
+	Con ``en_vivo=True`` ignora lo congelado de un mes «Cerrado» (para compararlo con lo presentado).
+	"""
+	return _resolver_saldo(doc, "excedente", _leer_referencia(doc, referencia), en_vivo=en_vivo)
+
+
+def resolver_remanente_periodo(
+	doc, *, referencia: Any = _REFERENCIA_SIN_LEER, en_vivo: bool = False
+) -> dict[str, Any]:
+	"""Resuelve el remanente de crédito fiscal del mes anterior de ``doc`` (véase ``resolver_excedente_periodo``)."""
+	return _resolver_saldo(doc, "remanente", _leer_referencia(doc, referencia), en_vivo=en_vivo)
+
+
+def comparar_resumen_f07(
+	presentado: Mapping[str, Decimal | None],
+	actual: Mapping[str, Decimal | None],
+	*,
+	regla: int,
+) -> list[dict[str, Any]]:
+	"""Devuelve las líneas del F-07 cuyo importe **calculado** al presentar difiere del cálculo actual.
+
+	Función pura. Un importe actual desconocido (``None``) cuenta como diferencia; las líneas que no
+	existían en la regla con la que se presentó no se comparan.
+	"""
+	diferencias: list[dict[str, Any]] = []
+	for linea, etiqueta in LINEAS_F07:
+		if regla < REGLA_F07_ACTUAL and linea in LINEAS_DESDE_REGLA_2:
+			continue
+		valor_presentado = presentado.get(linea)
+		valor_actual = actual.get(linea)
+		if valor_presentado != valor_actual:
+			diferencias.append(
+				{
+					"linea": linea,
+					"etiqueta": etiqueta,
+					"presentado": _texto_monto(valor_presentado),
+					"actual": _texto_monto(valor_actual),
+				}
+			)
+	return diferencias
+
+
+def comparar_anexos_f07(
+	presentados: Mapping[str, Mapping[str, Any]],
+	actuales: Iterable[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+	"""Devuelve los anexos cuyo CSV actual no es idéntico al presentado (compara la huella SHA-256).
+
+	Función pura. Un anexo sin filas no tiene archivo ni huella; uno con errores cuenta como cambiado,
+	porque hoy no se podría generar.
+	"""
+
+	def _texto(filas: int, sha256: str) -> str:
+		if filas == 0:
+			return "sin filas"
+		cantidad = "1 fila" if filas == 1 else f"{filas} filas"
+		return f"{cantidad} (SHA-256 {sha256[:12]})"
+
+	diferencias: list[dict[str, Any]] = []
+	for actual in actuales:
+		codigo = str(actual["anexo"])
+		presentado = presentados.get(codigo) or {}
+		filas_presentadas = int(presentado.get("filas") or 0)
+		sha_presentado = (presentado.get("sha256") or "") if filas_presentadas else ""
+		filas_actuales = int(actual.get("filas") or 0)
+		sha_actual = (actual.get("sha256") or "") if filas_actuales else ""
+		con_errores = int(actual.get("errores") or 0) > 0
+		if not con_errores and filas_presentadas == filas_actuales and sha_presentado == sha_actual:
+			continue
+		diferencias.append(
+			{
+				"linea": f"anexo{codigo}",
+				"etiqueta": f"Anexo {codigo}",
+				"presentado": _texto(filas_presentadas, sha_presentado),
+				"actual": "con errores" if con_errores else _texto(filas_actuales, sha_actual),
 			}
-		monto_congelado = _decimal_desde_campo(doc.get("f07_excedente_anterior"))
-		origen_congelado = (doc.get("f07_excedente_origen") or "").strip() or (
-			doc.get("excedente_anterior_origen") or ""
 		)
-		nota_congelada = (
-			(doc.get("excedente_anterior_nota") or "") if origen_congelado == ORIGEN_REMANENTE_MANUAL else ""
-		)
-		return {
-			"monto": monto_congelado,
-			"origen": origen_congelado,
-			"nota": nota_congelada,
-			"falta_indicar": False,
-			"periodo_anterior": (
-				{"name": anterior_regla_actual["name"], "titulo": anterior_regla_actual["titulo"]}
-				if anterior_regla_actual is not None
-				else None
-			),
-			"excedente_manual_previo": excedente_manual,
-			"excedente_periodo_anterior_cerrado": (
-				_decimal_desde_campo(anterior_regla_actual.get("f07_excedente_siguiente"))
-				if anterior_regla_actual is not None
-				else None
-			),
-		}
-
-	if anterior_regla_actual is not None:
-		monto_ant = _decimal_desde_campo(anterior_regla_actual.get("f07_excedente_siguiente"))
-		return {
-			"monto": monto_ant,
-			"origen": ORIGEN_REMANENTE_PERIODO_ANTERIOR,
-			"nota": "",
-			"falta_indicar": False,
-			"periodo_anterior": {
-				"name": anterior_regla_actual["name"],
-				"titulo": anterior_regla_actual["titulo"],
-			},
-			"excedente_manual_previo": excedente_manual,
-			"excedente_periodo_anterior_cerrado": monto_ant,
-		}
-
-	if excedente_manual is not None:
-		return {
-			"monto": excedente_manual,
-			"origen": ORIGEN_REMANENTE_MANUAL,
-			"nota": doc.get("excedente_anterior_nota") or "",
-			"falta_indicar": False,
-			"periodo_anterior": None,
-			"excedente_manual_previo": excedente_manual,
-			"excedente_periodo_anterior_cerrado": None,
-		}
-
-	return {
-		"monto": None,
-		"origen": "",
-		"nota": "",
-		"falta_indicar": True,
-		"periodo_anterior": None,
-		"excedente_manual_previo": None,
-		"excedente_periodo_anterior_cerrado": None,
-	}
+	return diferencias
 
 
-def resolver_remanente_periodo(doc) -> dict[str, Any]:
-	"""Resuelve el remanente del mes anterior de ``doc`` según §9.2."""
-	anterior_cerrado = obtener_periodo_anterior_cerrado(doc.company, int(doc.anio), int(doc.mes))
-	remanente_manual: Decimal | None = None
-	if doc.get("remanente_anterior_origen") == ORIGEN_REMANENTE_MANUAL:
-		remanente_manual = _decimal_desde_campo(doc.get("remanente_anterior"))
-
-	if _es_cerrado_con_f07_congelado(doc):
-		monto_congelado = _decimal_desde_campo(doc.get("f07_remanente_anterior"))
-		origen_congelado = (doc.get("f07_remanente_origen") or "").strip() or (
-			doc.get("remanente_anterior_origen") or ""
-		)
-		nota_congelada = (
-			(doc.get("remanente_anterior_nota") or "") if origen_congelado == ORIGEN_REMANENTE_MANUAL else ""
-		)
-		return {
-			"monto": monto_congelado,
-			"origen": origen_congelado,
-			"nota": nota_congelada,
-			"falta_indicar": False,
-			"periodo_anterior": (
-				{"name": anterior_cerrado["name"], "titulo": anterior_cerrado["titulo"]}
-				if anterior_cerrado is not None
-				else None
-			),
-			"remanente_manual_previo": remanente_manual,
-			"remanente_periodo_anterior_cerrado": (
-				_decimal_desde_campo(anterior_cerrado.get("f07_remanente_siguiente"))
-				if anterior_cerrado is not None
-				else None
-			),
-		}
-
-	if anterior_cerrado is not None:
-		monto_ant = _decimal_desde_campo(anterior_cerrado.get("f07_remanente_siguiente"))
-		return {
-			"monto": monto_ant,
-			"origen": ORIGEN_REMANENTE_PERIODO_ANTERIOR,
-			"nota": "",
-			"falta_indicar": False,
-			"periodo_anterior": {
-				"name": anterior_cerrado["name"],
-				"titulo": anterior_cerrado["titulo"],
-			},
-			"remanente_manual_previo": remanente_manual,
-			"remanente_periodo_anterior_cerrado": monto_ant,
-		}
-
-	if remanente_manual is not None:
-		return {
-			"monto": remanente_manual,
-			"origen": ORIGEN_REMANENTE_MANUAL,
-			"nota": doc.get("remanente_anterior_nota") or "",
-			"falta_indicar": False,
-			"periodo_anterior": None,
-			"remanente_manual_previo": remanente_manual,
-			"remanente_periodo_anterior_cerrado": None,
-		}
-
-	return {
-		"monto": None,
-		"origen": "",
-		"nota": "",
-		"falta_indicar": True,
-		"periodo_anterior": None,
-		"remanente_manual_previo": None,
-		"remanente_periodo_anterior_cerrado": None,
-	}
-
-
-def resumen_f07_periodo(periodo: str, *, verificar_permisos: bool = True) -> dict[str, Any]:
-	"""Calcula el resumen del F-07 de ``periodo`` (o lee los campos congelados si está «Cerrado» con acuse)."""
-	if not periodo or not isinstance(periodo, str):
-		frappe.throw(_("Indique el período contable."), title=_("Período obligatorio"))
-
-	if verificar_permisos:
-		company = frappe.db.get_value(DOCTYPE_PERIODO, periodo, "company")
-		if not company or not _tiene_acceso(company):
-			frappe.throw(_("No tiene acceso al período indicado."), frappe.PermissionError)
-		verificar_empresa_trabajo(company)
-		frappe.has_permission(DOCTYPE_PERIODO, "read", throw=True)
-
-	doc = frappe.get_doc(DOCTYPE_PERIODO, periodo)
-	remanente_info = resolver_remanente_periodo(doc)
-	excedente_info = resolver_excedente_periodo(doc)
-	if _es_cerrado_con_f07_congelado(doc):
-		return _resumen_desde_campos_congelados(doc, remanente_info, excedente_info)
-
+def calcular_resumen_f07_en_vivo(
+	doc,
+	*,
+	remanente_info: Mapping[str, Any],
+	excedente_info: Mapping[str, Any],
+) -> dict[str, Any]:
+	"""Calcula el resumen del F-07 de ``doc`` con los DTE contabilizados actuales, sin mirar lo congelado."""
 	registros_venta = _leer_dte_libro_ventas_sin_permisos(
 		doc.company, doc.name, MODO_DEFINITIVO, tipos=TIPOS_VENTA
 	)
@@ -546,6 +617,27 @@ def resumen_f07_periodo(periodo: str, *, verificar_permisos: bool = True) -> dic
 	resumen["excedente_nota"] = excedente_info["nota"]
 	resumen["excedente_falta_indicar"] = excedente_info["falta_indicar"]
 	return resumen
+
+
+def resumen_f07_periodo(periodo: str, *, verificar_permisos: bool = True) -> dict[str, Any]:
+	"""Calcula el resumen del F-07 de ``periodo`` (o lee los campos congelados si está «Cerrado» con acuse)."""
+	if not periodo or not isinstance(periodo, str):
+		frappe.throw(_("Indique el período contable."), title=_("Período obligatorio"))
+
+	if verificar_permisos:
+		company = frappe.db.get_value(DOCTYPE_PERIODO, periodo, "company")
+		if not company or not _tiene_acceso(company):
+			frappe.throw(_("No tiene acceso al período indicado."), frappe.PermissionError)
+		verificar_empresa_trabajo(company)
+		frappe.has_permission(DOCTYPE_PERIODO, "read", throw=True)
+
+	doc = frappe.get_doc(DOCTYPE_PERIODO, periodo)
+	referencia = obtener_f07_vigente_anterior(doc.company, int(doc.anio), int(doc.mes))
+	remanente_info = resolver_remanente_periodo(doc, referencia=referencia)
+	excedente_info = resolver_excedente_periodo(doc, referencia=referencia)
+	if _es_cerrado_con_f07_congelado(doc):
+		return _resumen_desde_campos_congelados(doc, remanente_info, excedente_info)
+	return calcular_resumen_f07_en_vivo(doc, remanente_info=remanente_info, excedente_info=excedente_info)
 
 
 def serializar_resumen_f07(resumen: dict[str, Any]) -> dict[str, Any]:

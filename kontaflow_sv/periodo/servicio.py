@@ -10,17 +10,19 @@ from pathlib import Path
 
 import frappe
 from frappe import _
-from frappe.utils import getdate, now_datetime, nowdate
+from frappe.utils import cint, getdate, now_datetime, nowdate
 
 from kontaflow_sv.anexos_f07.formato import CERO as CERO_F07
 from kontaflow_sv.anexos_f07.formato import redondear_importe
 from kontaflow_sv.anexos_f07.resumen import (
+	DOCTYPE_F07_PRESENTADO,
 	ESTADO_ANEXO_CON_ERRORES,
 	ESTADO_ANEXO_VALIDO,
+	ORIGEN_F07_PRESENTADO,
 	ORIGEN_REMANENTE_MANUAL,
 	ORIGEN_REMANENTE_PERIODO_ANTERIOR,
-	REGLA_F07_ACTUAL,
-	obtener_periodo_anterior_cerrado,
+	calcular_resumen_f07_en_vivo,
+	obtener_f07_vigente_anterior,
 	resolver_excedente_periodo,
 	resolver_remanente_periodo,
 	resumen_f07_periodo,
@@ -54,6 +56,21 @@ from kontaflow_sv.libro_ventas.exportacion import (
 	LIBRO_CONTRIBUYENTES,
 	generar_libro_ventas,
 )
+from kontaflow_sv.periodo.f07_presentado import (
+	TIPO_MODIFICATORIA,
+	TIPO_ORIGINAL,
+	RegistroArchivos,
+	archivo_en_version_presentada,
+	aviso_f07_anterior,
+	bloquear_versiones,
+	cargar_version_vigente,
+	corregir_acuse,
+	crear_version,
+	diferencias_desde_presentacion,
+	importes_presentados,
+	listar_versiones,
+	texto_diferencias,
+)
 from kontaflow_sv.periodo.reglas import (
 	CAMPOS_IMPORTES_CONGELADOS,
 	ESTADO_ABIERTO,
@@ -64,6 +81,7 @@ from kontaflow_sv.periodo.reglas import (
 	ROLES_GESTION,
 	ErrorPermisoTransicion,
 	ErrorTransicion,
+	avisos_saldos_distintos,
 	calcular_totales_dte,
 	confirmacion_coincide,
 	es_nombre_libro_congelado,
@@ -83,25 +101,8 @@ MAX_INTENTOS_ASIGNACION_PERIODO = 12
 MAX_BYTES_ACUSE_PDF = 10 * 1024 * 1024
 MAX_REMANENTE_ANTERIOR = Decimal("999999999999.99")
 _CAMPOS_ANEXO_ARCHIVO: frozenset[str] = frozenset(f"anexo{n}_archivo" for n in ANEXOS_VALIDOS)
-_CAMPOS_F07_RESUMEN: tuple[str, ...] = (
-	"f07_debito_contribuyentes",
-	"f07_debito_consumidor",
-	"f07_debito_total",
-	"f07_credito_fiscal",
-	"f07_remanente_anterior",
-	"f07_iva_mes",
-	"f07_impuesto_determinado",
-	"f07_remanente_siguiente",
-	"f07_iva_retenido_a_favor",
-	"f07_iva_percibido_a_favor",
-	"f07_excedente_anterior",
-	"f07_total_a_favor",
-	"f07_iva_a_pagar",
-	"f07_excedente_siguiente",
-	"f07_iva_percibido_por_pagar",
-	"f07_iva_retenido_por_pagar",
-	"f07_total_a_pagar",
-)
+_ORIGENES_HEREDADOS: frozenset[str] = frozenset({ORIGEN_F07_PRESENTADO, ORIGEN_REMANENTE_PERIODO_ANTERIOR})
+MAX_LARGO_NUMERO_DECLARACION = 140
 
 
 def mensaje_conflicto_concurrente() -> str:
@@ -368,7 +369,14 @@ def _contar_contabilizados_sin_factura_valida(
 def _verificar_periodo_interno(doc, nuevo_estado: str, *, bloquear_dte: bool = False) -> dict:
 	"""Ejecuta las comprobaciones previas a «Declarado» o «Cerrado» y arma el resumen definitivo."""
 	if nuevo_estado not in (ESTADO_DECLARADO, ESTADO_CERRADO):
-		return {"bloqueos": [], "avisos": [], "resumen": {}}
+		return {
+			"bloqueos": [],
+			"avisos": [],
+			"resumen": {},
+			"diferencias": [],
+			"requiere_motivo": False,
+			"version_vigente": None,
+		}
 
 	columnas_importes = ", ".join(
 		f"CAST(`{campo}` AS CHAR) AS `{campo}`" for campo in CAMPOS_IMPORTES_RESUMEN
@@ -487,9 +495,10 @@ def _verificar_periodo_interno(doc, nuevo_estado: str, *, bloquear_dte: bool = F
 	anexos_pendientes_descarga = [
 		a["anexo"] for a in anexos_info if a["filas"] > 0 and a["estado"] == ESTADO_ANEXO_VALIDO
 	]
-	remanente_info = resolver_remanente_periodo(doc)
-	excedente_info = resolver_excedente_periodo(doc)
-	falta_acuse = not bool(doc.get("acuse_f07") and doc.get("acuse_f07_sha256"))
+	referencia = obtener_f07_vigente_anterior(doc.company, int(doc.anio), int(doc.mes))
+	remanente_info = resolver_remanente_periodo(doc, referencia=referencia)
+	excedente_info = resolver_excedente_periodo(doc, referencia=referencia)
+	version_vigente = cargar_version_vigente(doc.name)
 
 	bloqueos, avisos = evaluar_verificacion_periodo(
 		nuevo_estado,
@@ -514,13 +523,62 @@ def _verificar_periodo_interno(doc, nuevo_estado: str, *, bloquear_dte: bool = F
 		falta_remanente=remanente_info["falta_indicar"],
 		falta_excedente=excedente_info["falta_indicar"],
 		anexos_pendientes_descarga=anexos_pendientes_descarga,
-		falta_acuse=falta_acuse,
-		remanente_indicado=remanente_info["remanente_manual_previo"],
-		remanente_periodo_anterior_cerrado=remanente_info["remanente_periodo_anterior_cerrado"],
-		excedente_indicado=excedente_info["excedente_manual_previo"],
-		excedente_periodo_anterior_cerrado=excedente_info["excedente_periodo_anterior_cerrado"],
+		falta_acuse=version_vigente is None,
+		remanente_indicado=remanente_info["manual_previo"],
+		remanente_periodo_anterior_cerrado=remanente_info["monto_f07_anterior"],
+		excedente_indicado=excedente_info["manual_previo"],
+		excedente_periodo_anterior_cerrado=excedente_info["monto_f07_anterior"],
+		titulo_f07_anterior=_titulo_f07_presentado(referencia),
 	)
-	return {"bloqueos": bloqueos, "avisos": avisos, "resumen": resumen}
+
+	aviso_anterior = aviso_f07_anterior(version_vigente, referencia)
+	if aviso_anterior:
+		avisos.append(aviso_anterior)
+	diferencias: list[dict] = []
+	if version_vigente is not None:
+		diferencias = diferencias_desde_presentacion(
+			version_vigente,
+			resumen_actual=calcular_resumen_f07_en_vivo(
+				doc, remanente_info=remanente_info, excedente_info=excedente_info
+			),
+			anexos_actuales=_anexos_para_comparar(anexos_info),
+		)
+		if diferencias:
+			avisos.append(_mensaje_cambio_desde_presentacion(diferencias))
+	return {
+		"bloqueos": bloqueos,
+		"avisos": avisos,
+		"resumen": resumen,
+		"diferencias": diferencias,
+		"requiere_motivo": bool(diferencias) and nuevo_estado == ESTADO_CERRADO,
+		"version_vigente": version_vigente,
+	}
+
+
+def _titulo_f07_presentado(referencia: dict | None) -> str | None:
+	"""Título del mes anterior solo si su saldo viene de un F-07 presentado (no de un cierre antiguo)."""
+	if referencia is not None and referencia.get("version") is not None:
+		return referencia["titulo"]
+	return None
+
+
+def _anexos_para_comparar(anexos_info: list[dict]) -> list[dict]:
+	return [
+		{
+			"anexo": info["anexo"],
+			"filas": info["filas_actuales"],
+			"sha256": info["sha256_actual"],
+			"errores": info["errores"],
+		}
+		for info in anexos_info
+	]
+
+
+def _mensaje_cambio_desde_presentacion(diferencias: list[dict]) -> str:
+	return _(
+		"Los datos del mes cambiaron desde el F-07 presentado: {0}. "
+		"Presente una modificatoria o explique la diferencia."
+	).format(texto_diferencias(diferencias))
 
 
 def verificar_periodo(periodo: str, nuevo_estado: str) -> dict:
@@ -530,7 +588,15 @@ def verificar_periodo(periodo: str, nuevo_estado: str) -> dict:
 
 
 def proteger_libro_congelado_al_eliminar(doc, method: str | None = None) -> None:
-	"""Impide eliminar los libros, anexos congelados y acuse F-07 de un período cerrado (incluye Administrator)."""
+	"""Impide eliminar los libros congelados y los archivos de un F-07 presentado (incluye Administrator)."""
+	if doc.get("attached_to_doctype") == DOCTYPE_F07_PRESENTADO:
+		# Al borrar la versión (solo System Manager), Frappe borra después sus adjuntos: ya no existe.
+		if frappe.db.exists(DOCTYPE_F07_PRESENTADO, doc.get("attached_to_name")):
+			frappe.throw(
+				_("Los archivos de un F-07 presentado no se pueden eliminar."),
+				title=_("Eliminación no permitida"),
+			)
+		return
 	if doc.get("attached_to_doctype") != DOCTYPE_PERIODO:
 		return
 	campo = doc.get("attached_to_field") or ""
@@ -545,16 +611,16 @@ def proteger_libro_congelado_al_eliminar(doc, method: str | None = None) -> None
 		datos_periodo = frappe.db.get_value(
 			DOCTYPE_PERIODO,
 			periodo_nombre,
-			["estado", "acuse_f07"],
+			["estado", "acuse_f07", "f07_vigente"],
 			as_dict=True,
 		)
 		if (
 			datos_periodo
-			and datos_periodo.get("estado") == ESTADO_CERRADO
+			and (datos_periodo.get("estado") == ESTADO_CERRADO or datos_periodo.get("f07_vigente"))
 			and (datos_periodo.get("acuse_f07") or "").strip() == file_url
 		):
 			frappe.throw(
-				_("El acuse de presentación del F-07 de un período cerrado no se puede eliminar."),
+				_("El acuse de presentación del F-07 registrado en un período no se puede eliminar."),
 				title=_("Eliminación no permitida"),
 			)
 	if es_nombre_libro_congelado(doc.get("file_name")):
@@ -664,13 +730,15 @@ def _nombre_archivo_congelado_anterior(periodo: str, file_url: str) -> str:
 def _eliminar_archivo_huerfano(ruta: str | None, file_url: str | None, periodo: str) -> None:
 	"""Borra en disco el archivo recién creado si la transición falla tras insertarlo.
 
-	Nunca oculta la excepción original; si el archivo sigue referenciado por otro ``File``
-	en la base (tras el rollback), no se elimina.
+	Nunca oculta la excepción original; si el archivo sigue referenciado por otro ``File`` o por una
+	versión presentada del F-07 en la base (tras el rollback), no se elimina.
 	"""
 	if not ruta:
 		return
 	try:
-		if file_url and frappe.db.exists("File", {"file_url": file_url}):
+		if file_url and (
+			frappe.db.exists("File", {"file_url": file_url}) or archivo_en_version_presentada(file_url)
+		):
 			return
 		path = Path(ruta)
 		if path.is_file():
@@ -735,6 +803,16 @@ def cambiar_estado_periodo(
 				formatear_lista_problemas_html(verificacion["bloqueos"]),
 				title=titulo_bloqueo,
 			)
+		if verificacion["requiere_motivo"] and not motivo_limpio:
+			frappe.throw(
+				formatear_lista_problemas_html(
+					[
+						_mensaje_cambio_desde_presentacion(verificacion["diferencias"]),
+						_("Para cerrar así, escriba el motivo de la diferencia: quedará en la bitácora."),
+					]
+				),
+				title=_("Indique el motivo para cerrar"),
+			)
 		if not confirmacion_coincide(confirmacion, doc.titulo):
 			if nuevo_estado == ESTADO_CERRADO:
 				frappe.throw(
@@ -749,7 +827,7 @@ def cambiar_estado_periodo(
 	ahora = now_datetime()
 	motivo_bitacora = motivo_limpio
 	punto_guardado = "kf_periodo_transicion"
-	archivos_creados: list[tuple[str | None, str | None]] = []
+	archivos_creados: RegistroArchivos = []
 	frappe.db.savepoint(punto_guardado)
 	try:
 		archivos_por_crear: list[tuple[str, str, bytes]] = []
@@ -808,66 +886,16 @@ def cambiar_estado_periodo(
 				("libro_ventas_consumidor_archivo", nombre_cons, xlsx_cons),
 			]
 
-			for num_anexo in ANEXOS_VALIDOS:
-				nombre_anexo, contenido_csv, filas_anexo = generar_anexo_f07(
-					doc.company,
-					doc.name,
-					num_anexo,
-					"csv",
-					congelado=True,
-					incluir_conteo=True,
+			# Los anexos, el resumen y el acuse ya quedaron guardados al presentar el F-07: aquí no se tocan.
+			_anotar_saldos_heredados(doc, resolver_remanente_periodo(doc), resolver_excedente_periodo(doc))
+			if verificacion["diferencias"]:
+				motivo_bitacora = _(
+					"{0} · Cerrado con diferencias desde el F-07 presentado (versión {1}): {2}"
+				).format(
+					motivo_limpio,
+					verificacion["version_vigente"].version,
+					texto_diferencias(verificacion["diferencias"]),
 				)
-				if filas_anexo > 0:
-					setattr(doc, f"anexo{num_anexo}_sha256", hashlib.sha256(contenido_csv).hexdigest())
-					setattr(doc, f"anexo{num_anexo}_filas", filas_anexo)
-					archivos_por_crear.append((f"anexo{num_anexo}_archivo", nombre_anexo, contenido_csv))
-				else:
-					setattr(doc, f"anexo{num_anexo}_archivo", None)
-					setattr(doc, f"anexo{num_anexo}_sha256", None)
-					setattr(doc, f"anexo{num_anexo}_filas", 0)
-
-			resumen_f07 = resumen_f07_periodo(doc.name, verificar_permisos=False)
-			rem_ant = resumen_f07["remanente_anterior"]
-			iva_mes = resumen_f07["iva_mes"]
-			imp_det = resumen_f07["impuesto_determinado"]
-			rem_sig = resumen_f07["remanente_siguiente"]
-			exc_ant = resumen_f07["excedente_anterior"]
-			tot_favor = resumen_f07["total_a_favor"]
-			iva_a_pagar = resumen_f07["iva_a_pagar"]
-			exc_sig = resumen_f07["excedente_siguiente"]
-			tot_pagar = resumen_f07["total_a_pagar"]
-			doc.f07_regla = REGLA_F07_ACTUAL
-			doc.f07_debito_contribuyentes = resumen_f07["debito_contribuyentes"]
-			doc.f07_debito_consumidor = resumen_f07["debito_consumidor"]
-			doc.f07_debito_total = resumen_f07["debito_total"]
-			doc.f07_credito_fiscal = resumen_f07["credito_fiscal"]
-			doc.f07_remanente_anterior = rem_ant if rem_ant is not None else CERO_F07
-			doc.f07_remanente_origen = resumen_f07.get("remanente_origen") or ""
-			doc.f07_iva_mes = iva_mes if iva_mes is not None else CERO_F07
-			doc.f07_impuesto_determinado = imp_det if imp_det is not None else CERO_F07
-			doc.f07_remanente_siguiente = rem_sig if rem_sig is not None else CERO_F07
-			doc.f07_iva_retenido_a_favor = resumen_f07["iva_retenido_a_favor"]
-			doc.f07_iva_percibido_a_favor = resumen_f07["iva_percibido_a_favor"]
-			doc.f07_excedente_anterior = exc_ant if exc_ant is not None else CERO_F07
-			doc.f07_excedente_origen = resumen_f07.get("excedente_origen") or ""
-			doc.f07_total_a_favor = tot_favor if tot_favor is not None else CERO_F07
-			doc.f07_iva_a_pagar = iva_a_pagar if iva_a_pagar is not None else CERO_F07
-			doc.f07_excedente_siguiente = exc_sig if exc_sig is not None else CERO_F07
-			doc.f07_iva_percibido_por_pagar = resumen_f07["iva_percibido_por_pagar"]
-			doc.f07_iva_retenido_por_pagar = resumen_f07["iva_retenido_por_pagar"]
-			doc.f07_total_a_pagar = tot_pagar if tot_pagar is not None else CERO_F07
-			if (
-				resumen_f07.get("remanente_origen") == ORIGEN_REMANENTE_PERIODO_ANTERIOR
-				and not doc.remanente_anterior_origen
-			):
-				doc.remanente_anterior = rem_ant if rem_ant is not None else CERO_F07
-				doc.remanente_anterior_origen = ORIGEN_REMANENTE_PERIODO_ANTERIOR
-			if (
-				resumen_f07.get("excedente_origen") == ORIGEN_REMANENTE_PERIODO_ANTERIOR
-				and not doc.excedente_anterior_origen
-			):
-				doc.excedente_anterior = exc_ant if exc_ant is not None else CERO_F07
-				doc.excedente_anterior_origen = ORIGEN_REMANENTE_PERIODO_ANTERIOR
 		elif estado_anterior in (ESTADO_CERRADO, ESTADO_DECLARADO) and nuevo_estado == ESTADO_EN_REVISION:
 			partes_motivo = [motivo_limpio]
 			if estado_anterior == ESTADO_CERRADO:
@@ -911,44 +939,22 @@ def cambiar_estado_periodo(
 				doc.libro_ventas_consumidor_sha256 = None
 				doc.libro_ventas_consumidor_filas = 0
 
-			for num_anexo in ANEXOS_VALIDOS:
-				url_anexo = doc.get(f"anexo{num_anexo}_archivo")
-				sha_anexo = doc.get(f"anexo{num_anexo}_sha256")
-				if url_anexo and sha_anexo:
-					nombre_anexo_ant = _nombre_archivo_congelado_anterior(doc.name, url_anexo)
-					partes_motivo.append(
-						_("Anexo {0} anterior: {1} (SHA-256 {2})").format(
-							num_anexo,
-							nombre_anexo_ant,
-							sha_anexo[:12],
-						)
-					)
-				setattr(doc, f"anexo{num_anexo}_archivo", None)
-				setattr(doc, f"anexo{num_anexo}_sha256", None)
-				setattr(doc, f"anexo{num_anexo}_filas", 0)
-
-			for campo_f07 in _CAMPOS_F07_RESUMEN:
-				setattr(doc, campo_f07, CERO_F07)
-			doc.f07_regla = 0
-			doc.f07_remanente_origen = ""
-			doc.f07_excedente_origen = ""
-
-			if doc.acuse_f07 and doc.acuse_f07_sha256:
-				nombre_acuse_ant = _nombre_archivo_congelado_anterior(doc.name, doc.acuse_f07)
+			# Reabrir nunca borra lo presentado: la versión, sus anexos, el resumen y el acuse se conservan.
+			version_vigente = cargar_version_vigente(doc.name)
+			if version_vigente is not None:
+				doc.f07_reabierto = 1
 				partes_motivo.append(
-					_("Acuse del F-07 anterior: {0} (SHA-256 {1})").format(
-						nombre_acuse_ant,
-						doc.acuse_f07_sha256[:12],
+					_("Se conserva el F-07 presentado, versión {0} ({1}): acuse {2} (SHA-256 {3})").format(
+						version_vigente.version,
+						version_vigente.tipo,
+						version_vigente.acuse_f07_nombre or Path(version_vigente.acuse_f07 or "").name,
+						(version_vigente.acuse_f07_sha256 or "")[:12],
 					)
 				)
-			doc.acuse_f07 = None
-			doc.acuse_f07_sha256 = None
-			doc.acuse_f07_subido_por = None
-			doc.acuse_f07_subido_en = None
-			if doc.remanente_anterior_origen == ORIGEN_REMANENTE_PERIODO_ANTERIOR:
+			if doc.remanente_anterior_origen in _ORIGENES_HEREDADOS:
 				doc.remanente_anterior = CERO_F07
 				doc.remanente_anterior_origen = ""
-			if doc.excedente_anterior_origen == ORIGEN_REMANENTE_PERIODO_ANTERIOR:
+			if doc.excedente_anterior_origen in _ORIGENES_HEREDADOS:
 				doc.excedente_anterior = CERO_F07
 				doc.excedente_anterior_origen = ""
 			motivo_bitacora = " · ".join(partes_motivo)
@@ -1083,13 +1089,77 @@ def _valor_saldo_proporcionado(valor: str | float | int | Decimal | None) -> boo
 	return True
 
 
+def _anotar_saldos_heredados(doc, remanente_info: dict, excedente_info: dict) -> None:
+	"""Anota en el período los saldos tomados del mes anterior, sin tocar los indicados a mano."""
+	for saldo, info in (("remanente", remanente_info), ("excedente", excedente_info)):
+		if info["origen"] not in _ORIGENES_HEREDADOS:
+			continue
+		if doc.get(f"{saldo}_anterior_origen") == ORIGEN_REMANENTE_MANUAL:
+			continue
+		doc.set(f"{saldo}_anterior", info["monto"])
+		doc.set(f"{saldo}_anterior_origen", info["origen"])
+
+
+def _texto_saldo_del_mes_anterior(saldo: str, referencia: dict) -> str:
+	monto = f"{referencia[saldo]:.2f}"
+	if referencia.get("version") is None:
+		plantilla = (
+			_("excedente del período anterior cerrado ({0}): {1}")
+			if saldo == "excedente"
+			else _("Remanente del período anterior cerrado ({0}): {1}")
+		)
+	else:
+		plantilla = (
+			_("excedente del F-07 presentado de {0}: {1}")
+			if saldo == "excedente"
+			else _("Remanente del F-07 presentado de {0}: {1}")
+		)
+	return plantilla.format(referencia["titulo"], monto)
+
+
+def _texto_saldo_en_bitacora(doc, saldo: str, indicado: Decimal | None, referencia: dict | None) -> str:
+	"""Describe cómo queda ``saldo`` en ``doc`` después de indicarlo (o de dejarlo como estaba)."""
+	es_excedente = saldo == "excedente"
+	monto_referencia = referencia[saldo] if referencia is not None else None
+	es_manual = doc.get(f"{saldo}_anterior_origen") == ORIGEN_REMANENTE_MANUAL
+	prevalece = es_manual and (monto_referencia is None or bool(cint(doc.get(f"{saldo}_anterior_sobre_f07"))))
+	if monto_referencia is not None and not prevalece:
+		return _texto_saldo_del_mes_anterior(saldo, referencia)
+	if indicado is not None:
+		texto = (
+			_("excedente del mes anterior indicado: {0}")
+			if es_excedente
+			else _("Remanente del mes anterior indicado: {0}")
+		).format(f"{indicado:.2f}")
+		if monto_referencia is not None:
+			texto += _(" (en lugar de {0} de {1})").format(f"{monto_referencia:.2f}", referencia["titulo"])
+		return texto
+	if es_manual:
+		vigente = redondear_importe(Decimal(str(doc.get(f"{saldo}_anterior") or 0)))
+		return (
+			_("excedente del mes anterior: {0} (sin cambio)")
+			if es_excedente
+			else _("Remanente del mes anterior: {0} (sin cambio)")
+		).format(f"{vigente:.2f}")
+	return (
+		_("excedente del mes anterior: sin indicar")
+		if es_excedente
+		else _("Remanente del mes anterior: sin indicar")
+	)
+
+
 def indicar_remanente_anterior(
 	periodo: str,
 	monto: str | float | int | Decimal | None = None,
 	nota: str = "",
 	excedente: str | float | int | Decimal | None = None,
+	usar_f07_anterior: int | str | bool = 0,
 ) -> dict:
-	"""Indica manualmente el remanente de crédito fiscal y/o el excedente del mes anterior."""
+	"""Indica el remanente y/o el excedente del mes anterior, o vuelve a los del F-07 presentado.
+
+	Si el mes anterior ya dejó un saldo, un valor distinto exige nota y prevalece hasta que se llame con
+	``usar_f07_anterior=1``. Indicar el mismo valor equivale a usar el presentado.
+	"""
 	doc = _cargar_periodo_autorizado(periodo, for_update=True)
 	usuario = _exigir_rol_gestion(
 		_("Su rol no tiene permiso para indicar el remanente o el excedente del período.")
@@ -1106,122 +1176,92 @@ def indicar_remanente_anterior(
 
 	hay_remanente = _valor_saldo_proporcionado(monto)
 	hay_excedente = _valor_saldo_proporcionado(excedente)
-	if not hay_remanente and not hay_excedente:
+	volver_al_f07 = bool(cint(usar_f07_anterior))
+	if volver_al_f07 and (hay_remanente or hay_excedente):
+		frappe.throw(
+			_("Indique los montos o use los del F-07 presentado del mes anterior, pero no ambas cosas."),
+			title=_("Monto inválido"),
+		)
+	if not volver_al_f07 and not hay_remanente and not hay_excedente:
 		frappe.throw(
 			_("Indique al menos el remanente o el excedente del mes anterior."),
 			title=_("Monto inválido"),
 		)
 
-	anterior_cerrado = obtener_periodo_anterior_cerrado(doc.company, int(doc.anio), int(doc.mes))
-	if hay_remanente and anterior_cerrado is not None:
+	referencia = obtener_f07_vigente_anterior(doc.company, int(doc.anio), int(doc.mes))
+	if volver_al_f07 and referencia is None:
 		frappe.throw(
-			_("El remanente se toma del período anterior cerrado ({0}); no se indica a mano.").format(
-				anterior_cerrado["titulo"]
-			),
-			title=_("Remanente del período anterior"),
+			_("El mes anterior no tiene un F-07 presentado del cual tomar los saldos."),
+			title=_("Sin F-07 anterior"),
 		)
-	if hay_excedente and anterior_cerrado is not None:
-		if int(anterior_cerrado.get("f07_regla") or 0) >= REGLA_F07_ACTUAL:
-			frappe.throw(
-				_("El excedente se toma del período anterior cerrado ({0}); no se indica a mano.").format(
-					anterior_cerrado["titulo"]
-				),
-				title=_("Excedente del período anterior"),
-			)
 
-	monto_final = _parsear_monto_saldo(monto, es_excedente=False) if hay_remanente else None
-	excedente_final = _parsear_monto_saldo(excedente, es_excedente=True) if hay_excedente else None
+	indicados: dict[str, Decimal | None] = {
+		"remanente": _parsear_monto_saldo(monto, es_excedente=False) if hay_remanente else None,
+		"excedente": _parsear_monto_saldo(excedente, es_excedente=True) if hay_excedente else None,
+	}
 	nota_limpia = nota.strip() if isinstance(nota, str) else ""
-	ahora = now_datetime()
+	for saldo, indicado in indicados.items():
+		monto_referencia = referencia[saldo] if referencia is not None else None
+		if indicado is None and not (volver_al_f07 and monto_referencia is not None):
+			# Un excedente anterior que no se conoce no reemplaza al que indicó el contador.
+			continue
+		if monto_referencia is not None and indicado in (None, monto_referencia):
+			doc.set(f"{saldo}_anterior", CERO_F07)
+			doc.set(f"{saldo}_anterior_origen", "")
+			doc.set(f"{saldo}_anterior_nota", "")
+			doc.set(f"{saldo}_anterior_sobre_f07", 0)
+			continue
+		if monto_referencia is not None and not nota_limpia:
+			frappe.throw(
+				_("Explique en la nota por qué indica un {0} ({1}) distinto del que dejó {2} ({3}).").format(
+					_("excedente") if saldo == "excedente" else _("remanente"),
+					f"{indicado:.2f}",
+					referencia["titulo"],
+					f"{monto_referencia:.2f}",
+				),
+				title=_("Nota obligatoria"),
+			)
+		doc.set(f"{saldo}_anterior", indicado)
+		doc.set(f"{saldo}_anterior_origen", ORIGEN_REMANENTE_MANUAL)
+		doc.set(f"{saldo}_anterior_nota", nota_limpia)
+		doc.set(f"{saldo}_anterior_sobre_f07", 1 if monto_referencia is not None else 0)
 
-	if monto_final is not None:
-		doc.remanente_anterior = monto_final
-		doc.remanente_anterior_origen = ORIGEN_REMANENTE_MANUAL
-		doc.remanente_anterior_nota = nota_limpia
-	if excedente_final is not None:
-		doc.excedente_anterior = excedente_final
-		doc.excedente_anterior_origen = ORIGEN_REMANENTE_MANUAL
-		doc.excedente_anterior_nota = nota_limpia
-
-	def _monto_decimal(valor) -> Decimal:
-		if valor is None or valor == "":
-			return CERO_F07
-		return redondear_importe(Decimal(str(valor)))
-
-	if monto_final is not None:
-		parte_remanente = f"Remanente del mes anterior indicado: {monto_final:.2f}"
-	elif anterior_cerrado is not None:
-		rem_cerrado = _monto_decimal(anterior_cerrado.get("f07_remanente_siguiente"))
-		parte_remanente = (
-			f"Remanente del período anterior cerrado ({anterior_cerrado['titulo']}): {rem_cerrado:.2f}"
-		)
-	elif doc.remanente_anterior_origen == ORIGEN_REMANENTE_MANUAL:
-		rem_vigente = _monto_decimal(doc.remanente_anterior)
-		parte_remanente = f"Remanente del mes anterior: {rem_vigente:.2f} (sin cambio)"
-	else:
-		parte_remanente = "Remanente del mes anterior: sin indicar"
-
-	if excedente_final is not None:
-		parte_excedente = f"excedente del mes anterior indicado: {excedente_final:.2f}"
-	elif anterior_cerrado is not None and int(anterior_cerrado.get("f07_regla") or 0) >= REGLA_F07_ACTUAL:
-		exc_cerrado = _monto_decimal(anterior_cerrado.get("f07_excedente_siguiente"))
-		parte_excedente = (
-			f"excedente del período anterior cerrado ({anterior_cerrado['titulo']}): {exc_cerrado:.2f}"
-		)
-	elif doc.excedente_anterior_origen == ORIGEN_REMANENTE_MANUAL:
-		exc_vigente = _monto_decimal(doc.excedente_anterior)
-		parte_excedente = f"excedente del mes anterior: {exc_vigente:.2f} (sin cambio)"
-	else:
-		parte_excedente = "excedente del mes anterior: sin indicar"
-
-	prefijo = f"{parte_remanente}; {parte_excedente}."
-	motivo_bitacora = f"{prefijo} {nota_limpia}" if nota_limpia else prefijo
-
+	prefijo = "; ".join(
+		_texto_saldo_en_bitacora(doc, saldo, indicados[saldo], referencia)
+		for saldo in ("remanente", "excedente")
+	)
 	doc.append(
 		"bitacora",
 		{
-			"fecha": ahora,
+			"fecha": now_datetime(),
 			"usuario": usuario,
 			"estado_anterior": doc.estado,
 			"estado_nuevo": doc.estado,
-			"motivo": motivo_bitacora,
+			"motivo": f"{prefijo}. {nota_limpia}" if nota_limpia else f"{prefijo}.",
 		},
 	)
 	doc.flags.transicion_autorizada = True
 	doc.save(ignore_permissions=True)
 
-	rem_actual = (
-		f"{_monto_decimal(doc.remanente_anterior):.2f}"
-		if doc.remanente_anterior_origen == ORIGEN_REMANENTE_MANUAL
-		else None
-	)
-	exc_actual = (
-		f"{_monto_decimal(doc.excedente_anterior):.2f}"
-		if doc.excedente_anterior_origen == ORIGEN_REMANENTE_MANUAL
-		else None
-	)
+	remanente_info = resolver_remanente_periodo(doc, referencia=referencia)
+	excedente_info = resolver_excedente_periodo(doc, referencia=referencia)
+
+	def _texto(valor: Decimal | None) -> str | None:
+		return f"{valor:.2f}" if valor is not None else None
+
 	return {
 		"periodo": doc.name,
-		"remanente_anterior": rem_actual,
-		"origen": doc.remanente_anterior_origen or "",
-		"nota": doc.remanente_anterior_nota or "",
-		"excedente_anterior": exc_actual,
-		"excedente_origen": doc.excedente_anterior_origen or "",
-		"excedente_nota": doc.excedente_anterior_nota or "",
+		"remanente_anterior": _texto(remanente_info["monto"]),
+		"origen": remanente_info["origen"],
+		"nota": remanente_info["nota"],
+		"excedente_anterior": _texto(excedente_info["monto"]),
+		"excedente_origen": excedente_info["origen"],
+		"excedente_nota": excedente_info["nota"],
 	}
 
 
-def registrar_acuse_f07(periodo: str, file_url: str) -> dict:
-	"""Valida y registra el PDF del acuse de presentación del F-07 para un período en «Declarado»."""
-	doc = _cargar_periodo_autorizado(periodo, for_update=True)
-	usuario = _exigir_rol_gestion(_("Su rol no tiene permiso para registrar el acuse del F-07."))
-
-	if doc.estado != ESTADO_DECLARADO:
-		frappe.throw(
-			_("Suba el acuse cuando el período esté declarado."),
-			title=_("Estado no permitido"),
-		)
-
+def _leer_acuse_pdf(doc, file_url: str):
+	"""Valida el PDF del acuse adjunto a ``doc`` y devuelve ``(File, nombre, sha256)``."""
 	url_limpia = file_url.strip() if isinstance(file_url, str) else ""
 	if not url_limpia:
 		frappe.throw(_("Indique el archivo del acuse."), title=_("Archivo obligatorio"))
@@ -1277,20 +1317,398 @@ def registrar_acuse_f07(periodo: str, file_url: str) -> dict:
 			_("El acuse debe ser un archivo PDF de hasta 10 MB."),
 			title=_("Archivo inválido"),
 		)
+	return archivo_doc, nombre_archivo, hashlib.sha256(contenido_bytes).hexdigest()
 
-	sha256 = hashlib.sha256(contenido_bytes).hexdigest()
-	ahora = now_datetime()
-	partes_motivo = [f"Acuse del F-07 registrado: {nombre_archivo} (SHA-256 {sha256[:12]})"]
-	if doc.acuse_f07 and doc.acuse_f07_sha256:
-		nombre_anterior = _nombre_archivo_congelado_anterior(doc.name, doc.acuse_f07)
-		partes_motivo.append(
-			f"Acuse del F-07 anterior: {nombre_anterior} (SHA-256 {doc.acuse_f07_sha256[:12]})"
+
+def _parsear_numero_declaracion(numero: str | int | None) -> str:
+	texto = str(numero).strip() if numero is not None and not isinstance(numero, bool) else ""
+	if len(texto) > MAX_LARGO_NUMERO_DECLARACION:
+		frappe.throw(
+			_("El número de declaración debe tener como máximo {0} caracteres.").format(
+				MAX_LARGO_NUMERO_DECLARACION
+			),
+			title=_("Número inválido"),
+		)
+	return texto
+
+
+def _parsear_fecha_presentacion(fecha: str | date | None) -> date | None:
+	if fecha is None or (isinstance(fecha, str) and not fecha.strip()):
+		return None
+	try:
+		valor = getdate(fecha)
+	except Exception:
+		valor = None
+	if valor is None:
+		frappe.throw(_("Indique una fecha de presentación válida."), title=_("Fecha inválida"))
+	if valor > getdate(nowdate()):
+		frappe.throw(_("La fecha de presentación no puede ser futura."), title=_("Fecha inválida"))
+	return valor
+
+
+def _parsear_importe_presentado(
+	valor: str | float | int | Decimal | None,
+	etiqueta: str,
+) -> Decimal | None:
+	"""Valida un importe presentado; ``None`` o vacío significa que el contador no indicó otro."""
+	if not _valor_saldo_proporcionado(valor):
+		return None
+	try:
+		monto = Decimal(str(valor).strip()) if not isinstance(valor, bool) else None
+	except InvalidOperation, ValueError:
+		monto = None
+	if (
+		monto is None
+		or not monto.is_finite()
+		or monto < CERO_F07
+		or monto > MAX_REMANENTE_ANTERIOR
+		or monto != redondear_importe(monto)
+	):
+		frappe.throw(
+			_("Indique un monto válido para el {0}: desde 0.00 y con máximo dos decimales.").format(etiqueta),
+			title=_("Monto inválido"),
+		)
+	return redondear_importe(monto)
+
+
+def _bloquear_dte_del_periodo(periodo: str) -> None:
+	"""Bloquea los DTE de compra y de venta del período (período → DTE, como el cierre)."""
+	for doctype in (DOCTYPE_DTE_COMPRA, DOCTYPE_DTE_VENTA):
+		frappe.db.sql(
+			f"SELECT `name` FROM `tab{doctype}` WHERE `periodo` = %(periodo)s ORDER BY `name` ASC FOR UPDATE",
+			{"periodo": periodo},
 		)
 
-	doc.acuse_f07 = archivo_doc.file_url
-	doc.acuse_f07_sha256 = sha256
-	doc.acuse_f07_subido_por = usuario
-	doc.acuse_f07_subido_en = ahora
+
+def _generar_anexos_a_presentar(doc) -> list[dict]:
+	"""Genera los CSV de los cuatro anexos con todos los DTE del período (sin permisos por documento)."""
+	anexos: list[dict] = []
+	for codigo in ANEXOS_VALIDOS:
+		nombre, contenido, filas = generar_anexo_f07(
+			doc.company,
+			doc.name,
+			codigo,
+			"csv",
+			congelado=True,
+			incluir_conteo=True,
+		)
+		anexos.append(
+			{
+				"anexo": codigo,
+				"nombre": nombre,
+				"contenido": contenido,
+				"filas": filas,
+				"sha256": hashlib.sha256(contenido).hexdigest() if filas else "",
+			}
+		)
+	return anexos
+
+
+def registrar_acuse_f07(
+	periodo: str,
+	file_url: str,
+	numero_declaracion: str | int = "",
+	fecha_presentacion: str | date | None = None,
+	remanente_presentado: str | float | int | Decimal | None = None,
+	excedente_presentado: str | float | int | Decimal | None = None,
+	iva_a_pagar_presentado: str | float | int | Decimal | None = None,
+	nota: str = "",
+	motivo: str = "",
+) -> dict:
+	"""Registra el acuse del F-07 y guarda lo presentado como una versión con sus anexos e importes.
+
+	- Sin versión previa crea la 1 («Original»); con versión previa, la siguiente («Modificatoria»), que
+	  exige ``motivo``.
+	- Si desde la última versión no se reabrió el período ni cambió ningún importe ni anexo, solo se está
+	  corrigiendo un acuse equivocado: se reemplaza el archivo en la misma versión.
+	- Los importes presentados son los calculados salvo que se indiquen otros; si difieren exige ``nota``.
+	"""
+	try:
+		doc = _cargar_periodo_autorizado(periodo, for_update=True)
+	except frappe.QueryDeadlockError:
+		frappe.db.rollback()
+		frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))
+	usuario = _exigir_rol_gestion(_("Su rol no tiene permiso para registrar el acuse del F-07."))
+
+	if doc.estado != ESTADO_DECLARADO:
+		frappe.throw(
+			_("Suba el acuse cuando el período esté declarado."),
+			title=_("Estado no permitido"),
+		)
+
+	acuse, nombre_acuse, sha_acuse = _leer_acuse_pdf(doc, file_url)
+	numero = _parsear_numero_declaracion(numero_declaracion)
+	fecha = _parsear_fecha_presentacion(fecha_presentacion)
+	indicados = {
+		"remanente": _parsear_importe_presentado(
+			remanente_presentado, _("remanente presentado para el mes siguiente")
+		),
+		"excedente": _parsear_importe_presentado(
+			excedente_presentado, _("excedente presentado para el mes siguiente")
+		),
+		"iva_a_pagar": _parsear_importe_presentado(iva_a_pagar_presentado, _("IVA a pagar presentado")),
+	}
+	nota_limpia = nota.strip() if isinstance(nota, str) else ""
+	motivo_limpio = motivo.strip() if isinstance(motivo, str) else ""
+
+	punto_guardado = "kf_f07_registro"
+	archivos_creados: RegistroArchivos = []
+	frappe.db.savepoint(punto_guardado)
+	try:
+		_bloquear_dte_del_periodo(doc.name)
+		ultima_confirmada = bloquear_versiones(doc.name)
+		vigente = cargar_version_vigente(doc.name)
+		if ultima_confirmada != (vigente.name if vigente is not None else None):
+			# La lectura de esta transacción es anterior a un registro que ya se confirmó.
+			frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))
+		resultado = _registrar_version_o_corregir(
+			doc,
+			vigente,
+			acuse=acuse,
+			nombre_acuse=nombre_acuse,
+			sha_acuse=sha_acuse,
+			numero=numero,
+			fecha=fecha,
+			indicados=indicados,
+			nota=nota_limpia,
+			motivo=motivo_limpio,
+			usuario=usuario,
+			archivos_creados=archivos_creados,
+		)
+	except frappe.QueryDeadlockError:
+		# El motor ya revirtió la transacción completa (véase cambiar_estado_periodo).
+		frappe.db.rollback()
+		_limpiar_archivos_creados(archivos_creados, doc.name)
+		frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))
+	except Exception as exc:
+		try:
+			frappe.db.rollback(save_point=punto_guardado)
+		except Exception:
+			frappe.log_error(
+				title=f"Error al revertir savepoint del F-07 ({doc.name})"[:140],
+				message=frappe.get_traceback(),
+			)
+		_limpiar_archivos_creados(archivos_creados, doc.name)
+		if isinstance(exc, frappe.DuplicateEntryError):
+			# La clave primaria y el índice único período + versión impiden dos versiones iguales.
+			frappe.throw(mensaje_conflicto_concurrente(), title=_("Conflicto concurrente"))
+		raise
+	return resultado
+
+
+def _limpiar_archivos_creados(archivos_creados: RegistroArchivos, periodo: str) -> None:
+	for ruta, url in archivos_creados:
+		_eliminar_archivo_huerfano(ruta, url, periodo)
+
+
+def _registrar_version_o_corregir(
+	doc,
+	vigente,
+	*,
+	acuse,
+	nombre_acuse: str,
+	sha_acuse: str,
+	numero: str,
+	fecha: date | None,
+	indicados: dict[str, Decimal | None],
+	nota: str,
+	motivo: str,
+	usuario: str,
+	archivos_creados: RegistroArchivos,
+) -> dict:
+	referencia = obtener_f07_vigente_anterior(doc.company, int(doc.anio), int(doc.mes))
+	remanente_info = resolver_remanente_periodo(doc, referencia=referencia)
+	excedente_info = resolver_excedente_periodo(doc, referencia=referencia)
+	resumen = calcular_resumen_f07_en_vivo(doc, remanente_info=remanente_info, excedente_info=excedente_info)
+	if resumen["remanente_siguiente"] is None or resumen["excedente_siguiente"] is None:
+		frappe.throw(
+			_(
+				"Falta indicar el remanente o el excedente del mes anterior. Reabra el período, "
+				"indíquelo y vuelva a declararlo antes de registrar el acuse."
+			),
+			title=_("Saldo del mes anterior pendiente"),
+		)
+	anexos = _generar_anexos_a_presentar(doc)
+	calculados = {
+		"remanente": resumen["remanente_siguiente"],
+		"excedente": resumen["excedente_siguiente"],
+		"iva_a_pagar": resumen["iva_a_pagar"],
+	}
+	ahora = now_datetime()
+
+	por_defecto = calculados
+	if vigente is not None:
+		sin_cambios = not cint(doc.get("f07_reabierto")) and not diferencias_desde_presentacion(
+			vigente, resumen_actual=resumen, anexos_actuales=anexos
+		)
+		if sin_cambios:
+			guardados = importes_presentados(vigente)
+			if all(valor is None or valor == guardados[clave] for clave, valor in indicados.items()):
+				return _corregir_acuse_vigente(
+					doc,
+					vigente,
+					acuse=acuse,
+					nombre_acuse=nombre_acuse,
+					sha_acuse=sha_acuse,
+					numero=numero,
+					fecha=fecha,
+					nota=nota,
+					motivo=motivo,
+					usuario=usuario,
+					ahora=ahora,
+				)
+			# Cambia algún importe presentado: los que no se indicaron siguen siendo los ya presentados.
+			por_defecto = {
+				clave: guardados[clave] if guardados[clave] is not None else calculados[clave]
+				for clave in calculados
+			}
+		if not motivo:
+			frappe.throw(
+				_(
+					"Este período ya tiene un F-07 presentado (versión {0}). Indique el motivo de la "
+					"modificatoria para registrar otro."
+				).format(vigente.version),
+				title=_("Motivo obligatorio"),
+			)
+
+	presentados = {
+		clave: valor if valor is not None else por_defecto[clave] for clave, valor in indicados.items()
+	}
+	etiquetas = {
+		"remanente": _("Remanente para el mes siguiente"),
+		"excedente": _("Excedente para el mes siguiente"),
+		"iva_a_pagar": _("IVA a pagar"),
+	}
+	distintos = "; ".join(
+		_("{0}: presentado {1}, calculado {2}").format(
+			etiquetas[clave], f"{presentados[clave]:.2f}", f"{calculados[clave]:.2f}"
+		)
+		for clave in calculados
+		if presentados[clave] != calculados[clave]
+	)
+	if distintos and not nota:
+		frappe.throw(
+			_("Explique en la nota por qué lo presentado no coincide con lo calculado. {0}.").format(
+				distintos
+			),
+			title=_("Nota obligatoria"),
+		)
+
+	tipo = TIPO_ORIGINAL if vigente is None else TIPO_MODIFICATORIA
+	version = crear_version(
+		doc,
+		numero_version=1 if vigente is None else int(vigente.version) + 1,
+		tipo=tipo,
+		motivo=motivo,
+		usuario=usuario,
+		registrado_en=ahora,
+		acuse=acuse,
+		acuse_nombre=nombre_acuse,
+		acuse_sha256=sha_acuse,
+		numero_declaracion=numero,
+		fecha_presentacion=fecha,
+		resumen=resumen,
+		presentados=presentados,
+		nota=nota,
+		anexos=anexos,
+		archivos_creados=archivos_creados,
+	)
+	_anotar_saldos_heredados(doc, remanente_info, excedente_info)
+
+	partes = [
+		_("Acuse del F-07 registrado: {0} (SHA-256 {1})").format(nombre_acuse, sha_acuse[:12]),
+		_("F-07 presentado, versión {0} ({1})").format(version.version, tipo),
+	]
+	if motivo:
+		partes.append(_("Motivo: {0}").format(motivo))
+	if distintos:
+		partes.append(distintos)
+	if nota:
+		partes.append(_("Nota: {0}").format(nota))
+	_guardar_bitacora_del_acuse(doc, usuario, ahora, partes)
+	return _resultado_registro(doc, version, creada=True)
+
+
+def _corregir_acuse_vigente(
+	doc,
+	vigente,
+	*,
+	acuse,
+	nombre_acuse: str,
+	sha_acuse: str,
+	numero: str,
+	fecha: date | None,
+	nota: str,
+	motivo: str,
+	usuario: str,
+	ahora,
+) -> dict:
+	"""Reemplaza un acuse equivocado sin crear versión; la bitácora guarda el nombre y la huella anteriores."""
+	numero_anterior = vigente.numero_declaracion or ""
+	fecha_anterior = getdate(vigente.fecha_presentacion) if vigente.fecha_presentacion else None
+	# Lo que no se indica se conserva: corregir el archivo no borra el número ni la fecha.
+	numero_final = numero or numero_anterior
+	fecha_final = fecha or fecha_anterior
+	mismo_acuse = sha_acuse == vigente.acuse_f07_sha256
+	if mismo_acuse and numero_final == numero_anterior and fecha_final == fecha_anterior:
+		return _resultado_registro(doc, vigente, creada=False)
+
+	partes: list[str] = []
+	if not mismo_acuse:
+		partes.append(_("Acuse del F-07 registrado: {0} (SHA-256 {1})").format(nombre_acuse, sha_acuse[:12]))
+		partes.append(
+			_("Acuse del F-07 anterior: {0} (SHA-256 {1})").format(
+				vigente.acuse_f07_nombre or _nombre_archivo_congelado_anterior(doc.name, vigente.acuse_f07),
+				(vigente.acuse_f07_sha256 or "")[:12],
+			)
+		)
+	if numero_final != numero_anterior:
+		partes.append(
+			_("Número de declaración: {0} (antes: {1})").format(
+				numero_final, numero_anterior or _("sin indicar")
+			)
+		)
+	if fecha_final != fecha_anterior:
+		partes.append(
+			_("Fecha de presentación: {0} (antes: {1})").format(
+				fecha_final, fecha_anterior or _("sin indicar")
+			)
+		)
+	partes.append(_("Corrección del F-07 presentado, versión {0}").format(vigente.version))
+	if motivo:
+		partes.append(_("Motivo: {0}").format(motivo))
+	if nota:
+		partes.append(_("Nota: {0}").format(nota))
+
+	if mismo_acuse:
+		# Mismo PDF, quizá subido otra vez: se conserva el archivo ya guardado en la versión.
+		acuse = frappe.get_doc(
+			"File",
+			{
+				"file_url": vigente.acuse_f07,
+				"attached_to_doctype": DOCTYPE_F07_PRESENTADO,
+				"attached_to_name": vigente.name,
+			},
+		)
+		nombre_acuse = vigente.acuse_f07_nombre or nombre_acuse
+	corregir_acuse(
+		vigente,
+		acuse=acuse,
+		acuse_nombre=nombre_acuse,
+		acuse_sha256=sha_acuse,
+		numero_declaracion=numero_final,
+		fecha_presentacion=fecha_final,
+	)
+	if not mismo_acuse:
+		doc.acuse_f07 = vigente.acuse_f07
+		doc.acuse_f07_sha256 = vigente.acuse_f07_sha256
+		doc.acuse_f07_subido_por = usuario
+		doc.acuse_f07_subido_en = ahora
+	_guardar_bitacora_del_acuse(doc, usuario, ahora, partes)
+	return _resultado_registro(doc, vigente, creada=False)
+
+
+def _guardar_bitacora_del_acuse(doc, usuario: str, ahora, partes: list[str]) -> None:
 	doc.append(
 		"bitacora",
 		{
@@ -1298,33 +1716,73 @@ def registrar_acuse_f07(periodo: str, file_url: str) -> dict:
 			"usuario": usuario,
 			"estado_anterior": doc.estado,
 			"estado_nuevo": doc.estado,
-			"motivo": " · ".join(partes_motivo),
+			"motivo": " · ".join(partes),
 		},
 	)
 	doc.flags.transicion_autorizada = True
 	doc.save(ignore_permissions=True)
 
+
+def _resultado_registro(doc, version, *, creada: bool) -> dict:
 	return {
 		"periodo": doc.name,
-		"acuse_f07": doc.acuse_f07,
-		"nombre_archivo": nombre_archivo,
-		"sha256": sha256,
-		"subido_por": usuario,
-		"subido_en": str(ahora),
+		"acuse_f07": version.acuse_f07,
+		"nombre_archivo": version.acuse_f07_nombre or "",
+		"sha256": version.acuse_f07_sha256,
+		"subido_por": doc.acuse_f07_subido_por,
+		"subido_en": str(doc.acuse_f07_subido_en),
+		"f07_vigente": version.name,
+		"version": int(version.version),
+		"tipo": version.tipo,
+		"version_creada": creada,
 	}
 
 
 def estado_impuestos_periodo(periodo: str, *, verificar_espacio: bool = True) -> dict:
 	"""Devuelve el estado consolidado de la sala de impuestos (F-07) del período."""
 	doc = _cargar_periodo_autorizado(periodo, verificar_espacio=verificar_espacio)
+	referencia = obtener_f07_vigente_anterior(doc.company, int(doc.anio), int(doc.mes))
 	resumen = resumen_f07_periodo(doc.name, verificar_permisos=False)
-	remanente_info = resolver_remanente_periodo(doc)
-	excedente_info = resolver_excedente_periodo(doc)
+	remanente_info = resolver_remanente_periodo(doc, referencia=referencia)
+	excedente_info = resolver_excedente_periodo(doc, referencia=referencia)
 	anexos = evaluar_anexos_periodo(doc)
 
 	nombre_acuse = ""
 	if doc.acuse_f07:
 		nombre_acuse = _nombre_archivo_congelado_anterior(doc.name, doc.acuse_f07)
+
+	versiones = listar_versiones(doc.name)
+	version_vigente = cargar_version_vigente(doc.name)
+	avisos: list[str] = []
+	diferencias: list[dict] = []
+	if version_vigente is not None:
+		resumen_actual = resumen
+		if doc.estado == ESTADO_CERRADO:
+			# El resumen de un mes cerrado es el presentado; para comparar hace falta el cálculo actual.
+			resumen_actual = calcular_resumen_f07_en_vivo(
+				doc,
+				remanente_info=resolver_remanente_periodo(doc, referencia=referencia, en_vivo=True),
+				excedente_info=resolver_excedente_periodo(doc, referencia=referencia, en_vivo=True),
+			)
+		diferencias = diferencias_desde_presentacion(
+			version_vigente, resumen_actual=resumen_actual, anexos_actuales=_anexos_para_comparar(anexos)
+		)
+	titulo_f07_anterior = _titulo_f07_presentado(referencia)
+	if doc.estado != ESTADO_CERRADO and titulo_f07_anterior:
+		avisos.extend(
+			avisos_saldos_distintos(
+				remanente_indicado=remanente_info["manual_previo"],
+				remanente_anterior=remanente_info["monto_f07_anterior"],
+				excedente_indicado=excedente_info["manual_previo"],
+				excedente_anterior=excedente_info["monto_f07_anterior"],
+				titulo_f07_anterior=titulo_f07_anterior,
+			)
+		)
+	aviso_anterior = aviso_f07_anterior(version_vigente, referencia)
+	if aviso_anterior:
+		avisos.append(aviso_anterior)
+	if diferencias:
+		avisos.append(_mensaje_cambio_desde_presentacion(diferencias))
 
 	return {
 		"periodo": doc.name,
@@ -1340,9 +1798,12 @@ def estado_impuestos_periodo(periodo: str, *, verificar_espacio: bool = True) ->
 			"nota": remanente_info["nota"],
 			"falta_indicar": remanente_info["falta_indicar"],
 			"periodo_anterior": remanente_info["periodo_anterior"],
-			"puede_indicar_manual": (
-				doc.estado in ESTADOS_ADMITEN_DTE and remanente_info["periodo_anterior"] is None
+			"monto_f07_anterior": (
+				f"{remanente_info['monto_f07_anterior']:.2f}"
+				if remanente_info["monto_f07_anterior"] is not None
+				else None
 			),
+			"puede_indicar_manual": doc.estado in ESTADOS_ADMITEN_DTE,
 		},
 		"excedente": {
 			"monto": f"{excedente_info['monto']:.2f}" if excedente_info["monto"] is not None else None,
@@ -1350,9 +1811,12 @@ def estado_impuestos_periodo(periodo: str, *, verificar_espacio: bool = True) ->
 			"nota": excedente_info["nota"],
 			"falta_indicar": excedente_info["falta_indicar"],
 			"periodo_anterior": excedente_info["periodo_anterior"],
-			"puede_indicar_manual": (
-				doc.estado in ESTADOS_ADMITEN_DTE and excedente_info["periodo_anterior"] is None
+			"monto_f07_anterior": (
+				f"{excedente_info['monto_f07_anterior']:.2f}"
+				if excedente_info["monto_f07_anterior"] is not None
+				else None
 			),
+			"puede_indicar_manual": doc.estado in ESTADOS_ADMITEN_DTE,
 		},
 		"anexos": anexos,
 		"acuse": {
@@ -1361,8 +1825,16 @@ def estado_impuestos_periodo(periodo: str, *, verificar_espacio: bool = True) ->
 			"sha256": doc.acuse_f07_sha256 or "",
 			"subido_por": doc.acuse_f07_subido_por or "",
 			"subido_en": str(doc.acuse_f07_subido_en) if doc.acuse_f07_subido_en else None,
-			"cargado": bool(doc.acuse_f07 and doc.acuse_f07_sha256),
+			# Fuera de un cierre antiguo, solo cuenta el acuse registrado con su versión presentada.
+			"cargado": bool(
+				doc.acuse_f07 and doc.acuse_f07_sha256 and (versiones or doc.estado == ESTADO_CERRADO)
+			),
 		},
+		"f07_vigente": versiones[0] if versiones else None,
+		"versiones": versiones,
+		"cambio_desde_presentacion": bool(diferencias),
+		"diferencias": diferencias,
+		"avisos": avisos,
 	}
 
 
@@ -1623,12 +2095,15 @@ def _verificar_acuse_f07(periodo: str) -> dict:
 		frappe.db.get_value(
 			DOCTYPE_PERIODO,
 			periodo,
-			["estado", "acuse_f07", "acuse_f07_sha256"],
+			["estado", "acuse_f07", "acuse_f07_sha256", "f07_vigente"],
 			as_dict=True,
 		)
 		or {}
 	)
 	cargado = bool(datos.get("acuse_f07") and datos.get("acuse_f07_sha256"))
+	if datos.get("estado") != ESTADO_CERRADO and not datos.get("f07_vigente"):
+		# Un acuse subido antes de guardar versiones no basta para cerrar: hay que registrarlo de nuevo.
+		cargado = False
 	if cargado:
 		estado_item = "ok"
 	elif datos.get("estado") == ESTADO_DECLARADO:

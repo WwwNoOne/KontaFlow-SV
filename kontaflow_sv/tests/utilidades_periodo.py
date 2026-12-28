@@ -81,8 +81,12 @@ def registrar_acuse_prueba(
 	*,
 	nombre_archivo: str | None = None,
 	titulo_pdf: str = "Acuse F-07 de prueba",
+	**datos_registro,
 ) -> dict:
-	"""Adjunta un PDF válido al período (en estado ``Declarado``) y registra el acuse con ``registrar_acuse_f07``."""
+	"""Adjunta un PDF válido al período (en estado ``Declarado``) y registra el acuse con ``registrar_acuse_f07``.
+
+	``datos_registro`` pasa tal cual (``motivo`` para una modificatoria, importes presentados, ``nota``…).
+	"""
 	with _como_gestor():
 		archivo = frappe.get_doc(
 			{
@@ -95,4 +99,4 @@ def registrar_acuse_prueba(
 			}
 		)
 		archivo.insert(ignore_permissions=True)
-		return periodo_servicio.registrar_acuse_f07(periodo, archivo.file_url)
+		return periodo_servicio.registrar_acuse_f07(periodo, archivo.file_url, **datos_registro)

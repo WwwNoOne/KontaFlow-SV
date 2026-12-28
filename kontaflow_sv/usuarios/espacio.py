@@ -267,7 +267,7 @@ def verificar_empresa_trabajo(company: str, *, pantalla: bool = False) -> None:
 
 
 def permission_query_conditions(user: str | None = None, doctype: str | None = None) -> str:
-	"""Hook ``permission_query_conditions`` para los cuatro DocTypes de KontaFlow."""
+	"""Hook ``permission_query_conditions`` para los DocTypes de KontaFlow."""
 	usuario = user or getattr(frappe.session, "user", None)
 	if not usuario or usuario == "Administrator":
 		return ""
@@ -284,7 +284,7 @@ def permission_query_conditions(user: str | None = None, doctype: str | None = N
 
 
 def has_permission(doc: Any, ptype: str | None = None, user: str | None = None) -> bool:
-	"""Hook ``has_permission`` para los cuatro DocTypes de KontaFlow (solo niega si es de otra empresa)."""
+	"""Hook ``has_permission`` para los DocTypes de KontaFlow (solo niega si es de otra empresa)."""
 	usuario = user or getattr(frappe.session, "user", None)
 	if not usuario or usuario == "Administrator":
 		return True
@@ -298,7 +298,7 @@ def has_permission(doc: Any, ptype: str | None = None, user: str | None = None) 
 
 
 def impedir_compartir_documento_espacio(doc: Any, method: str | None = None) -> None:
-	"""Hook ``doc_events`` (``DocShare.validate``): impide compartir los cuatro DocTypes de KontaFlow."""
+	"""Hook ``doc_events`` (``DocShare.validate``): impide compartir los DocTypes de KontaFlow."""
 	share_doctype = doc.get("share_doctype") if hasattr(doc, "get") else getattr(doc, "share_doctype", None)
 	if share_doctype in DOCTYPES_ESPACIO:
 		frappe.throw(

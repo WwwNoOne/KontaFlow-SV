@@ -22,6 +22,7 @@ DOCTYPES_ESPACIO: tuple[str, ...] = (
 	"KontaFlow DTE Venta",
 	"KontaFlow Periodo",
 	"KontaFlow Descarga Anexo",
+	"KontaFlow F07 Presentado",
 )
 
 # Paleta fija de 8 colores con contraste WCAG AA (>= 4,5:1) verificado por pruebas unitarias.

@@ -1,0 +1,541 @@
+{
+ "actions": [],
+ "creation": "2026-12-28 14:20:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "periodo",
+  "company",
+  "version",
+  "tipo",
+  "motivo",
+  "cb_presentacion",
+  "numero_declaracion",
+  "fecha_presentacion",
+  "usuario",
+  "registrado_en",
+  "sb_acuse",
+  "acuse_f07",
+  "cb_acuse",
+  "acuse_f07_nombre",
+  "acuse_f07_sha256",
+  "sb_presentado",
+  "remanente_siguiente_presentado",
+  "excedente_presentado_conocido",
+  "excedente_siguiente_presentado",
+  "cb_presentado",
+  "iva_a_pagar_presentado",
+  "nota_diferencia",
+  "sb_calculado",
+  "regla",
+  "debito_contribuyentes",
+  "debito_consumidor",
+  "debito_total",
+  "credito_fiscal",
+  "remanente_anterior",
+  "remanente_origen",
+  "iva_mes",
+  "impuesto_determinado",
+  "remanente_siguiente",
+  "cb_calculado",
+  "iva_retenido_a_favor",
+  "iva_percibido_a_favor",
+  "excedente_anterior",
+  "excedente_origen",
+  "total_a_favor",
+  "iva_a_pagar",
+  "excedente_siguiente",
+  "iva_percibido_por_pagar",
+  "iva_retenido_por_pagar",
+  "total_a_pagar",
+  "sb_anexos",
+  "anexo1_archivo",
+  "anexo1_sha256",
+  "anexo1_filas",
+  "anexo2_archivo",
+  "anexo2_sha256",
+  "anexo2_filas",
+  "cb_anexos",
+  "anexo3_archivo",
+  "anexo3_sha256",
+  "anexo3_filas",
+  "anexo5_archivo",
+  "anexo5_sha256",
+  "anexo5_filas"
+ ],
+ "fields": [
+  {
+   "fieldname": "periodo",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Período",
+   "no_copy": 1,
+   "options": "KontaFlow Periodo",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Empresa",
+   "no_copy": 1,
+   "options": "Company",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "version",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Versión",
+   "no_copy": 1,
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "tipo",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Tipo",
+   "no_copy": 1,
+   "options": "Original\nModificatoria",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "motivo",
+   "fieldtype": "Small Text",
+   "label": "Motivo de la modificatoria",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_presentacion",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "numero_declaracion",
+   "fieldtype": "Data",
+   "label": "Número de declaración",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "fecha_presentacion",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Fecha de presentación",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "usuario",
+   "fieldtype": "Link",
+   "label": "Registrado por",
+   "no_copy": 1,
+   "options": "User",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "registrado_en",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Registrado en",
+   "no_copy": 1,
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "sb_acuse",
+   "fieldtype": "Section Break",
+   "label": "Acuse de presentación"
+  },
+  {
+   "fieldname": "acuse_f07",
+   "fieldtype": "Attach",
+   "label": "Acuse de presentación del F-07",
+   "no_copy": 1,
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "cb_acuse",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "acuse_f07_nombre",
+   "fieldtype": "Data",
+   "label": "Nombre del archivo del acuse",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "acuse_f07_sha256",
+   "fieldtype": "Data",
+   "label": "Huella SHA-256 del acuse",
+   "no_copy": 1,
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "sb_presentado",
+   "fieldtype": "Section Break",
+   "label": "Importes presentados"
+  },
+  {
+   "fieldname": "remanente_siguiente_presentado",
+   "fieldtype": "Currency",
+   "label": "Remanente presentado para el mes siguiente",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Sin marcar: se presentó con la regla anterior y el excedente no se conoce; no equivale a 0.00.",
+   "fieldname": "excedente_presentado_conocido",
+   "fieldtype": "Check",
+   "label": "Se conoce el excedente presentado",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "depends_on": "excedente_presentado_conocido",
+   "fieldname": "excedente_siguiente_presentado",
+   "fieldtype": "Currency",
+   "label": "Excedente presentado para el mes siguiente",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_presentado",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "iva_a_pagar_presentado",
+   "fieldtype": "Currency",
+   "label": "IVA a pagar presentado",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "nota_diferencia",
+   "fieldtype": "Small Text",
+   "label": "Nota de la diferencia con lo calculado",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_calculado",
+   "fieldtype": "Section Break",
+   "label": "Importes calculados al presentar"
+  },
+  {
+   "fieldname": "regla",
+   "fieldtype": "Int",
+   "label": "Regla de cálculo F-07",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "debito_contribuyentes",
+   "fieldtype": "Currency",
+   "label": "Débito fiscal (contribuyentes)",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "debito_consumidor",
+   "fieldtype": "Currency",
+   "label": "Débito fiscal (consumidor final)",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "debito_total",
+   "fieldtype": "Currency",
+   "label": "Débito fiscal total",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "credito_fiscal",
+   "fieldtype": "Currency",
+   "label": "Crédito fiscal del mes",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "remanente_anterior",
+   "fieldtype": "Currency",
+   "label": "Remanente del mes anterior",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "remanente_origen",
+   "fieldtype": "Data",
+   "label": "Origen del remanente anterior",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "iva_mes",
+   "fieldtype": "Currency",
+   "label": "IVA del mes",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "impuesto_determinado",
+   "fieldtype": "Currency",
+   "label": "Impuesto determinado",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "remanente_siguiente",
+   "fieldtype": "Currency",
+   "label": "Remanente para el mes siguiente",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_calculado",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "iva_retenido_a_favor",
+   "fieldtype": "Currency",
+   "label": "IVA retenido al declarante",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "iva_percibido_a_favor",
+   "fieldtype": "Currency",
+   "label": "IVA percibido al declarante",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "excedente_anterior",
+   "fieldtype": "Currency",
+   "label": "Excedente del mes anterior",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "excedente_origen",
+   "fieldtype": "Data",
+   "label": "Origen del excedente anterior",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_a_favor",
+   "fieldtype": "Currency",
+   "label": "Total a favor",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "iva_a_pagar",
+   "fieldtype": "Currency",
+   "label": "IVA a pagar",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "excedente_siguiente",
+   "fieldtype": "Currency",
+   "label": "Excedente para el mes siguiente",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "iva_percibido_por_pagar",
+   "fieldtype": "Currency",
+   "label": "IVA percibido a clientes",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "iva_retenido_por_pagar",
+   "fieldtype": "Currency",
+   "label": "IVA retenido a proveedores",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_a_pagar",
+   "fieldtype": "Currency",
+   "label": "Total a pagar",
+   "no_copy": 1,
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_anexos",
+   "fieldtype": "Section Break",
+   "label": "Anexos presentados"
+  },
+  {
+   "fieldname": "anexo1_archivo",
+   "fieldtype": "Attach",
+   "label": "Archivo del anexo 1",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo1_sha256",
+   "fieldtype": "Data",
+   "label": "Huella SHA-256 (anexo 1)",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo1_filas",
+   "fieldtype": "Int",
+   "label": "Filas del anexo 1",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo2_archivo",
+   "fieldtype": "Attach",
+   "label": "Archivo del anexo 2",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo2_sha256",
+   "fieldtype": "Data",
+   "label": "Huella SHA-256 (anexo 2)",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo2_filas",
+   "fieldtype": "Int",
+   "label": "Filas del anexo 2",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_anexos",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "anexo3_archivo",
+   "fieldtype": "Attach",
+   "label": "Archivo del anexo 3",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo3_sha256",
+   "fieldtype": "Data",
+   "label": "Huella SHA-256 (anexo 3)",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo3_filas",
+   "fieldtype": "Int",
+   "label": "Filas del anexo 3",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo5_archivo",
+   "fieldtype": "Attach",
+   "label": "Archivo del anexo 5",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo5_sha256",
+   "fieldtype": "Data",
+   "label": "Huella SHA-256 (anexo 5)",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "anexo5_filas",
+   "fieldtype": "Int",
+   "label": "Filas del anexo 5",
+   "no_copy": 1,
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2026-12-28 14:20:00.000000",
+ "modified_by": "Administrator",
+ "module": "KontaFlow SV",
+ "name": "KontaFlow F07 Presentado",
+ "naming_rule": "By script",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts User"
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Auxiliar KontaFlow"
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Manager"
+  },
+  {
+   "delete": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "periodo,company,tipo",
+ "sort_field": "registrado_en",
+ "sort_order": "DESC",
+ "states": []
+}
