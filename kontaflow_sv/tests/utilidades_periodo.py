@@ -68,11 +68,12 @@ def indicar_remanente_cero(
 	periodo: str,
 	*,
 	monto: str = "0.00",
+	excedente: str = "0.00",
 	nota: str = "Preparación de prueba",
 ) -> dict:
-	"""Indica el remanente del mes anterior (``0.00`` por defecto) usando ``indicar_remanente_anterior``."""
+	"""Indica el remanente y el excedente del mes anterior (``0.00`` por defecto) usando ``indicar_remanente_anterior``."""
 	with _como_gestor():
-		return periodo_servicio.indicar_remanente_anterior(periodo, monto, nota)
+		return periodo_servicio.indicar_remanente_anterior(periodo, monto, nota, excedente=excedente)
 
 
 def registrar_acuse_prueba(

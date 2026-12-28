@@ -309,9 +309,17 @@ class TestPanelDespachoIntegracion(IntegrationTestCase):
 		self.assertEqual(obtenido["iva_texto"], "Falta remanente")
 		self.assertEqual(obtenido["iva_nivel"], "bloqueo")
 
-		# Caso 2: remanente indicado con remanente siguiente positivo (crédito $13.00 + remanente $5.00)
+		# Caso 2: remanente indicado sin excedente -> bloqueo «Falta excedente»; al indicar excedente -> Remanente $18.00
 		frappe.set_user("Administrator")
 		api.indicar_remanente_anterior(periodo_rem, "5.00")
+
+		frappe.set_user(self.contador_a)
+		obtenido_sin_exc = api.panel_despacho_impuestos(periodo_rem)
+		self.assertEqual(obtenido_sin_exc["iva_texto"], "Falta excedente")
+		self.assertEqual(obtenido_sin_exc["iva_nivel"], "bloqueo")
+
+		frappe.set_user("Administrator")
+		api.indicar_remanente_anterior(periodo_rem, excedente="0.00")
 
 		frappe.set_user(self.contador_a)
 		esperado_rem = api.estado_impuestos_periodo(periodo_rem)
@@ -321,13 +329,14 @@ class TestPanelDespachoIntegracion(IntegrationTestCase):
 		self.assertEqual(obtenido_rem["company"], esperado_rem["company"])
 		self.assertEqual(obtenido_rem["resumen"], esperado_rem["resumen"])
 		self.assertEqual(obtenido_rem["remanente"], esperado_rem["remanente"])
+		self.assertEqual(obtenido_rem["excedente"], esperado_rem["excedente"])
 		self.assertEqual(obtenido_rem["anexos"], esperado_rem["anexos"])
 		self.assertEqual(obtenido_rem["resumen"]["remanente_siguiente"], "18.00")
 		self.assertEqual(obtenido_rem["resumen"]["iva_a_pagar"], "0.00")
 		self.assertEqual(obtenido_rem["iva_texto"], "Remanente $18.00")
 		self.assertEqual(obtenido_rem["iva_nivel"], "normal")
 
-		# Caso 3: remanente indicado con IVA a pagar positivo (débito $3.25 - remanente $1.00 = $2.25)
+		# Caso 3: remanente y excedente indicados con IVA a pagar positivo (débito $3.25 - remanente $1.00 = $2.25)
 		frappe.set_user("Administrator")
 		dte_v = ingesta_venta.ingestar_dte_venta(
 			self.empresa_a,
@@ -335,7 +344,7 @@ class TestPanelDespachoIntegracion(IntegrationTestCase):
 		)["name"]
 		frappe.db.set_value(DOCTYPE_DTE_VENTA, dte_v, "estado", ESTADO_CONTABILIZADO, update_modified=False)
 		periodo_pagar = frappe.db.get_value(DOCTYPE_DTE_VENTA, dte_v, "periodo")
-		api.indicar_remanente_anterior(periodo_pagar, "1.00")
+		api.indicar_remanente_anterior(periodo_pagar, "1.00", excedente="0.00")
 
 		frappe.set_user(self.contador_a)
 		esperado_pagar = api.estado_impuestos_periodo(periodo_pagar)
@@ -345,6 +354,7 @@ class TestPanelDespachoIntegracion(IntegrationTestCase):
 		self.assertEqual(obtenido_pagar["company"], esperado_pagar["company"])
 		self.assertEqual(obtenido_pagar["resumen"], esperado_pagar["resumen"])
 		self.assertEqual(obtenido_pagar["remanente"], esperado_pagar["remanente"])
+		self.assertEqual(obtenido_pagar["excedente"], esperado_pagar["excedente"])
 		self.assertEqual(obtenido_pagar["anexos"], esperado_pagar["anexos"])
 		self.assertEqual(obtenido_pagar["resumen"]["iva_a_pagar"], "2.25")
 		self.assertEqual(obtenido_pagar["resumen"]["remanente_siguiente"], "0.00")

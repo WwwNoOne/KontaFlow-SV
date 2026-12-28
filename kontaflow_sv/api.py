@@ -412,11 +412,17 @@ def periodo_de(company: str, anio: int | str, mes: int | str) -> dict:
 @frappe.whitelist(methods=["POST"])
 def indicar_remanente_anterior(
 	periodo: str,
-	monto: str | float | int,
+	monto: str | float | int | None = None,
 	nota: str = "",
+	excedente: str | float | int | None = None,
 ) -> dict:
-	"""Indica manualmente el remanente de crédito fiscal del mes anterior para el período."""
-	return _indicar_remanente_anterior(periodo=periodo, monto=monto, nota=nota)
+	"""Indica manualmente el remanente de crédito fiscal y/o el excedente del mes anterior para el período."""
+	return _indicar_remanente_anterior(
+		periodo=periodo,
+		monto=monto,
+		nota=nota,
+		excedente=excedente,
+	)
 
 
 @frappe.whitelist(methods=["POST"])

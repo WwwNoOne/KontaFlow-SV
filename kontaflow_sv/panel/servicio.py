@@ -235,5 +235,6 @@ def panel_despacho_impuestos(periodo: str) -> dict[str, Any]:
 		"primer_anexo_con_errores": anexos["primer_anexo_con_errores"],
 		"resumen": estado["resumen"],
 		"remanente": estado["remanente"],
+		"excedente": estado["excedente"],
 		"anexos": estado["anexos"],
 	}

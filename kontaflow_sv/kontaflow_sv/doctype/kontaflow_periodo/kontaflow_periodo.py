@@ -38,20 +38,29 @@ CAMPOS_LIBRO_VENTAS_FILAS: tuple[str, ...] = (
 	"libro_ventas_consumidor_filas",
 )
 CAMPOS_F07_CONGELADOS: tuple[str, ...] = (
+	"f07_regla",
 	"f07_debito_contribuyentes",
 	"f07_debito_consumidor",
 	"f07_debito_total",
 	"f07_credito_fiscal",
 	"f07_remanente_anterior",
 	"f07_iva_mes",
-	"f07_iva_a_pagar",
+	"f07_impuesto_determinado",
 	"f07_remanente_siguiente",
 	"f07_iva_retenido_a_favor",
 	"f07_iva_percibido_a_favor",
+	"f07_excedente_anterior",
+	"f07_total_a_favor",
+	"f07_iva_a_pagar",
+	"f07_excedente_siguiente",
 	"f07_iva_percibido_por_pagar",
 	"f07_iva_retenido_por_pagar",
+	"f07_total_a_pagar",
 )
-CAMPOS_F07_TEXTO: tuple[str, ...] = ("f07_remanente_origen",)
+CAMPOS_F07_TEXTO: tuple[str, ...] = (
+	"f07_remanente_origen",
+	"f07_excedente_origen",
+)
 CAMPOS_ANEXOS_TEXTO: tuple[str, ...] = (
 	"anexo1_archivo",
 	"anexo1_sha256",
@@ -71,6 +80,10 @@ CAMPOS_ANEXOS_FILAS: tuple[str, ...] = (
 CAMPOS_REMANENTE_TEXTO: tuple[str, ...] = (
 	"remanente_anterior_origen",
 	"remanente_anterior_nota",
+)
+CAMPOS_EXCEDENTE_TEXTO: tuple[str, ...] = (
+	"excedente_anterior_origen",
+	"excedente_anterior_nota",
 )
 CAMPOS_ACUSE_TEXTO: tuple[str, ...] = (
 	"acuse_f07",
@@ -202,12 +215,14 @@ class KontaFlowPeriodo(Document):
 				or any(_normalizar_numero(self.get(campo)) != _CERO for campo in CAMPOS_ANEXOS_FILAS)
 				or _normalizar_numero(self.get("remanente_anterior")) != _CERO
 				or any(bool((self.get(campo) or "").strip()) for campo in CAMPOS_REMANENTE_TEXTO)
+				or _normalizar_numero(self.get("excedente_anterior")) != _CERO
+				or any(bool((self.get(campo) or "").strip()) for campo in CAMPOS_EXCEDENTE_TEXTO)
 				or any(bool((self.get(campo) or "").strip()) for campo in CAMPOS_ACUSE_TEXTO)
 				or _normalizar_dt(self.get("acuse_f07_subido_en")) is not None
 			):
 				frappe.throw(
 					_(
-						"Un período nuevo no puede crearse con datos del F-07, remanente, "
+						"Un período nuevo no puede crearse con datos del F-07, remanente, excedente, "
 						"anexos congelados ni acuse."
 					),
 					title=_("Datos fiscales no permitidos"),
@@ -270,14 +285,17 @@ class KontaFlowPeriodo(Document):
 			or _normalizar_numero(antes.get("remanente_anterior"))
 			!= _normalizar_numero(self.get("remanente_anterior"))
 			or any((antes.get(campo) or "") != (self.get(campo) or "") for campo in CAMPOS_REMANENTE_TEXTO)
+			or _normalizar_numero(antes.get("excedente_anterior"))
+			!= _normalizar_numero(self.get("excedente_anterior"))
+			or any((antes.get(campo) or "") != (self.get(campo) or "") for campo in CAMPOS_EXCEDENTE_TEXTO)
 			or any((antes.get(campo) or "") != (self.get(campo) or "") for campo in CAMPOS_ACUSE_TEXTO)
 			or _normalizar_dt(antes.get("acuse_f07_subido_en"))
 			!= _normalizar_dt(self.get("acuse_f07_subido_en"))
 		):
 			frappe.throw(
 				_(
-					"No puede modificar manualmente los datos del F-07, el remanente, los anexos congelados "
-					"ni el acuse del período."
+					"No puede modificar manualmente los datos del F-07, el remanente, el excedente, "
+					"los anexos congelados ni el acuse del período."
 				),
 				title=_("Cambio no permitido"),
 			)

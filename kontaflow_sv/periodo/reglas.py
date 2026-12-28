@@ -281,10 +281,13 @@ def evaluar_verificacion_periodo(
 	ventas_descartados: int = 0,
 	anexos_con_errores: Iterable[str] = (),
 	falta_remanente: bool = False,
+	falta_excedente: bool = False,
 	anexos_pendientes_descarga: Iterable[str] = (),
 	falta_acuse: bool = False,
 	remanente_indicado: Decimal | None = None,
 	remanente_periodo_anterior_cerrado: Decimal | None = None,
+	excedente_indicado: Decimal | None = None,
+	excedente_periodo_anterior_cerrado: Decimal | None = None,
 ) -> tuple[list[str], list[str]]:
 	"""Evalúa las reglas puras de bloqueos y avisos para declarar o cerrar un período."""
 	if nuevo_estado not in (ESTADO_DECLARADO, ESTADO_CERRADO):
@@ -532,6 +535,11 @@ def evaluar_verificacion_periodo(
 			)
 		)
 
+	if falta_excedente:
+		bloqueos.append(
+			_("Indique el excedente de retenciones y percepciones del mes anterior (0.00 si no tiene).")
+		)
+
 	if not es_cierre:
 		for num_anexo in anexos_pendientes_descarga:
 			avisos.append(
@@ -552,6 +560,17 @@ def evaluar_verificacion_periodo(
 				).format(
 					f"{remanente_indicado:.2f}",
 					f"{remanente_periodo_anterior_cerrado:.2f}",
+				)
+			)
+
+	if es_cierre and excedente_indicado is not None and excedente_periodo_anterior_cerrado is not None:
+		if excedente_indicado != excedente_periodo_anterior_cerrado:
+			avisos.append(
+				_(
+					"El excedente indicado ({0}) no coincide con el del período anterior cerrado ({1})."
+				).format(
+					f"{excedente_indicado:.2f}",
+					f"{excedente_periodo_anterior_cerrado:.2f}",
 				)
 			)
 

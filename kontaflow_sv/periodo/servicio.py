@@ -19,7 +19,9 @@ from kontaflow_sv.anexos_f07.resumen import (
 	ESTADO_ANEXO_VALIDO,
 	ORIGEN_REMANENTE_MANUAL,
 	ORIGEN_REMANENTE_PERIODO_ANTERIOR,
+	REGLA_F07_ACTUAL,
 	obtener_periodo_anterior_cerrado,
+	resolver_excedente_periodo,
 	resolver_remanente_periodo,
 	resumen_f07_periodo,
 	serializar_resumen_f07,
@@ -88,12 +90,17 @@ _CAMPOS_F07_RESUMEN: tuple[str, ...] = (
 	"f07_credito_fiscal",
 	"f07_remanente_anterior",
 	"f07_iva_mes",
-	"f07_iva_a_pagar",
+	"f07_impuesto_determinado",
 	"f07_remanente_siguiente",
 	"f07_iva_retenido_a_favor",
 	"f07_iva_percibido_a_favor",
+	"f07_excedente_anterior",
+	"f07_total_a_favor",
+	"f07_iva_a_pagar",
+	"f07_excedente_siguiente",
 	"f07_iva_percibido_por_pagar",
 	"f07_iva_retenido_por_pagar",
+	"f07_total_a_pagar",
 )
 
 
@@ -481,6 +488,7 @@ def _verificar_periodo_interno(doc, nuevo_estado: str, *, bloquear_dte: bool = F
 		a["anexo"] for a in anexos_info if a["filas"] > 0 and a["estado"] == ESTADO_ANEXO_VALIDO
 	]
 	remanente_info = resolver_remanente_periodo(doc)
+	excedente_info = resolver_excedente_periodo(doc)
 	falta_acuse = not bool(doc.get("acuse_f07") and doc.get("acuse_f07_sha256"))
 
 	bloqueos, avisos = evaluar_verificacion_periodo(
@@ -504,10 +512,13 @@ def _verificar_periodo_interno(doc, nuevo_estado: str, *, bloquear_dte: bool = F
 		ventas_descartados=ventas_descartados,
 		anexos_con_errores=anexos_con_errores,
 		falta_remanente=remanente_info["falta_indicar"],
+		falta_excedente=excedente_info["falta_indicar"],
 		anexos_pendientes_descarga=anexos_pendientes_descarga,
 		falta_acuse=falta_acuse,
 		remanente_indicado=remanente_info["remanente_manual_previo"],
 		remanente_periodo_anterior_cerrado=remanente_info["remanente_periodo_anterior_cerrado"],
+		excedente_indicado=excedente_info["excedente_manual_previo"],
+		excedente_periodo_anterior_cerrado=excedente_info["excedente_periodo_anterior_cerrado"],
 	)
 	return {"bloqueos": bloqueos, "avisos": avisos, "resumen": resumen}
 
@@ -818,8 +829,14 @@ def cambiar_estado_periodo(
 			resumen_f07 = resumen_f07_periodo(doc.name, verificar_permisos=False)
 			rem_ant = resumen_f07["remanente_anterior"]
 			iva_mes = resumen_f07["iva_mes"]
-			iva_a_pagar = resumen_f07["iva_a_pagar"]
+			imp_det = resumen_f07["impuesto_determinado"]
 			rem_sig = resumen_f07["remanente_siguiente"]
+			exc_ant = resumen_f07["excedente_anterior"]
+			tot_favor = resumen_f07["total_a_favor"]
+			iva_a_pagar = resumen_f07["iva_a_pagar"]
+			exc_sig = resumen_f07["excedente_siguiente"]
+			tot_pagar = resumen_f07["total_a_pagar"]
+			doc.f07_regla = REGLA_F07_ACTUAL
 			doc.f07_debito_contribuyentes = resumen_f07["debito_contribuyentes"]
 			doc.f07_debito_consumidor = resumen_f07["debito_consumidor"]
 			doc.f07_debito_total = resumen_f07["debito_total"]
@@ -827,18 +844,30 @@ def cambiar_estado_periodo(
 			doc.f07_remanente_anterior = rem_ant if rem_ant is not None else CERO_F07
 			doc.f07_remanente_origen = resumen_f07.get("remanente_origen") or ""
 			doc.f07_iva_mes = iva_mes if iva_mes is not None else CERO_F07
-			doc.f07_iva_a_pagar = iva_a_pagar if iva_a_pagar is not None else CERO_F07
+			doc.f07_impuesto_determinado = imp_det if imp_det is not None else CERO_F07
 			doc.f07_remanente_siguiente = rem_sig if rem_sig is not None else CERO_F07
 			doc.f07_iva_retenido_a_favor = resumen_f07["iva_retenido_a_favor"]
 			doc.f07_iva_percibido_a_favor = resumen_f07["iva_percibido_a_favor"]
+			doc.f07_excedente_anterior = exc_ant if exc_ant is not None else CERO_F07
+			doc.f07_excedente_origen = resumen_f07.get("excedente_origen") or ""
+			doc.f07_total_a_favor = tot_favor if tot_favor is not None else CERO_F07
+			doc.f07_iva_a_pagar = iva_a_pagar if iva_a_pagar is not None else CERO_F07
+			doc.f07_excedente_siguiente = exc_sig if exc_sig is not None else CERO_F07
 			doc.f07_iva_percibido_por_pagar = resumen_f07["iva_percibido_por_pagar"]
 			doc.f07_iva_retenido_por_pagar = resumen_f07["iva_retenido_por_pagar"]
+			doc.f07_total_a_pagar = tot_pagar if tot_pagar is not None else CERO_F07
 			if (
 				resumen_f07.get("remanente_origen") == ORIGEN_REMANENTE_PERIODO_ANTERIOR
 				and not doc.remanente_anterior_origen
 			):
 				doc.remanente_anterior = rem_ant if rem_ant is not None else CERO_F07
 				doc.remanente_anterior_origen = ORIGEN_REMANENTE_PERIODO_ANTERIOR
+			if (
+				resumen_f07.get("excedente_origen") == ORIGEN_REMANENTE_PERIODO_ANTERIOR
+				and not doc.excedente_anterior_origen
+			):
+				doc.excedente_anterior = exc_ant if exc_ant is not None else CERO_F07
+				doc.excedente_anterior_origen = ORIGEN_REMANENTE_PERIODO_ANTERIOR
 		elif estado_anterior in (ESTADO_CERRADO, ESTADO_DECLARADO) and nuevo_estado == ESTADO_EN_REVISION:
 			partes_motivo = [motivo_limpio]
 			if estado_anterior == ESTADO_CERRADO:
@@ -900,7 +929,9 @@ def cambiar_estado_periodo(
 
 			for campo_f07 in _CAMPOS_F07_RESUMEN:
 				setattr(doc, campo_f07, CERO_F07)
+			doc.f07_regla = 0
 			doc.f07_remanente_origen = ""
+			doc.f07_excedente_origen = ""
 
 			if doc.acuse_f07 and doc.acuse_f07_sha256:
 				nombre_acuse_ant = _nombre_archivo_congelado_anterior(doc.name, doc.acuse_f07)
@@ -917,6 +948,9 @@ def cambiar_estado_periodo(
 			if doc.remanente_anterior_origen == ORIGEN_REMANENTE_PERIODO_ANTERIOR:
 				doc.remanente_anterior = CERO_F07
 				doc.remanente_anterior_origen = ""
+			if doc.excedente_anterior_origen == ORIGEN_REMANENTE_PERIODO_ANTERIOR:
+				doc.excedente_anterior = CERO_F07
+				doc.excedente_anterior_origen = ""
 			motivo_bitacora = " · ".join(partes_motivo)
 
 		doc.estado = nuevo_estado
@@ -990,24 +1024,46 @@ def _exigir_rol_gestion(mensaje_permiso: str) -> str:
 	return usuario
 
 
-def _parsear_monto_remanente(monto: str | float | int | Decimal) -> Decimal:
+def _parsear_monto_saldo(
+	monto: str | float | int | Decimal,
+	*,
+	es_excedente: bool = False,
+) -> Decimal:
 	if monto is None or isinstance(monto, bool):
+		if es_excedente:
+			frappe.throw(_("Indique un monto numérico válido para el excedente."), title=_("Monto inválido"))
 		frappe.throw(_("Indique un monto numérico válido para el remanente."), title=_("Monto inválido"))
 	try:
 		valor = Decimal(str(monto).strip())
 	except InvalidOperation, ValueError:
+		if es_excedente:
+			frappe.throw(_("Indique un monto numérico válido para el excedente."), title=_("Monto inválido"))
 		frappe.throw(_("Indique un monto numérico válido para el remanente."), title=_("Monto inválido"))
 	if not valor.is_finite():
+		if es_excedente:
+			frappe.throw(_("Indique un monto numérico válido para el excedente."), title=_("Monto inválido"))
 		frappe.throw(_("Indique un monto numérico válido para el remanente."), title=_("Monto inválido"))
 	if valor < CERO_F07:
+		if es_excedente:
+			frappe.throw(_("El excedente del mes anterior no puede ser negativo."), title=_("Monto inválido"))
 		frappe.throw(_("El remanente del mes anterior no puede ser negativo."), title=_("Monto inválido"))
 	if valor > MAX_REMANENTE_ANTERIOR:
+		if es_excedente:
+			frappe.throw(
+				_("El excedente del mes anterior excede el monto máximo permitido."),
+				title=_("Monto inválido"),
+			)
 		frappe.throw(
 			_("El remanente del mes anterior excede el monto máximo permitido."),
 			title=_("Monto inválido"),
 		)
 	redondeado = redondear_importe(valor)
 	if valor != redondeado:
+		if es_excedente:
+			frappe.throw(
+				_("El excedente del mes anterior debe tener como máximo dos decimales."),
+				title=_("Monto inválido"),
+			)
 		frappe.throw(
 			_("El remanente del mes anterior debe tener como máximo dos decimales."),
 			title=_("Monto inválido"),
@@ -1015,42 +1071,112 @@ def _parsear_monto_remanente(monto: str | float | int | Decimal) -> Decimal:
 	return redondeado
 
 
+def _parsear_monto_remanente(monto: str | float | int | Decimal) -> Decimal:
+	return _parsear_monto_saldo(monto, es_excedente=False)
+
+
+def _valor_saldo_proporcionado(valor: str | float | int | Decimal | None) -> bool:
+	if valor is None:
+		return False
+	if isinstance(valor, str) and not valor.strip():
+		return False
+	return True
+
+
 def indicar_remanente_anterior(
 	periodo: str,
-	monto: str | float | int | Decimal,
+	monto: str | float | int | Decimal | None = None,
 	nota: str = "",
+	excedente: str | float | int | Decimal | None = None,
 ) -> dict:
-	"""Indica manualmente el remanente de crédito fiscal del mes anterior cuando el previo no está cerrado."""
+	"""Indica manualmente el remanente de crédito fiscal y/o el excedente del mes anterior."""
 	doc = _cargar_periodo_autorizado(periodo, for_update=True)
-	usuario = _exigir_rol_gestion(_("Su rol no tiene permiso para indicar el remanente del período."))
+	usuario = _exigir_rol_gestion(
+		_("Su rol no tiene permiso para indicar el remanente o el excedente del período.")
+	)
 
 	if doc.estado not in ESTADOS_ADMITEN_DTE:
 		frappe.throw(
-			_("Solo puede indicar el remanente cuando el período está «Abierto» o «En revisión»."),
+			_(
+				"Solo puede indicar el remanente o el excedente cuando el período está "
+				"«Abierto» o «En revisión»."
+			),
 			title=_("Estado no permitido"),
 		)
 
+	hay_remanente = _valor_saldo_proporcionado(monto)
+	hay_excedente = _valor_saldo_proporcionado(excedente)
+	if not hay_remanente and not hay_excedente:
+		frappe.throw(
+			_("Indique al menos el remanente o el excedente del mes anterior."),
+			title=_("Monto inválido"),
+		)
+
 	anterior_cerrado = obtener_periodo_anterior_cerrado(doc.company, int(doc.anio), int(doc.mes))
-	if anterior_cerrado is not None:
+	if hay_remanente and anterior_cerrado is not None:
 		frappe.throw(
 			_("El remanente se toma del período anterior cerrado ({0}); no se indica a mano.").format(
 				anterior_cerrado["titulo"]
 			),
 			title=_("Remanente del período anterior"),
 		)
+	if hay_excedente and anterior_cerrado is not None:
+		if int(anterior_cerrado.get("f07_regla") or 0) >= REGLA_F07_ACTUAL:
+			frappe.throw(
+				_("El excedente se toma del período anterior cerrado ({0}); no se indica a mano.").format(
+					anterior_cerrado["titulo"]
+				),
+				title=_("Excedente del período anterior"),
+			)
 
-	monto_final = _parsear_monto_remanente(monto)
+	monto_final = _parsear_monto_saldo(monto, es_excedente=False) if hay_remanente else None
+	excedente_final = _parsear_monto_saldo(excedente, es_excedente=True) if hay_excedente else None
 	nota_limpia = nota.strip() if isinstance(nota, str) else ""
 	ahora = now_datetime()
-	motivo_bitacora = (
-		f"Remanente del mes anterior indicado: {monto_final:.2f}. {nota_limpia}"
-		if nota_limpia
-		else f"Remanente del mes anterior indicado: {monto_final:.2f}."
-	)
 
-	doc.remanente_anterior = monto_final
-	doc.remanente_anterior_origen = ORIGEN_REMANENTE_MANUAL
-	doc.remanente_anterior_nota = nota_limpia
+	if monto_final is not None:
+		doc.remanente_anterior = monto_final
+		doc.remanente_anterior_origen = ORIGEN_REMANENTE_MANUAL
+		doc.remanente_anterior_nota = nota_limpia
+	if excedente_final is not None:
+		doc.excedente_anterior = excedente_final
+		doc.excedente_anterior_origen = ORIGEN_REMANENTE_MANUAL
+		doc.excedente_anterior_nota = nota_limpia
+
+	def _monto_decimal(valor) -> Decimal:
+		if valor is None or valor == "":
+			return CERO_F07
+		return redondear_importe(Decimal(str(valor)))
+
+	if monto_final is not None:
+		parte_remanente = f"Remanente del mes anterior indicado: {monto_final:.2f}"
+	elif anterior_cerrado is not None:
+		rem_cerrado = _monto_decimal(anterior_cerrado.get("f07_remanente_siguiente"))
+		parte_remanente = (
+			f"Remanente del período anterior cerrado ({anterior_cerrado['titulo']}): {rem_cerrado:.2f}"
+		)
+	elif doc.remanente_anterior_origen == ORIGEN_REMANENTE_MANUAL:
+		rem_vigente = _monto_decimal(doc.remanente_anterior)
+		parte_remanente = f"Remanente del mes anterior: {rem_vigente:.2f} (sin cambio)"
+	else:
+		parte_remanente = "Remanente del mes anterior: sin indicar"
+
+	if excedente_final is not None:
+		parte_excedente = f"excedente del mes anterior indicado: {excedente_final:.2f}"
+	elif anterior_cerrado is not None and int(anterior_cerrado.get("f07_regla") or 0) >= REGLA_F07_ACTUAL:
+		exc_cerrado = _monto_decimal(anterior_cerrado.get("f07_excedente_siguiente"))
+		parte_excedente = (
+			f"excedente del período anterior cerrado ({anterior_cerrado['titulo']}): {exc_cerrado:.2f}"
+		)
+	elif doc.excedente_anterior_origen == ORIGEN_REMANENTE_MANUAL:
+		exc_vigente = _monto_decimal(doc.excedente_anterior)
+		parte_excedente = f"excedente del mes anterior: {exc_vigente:.2f} (sin cambio)"
+	else:
+		parte_excedente = "excedente del mes anterior: sin indicar"
+
+	prefijo = f"{parte_remanente}; {parte_excedente}."
+	motivo_bitacora = f"{prefijo} {nota_limpia}" if nota_limpia else prefijo
+
 	doc.append(
 		"bitacora",
 		{
@@ -1064,11 +1190,24 @@ def indicar_remanente_anterior(
 	doc.flags.transicion_autorizada = True
 	doc.save(ignore_permissions=True)
 
+	rem_actual = (
+		f"{_monto_decimal(doc.remanente_anterior):.2f}"
+		if doc.remanente_anterior_origen == ORIGEN_REMANENTE_MANUAL
+		else None
+	)
+	exc_actual = (
+		f"{_monto_decimal(doc.excedente_anterior):.2f}"
+		if doc.excedente_anterior_origen == ORIGEN_REMANENTE_MANUAL
+		else None
+	)
 	return {
 		"periodo": doc.name,
-		"remanente_anterior": f"{monto_final:.2f}",
-		"origen": doc.remanente_anterior_origen,
-		"nota": nota_limpia,
+		"remanente_anterior": rem_actual,
+		"origen": doc.remanente_anterior_origen or "",
+		"nota": doc.remanente_anterior_nota or "",
+		"excedente_anterior": exc_actual,
+		"excedente_origen": doc.excedente_anterior_origen or "",
+		"excedente_nota": doc.excedente_anterior_nota or "",
 	}
 
 
@@ -1180,6 +1319,7 @@ def estado_impuestos_periodo(periodo: str, *, verificar_espacio: bool = True) ->
 	doc = _cargar_periodo_autorizado(periodo, verificar_espacio=verificar_espacio)
 	resumen = resumen_f07_periodo(doc.name, verificar_permisos=False)
 	remanente_info = resolver_remanente_periodo(doc)
+	excedente_info = resolver_excedente_periodo(doc)
 	anexos = evaluar_anexos_periodo(doc)
 
 	nombre_acuse = ""
@@ -1202,6 +1342,16 @@ def estado_impuestos_periodo(periodo: str, *, verificar_espacio: bool = True) ->
 			"periodo_anterior": remanente_info["periodo_anterior"],
 			"puede_indicar_manual": (
 				doc.estado in ESTADOS_ADMITEN_DTE and remanente_info["periodo_anterior"] is None
+			),
+		},
+		"excedente": {
+			"monto": f"{excedente_info['monto']:.2f}" if excedente_info["monto"] is not None else None,
+			"origen": excedente_info["origen"],
+			"nota": excedente_info["nota"],
+			"falta_indicar": excedente_info["falta_indicar"],
+			"periodo_anterior": excedente_info["periodo_anterior"],
+			"puede_indicar_manual": (
+				doc.estado in ESTADOS_ADMITEN_DTE and excedente_info["periodo_anterior"] is None
 			),
 		},
 		"anexos": anexos,

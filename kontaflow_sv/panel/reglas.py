@@ -30,6 +30,7 @@ from kontaflow_sv.periodo.reglas import (
 TEXTO_SIN_MOVIMIENTOS = "Sin movimientos en el mes"
 TEXTO_AL_DIA = "Al día"
 TEXTO_FALTA_REMANENTE = "Falta remanente"
+TEXTO_FALTA_EXCEDENTE = "Falta excedente"
 TEXTO_GUION = "—"
 
 ESTADOS_ATRASADOS_SIN_DECLARAR: frozenset[str] = frozenset({ESTADO_ABIERTO, ESTADO_EN_REVISION})
@@ -144,18 +145,32 @@ def formatear_iva_mes(estado_impuestos: Mapping[str, Any] | None) -> dict[str, s
 		return {"texto": TEXTO_GUION, "nivel": "neutro"}
 
 	remanente = estado_impuestos.get("remanente") or {}
+	excedente = estado_impuestos.get("excedente") or {}
 	resumen = estado_impuestos.get("resumen") or {}
 
 	if remanente.get("falta_indicar") or resumen.get("iva_mes") is None:
 		return {"texto": TEXTO_FALTA_REMANENTE, "nivel": "bloqueo"}
 
-	iva_a_pagar = _a_decimal(resumen.get("iva_a_pagar")) or _CERO
-	remanente_siguiente = _a_decimal(resumen.get("remanente_siguiente")) or _CERO
+	if excedente.get("falta_indicar") or resumen.get("iva_a_pagar") is None:
+		return {"texto": TEXTO_FALTA_EXCEDENTE, "nivel": "bloqueo"}
 
-	if iva_a_pagar > _CERO:
-		return {"texto": f"A pagar ${iva_a_pagar:,.2f}", "nivel": "normal"}
+	total_a_pagar = _a_decimal(resumen.get("total_a_pagar"))
+	if total_a_pagar is None:
+		total_a_pagar = _a_decimal(resumen.get("iva_a_pagar")) or _CERO
+	remanente_siguiente = _a_decimal(resumen.get("remanente_siguiente")) or _CERO
+	excedente_siguiente = _a_decimal(resumen.get("excedente_siguiente")) or _CERO
+
+	if total_a_pagar > _CERO:
+		return {"texto": f"A pagar ${total_a_pagar:,.2f}", "nivel": "normal"}
+	if remanente_siguiente > _CERO and excedente_siguiente > _CERO:
+		return {
+			"texto": f"Remanente ${remanente_siguiente:,.2f} · Excedente ${excedente_siguiente:,.2f}",
+			"nivel": "normal",
+		}
 	if remanente_siguiente > _CERO:
 		return {"texto": f"Remanente ${remanente_siguiente:,.2f}", "nivel": "normal"}
+	if excedente_siguiente > _CERO:
+		return {"texto": f"Excedente ${excedente_siguiente:,.2f}", "nivel": "normal"}
 	return {"texto": "A pagar $0.00", "nivel": "normal"}
 
 

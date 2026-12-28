@@ -17,8 +17,8 @@ Reemplaza el orden de las secciones de abajo. Sale de las respuestas del auditor
 | # | Tarea | Estado | Por qué va aquí |
 | --- | --- | --- | --- |
 | 1 | **KF-29.2**, espacio por empresa ([encargo](encargos/KF-29.md), §6 a §10) | **Publicada, `242be0a`**, 2026-12-28 (ver «KF-29.2 · Entrega y revisión») | Toca los mismos archivos que las siguientes |
-| 2 | **KF-14.3a**, excedente de retención y percepción ([encargo](encargos/KF-14.3.md)) | Lista para delegar tras la 1 | Corrige el IVA a pagar |
-| 3 | **KF-14.3b**, F-07 presentado, arrastre y modificatorias | Lista tras la 2 | Separa el IVA de la contabilidad |
+| 2 | **KF-14.3a**, excedente de retención y percepción ([encargo](encargos/KF-14.3.md)) | **Publicada el 2026-12-28** (ver «KF-14.3a · Entrega y revisión») | Corrige el IVA a pagar |
+| 3 | **KF-14.3b**, F-07 presentado, arrastre y modificatorias | En curso desde el 2026-12-28, con Opus 5.6 en alto | Separa el IVA de la contabilidad |
 | 4 | **KF-31**, mes de cada compra y venta ([encargo](encargos/KF-31.md)) | Lista tras la 3 | Usa la modificatoria |
 | 5 | **KF-32**, partida de liquidación de IVA ([encargo](encargos/KF-32.md)) | Lista tras la 3 | Si falta tiempo, puede ir después de la demo |
 | 6 | **KF-14.1 parte 2b**, interfaz de la sala de impuestos ([encargo](encargos/KF-14.1.md), §9.8) | Detallada; lista tras la 4 | Muestra todo lo anterior |
@@ -233,7 +233,7 @@ Estado al **2026-11-30**: KF-06.2, los menores de KF-06.1 y KF-04-R están **cer
 | KF-M2 | Gemini (ejecutor) | **Hecha y publicada** (`b5b7014`) (2026-12-08; encargo [`KF-M2.md`](encargos/KF-M2.md); ver «KF-M2 · Entrega y revisión») | Menores de KF-25, KF-11 y KF-27: la ingesta bloquea el período frente al cierre (deuda de KF-25.1 y KF-27.1), `_server_messages` legibles, lectura local fallida en la subida, mensajes traducibles, `set_only_once` en el período y `tipo_dte` como lista. |
 | KF-04.4 | Gemini (ejecutor) | **KF-04.4.2 hecha y publicada** (`6f9d4fc`, 2026-12-14; interfaz de verificación y confirmación; ver «KF-04.4.2 · Entrega y revisión»). **KF-04.4.1 hecha y publicada** (`9c4e5f7`, 2026-12-14; encargo [`KF-04.4.md`](encargos/KF-04.4.md)). Dos iteraciones, doble revisión aprobada con menores, suite completa en verde y recorrido en el navegador; ver «KF-04.4.1 · Entrega y revisión». **Orden decidido el 2026-12-14:** encargo intermedio de menores (KF-M3) → KF-04.4.2. Con KF-04.4.2, los botones «Marcar como declarado» y «Cerrar período» abren el diálogo de verificación y confirmación: la fase 1 queda completa y ya se puede desplegar en `demo.localhost` (copia de seguridad antes). Decisiones del 2026-12-14: libro definitivo solo de DTE «Contabilizado»; no se declara ni se cierra con DTE sin contabilizar o contabilizados sin clasificar; un solo reporte con filtro «Modo»; congelado = el libro del período ya no puede modificarse, con muchas alertas y varios pasos de verificación y confirmación | **Libro de compras definitivo**: sale de lo **contabilizado**, no de borradores; se genera por período con las columnas Q, R, S y T de KF-05-6 y se congela al cerrar el período. La vista previa actual queda como modo «borrador». Hallazgo de la auditoría: un libro sacado de borradores no se puede defender en una fiscalización. |
 | KF-14.1 | Claude (planifica) / Gemini (ejecutor) | Encargo [`KF-14.1.md`](encargos/KF-14.1.md), redactado el 2026-12-17, en dos partes; **parte 1 publicada** (`1ffb69e`, 2026-12-18); **parte 2a publicada** (`9f345b2`); falta la **2b, interfaz**, detallada el 2026-12-28, después de KF-14.3 y KF-31 | **Sala de impuestos del período**: resumen del F-07 (débito, crédito, percibido, retenido, IVA a pagar) y **anexos 1, 2, 3 y 5** en CSV sin encabezados con el formato de los archivos del auditor; validación antes de descargar y estado de cada anexo (Vacío · Con errores · Válido · Descargado). La app **prepara el archivo y guarda el acuse**; no presenta la declaración. |
-| KF-14.3 | Claude (planifica) / Gemini (ejecutor) | Encargo [`KF-14.3.md`](encargos/KF-14.3.md), 2026-12-28; sin delegar | **F-07 presentado**: excedente de retención y percepción (14.3a); versiones presentadas, arrastre desde el acuse y modificatorias (14.3b). |
+| KF-14.3 | Claude (planifica) / Gemini (ejecutor) | Encargo [`KF-14.3.md`](encargos/KF-14.3.md), 2026-12-28; **14.3a publicada** ese día; **14.3b en curso, con Opus 5.6 en alto** | **F-07 presentado**: excedente de retención y percepción (14.3a); versiones presentadas, arrastre desde el acuse y modificatorias (14.3b). |
 | KF-31 | Claude (planifica) / Gemini (ejecutor) | Encargo [`KF-31.md`](encargos/KF-31.md), 2026-12-28; sin delegar | **Mes de cada documento**: compras hasta 3 meses después; ventas y compras 14 solo en su mes; venta omitida con modificatoria. |
 | KF-32 | Claude (planifica) / Gemini (ejecutor) | Encargo [`KF-32.md`](encargos/KF-32.md), 2026-12-28; sin delegar | **Partida mensual de liquidación de IVA** desde el F-07 presentado. |
 | KF-33 | Claude (planifica) | [Ficha](encargos/DESPUES-DE-LA-DEMO.md), 2026-12-28 | **Cierre del ejercicio**: reserva legal, ISR, pérdidas y ganancias. Después de la demo. |
@@ -447,6 +447,28 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Elegir correos por **etiqueta o carpeta** (Gmail: etiquetas; Microsoft: categorías o carpetas; IMAP: carpetas y marcas como `\Seen`) y guardar el UID de cada correo ya procesado. La identidad por `codigoGeneracion` ya hace que reprocesar sea inofensivo.
 - Ejecutarlo fuera del ERP (en Oculus v2 o un servicio aparte), que entregue solo JSON a KontaFlow.
 
+### KF-14.3a · Entrega y revisión · 2026-12-28 · publicada
+
+**Ejecutor:** Gemini (`gemini-4-neon-medium`), dos iteraciones. **Revisores:** Helium y Astra; los dos aprueban en la segunda ronda.
+
+**Qué cambia:**
+- El F-07 lleva dos saldos separados: remanente de crédito fiscal y excedente de retención y percepción. El IVA a pagar ya resta lo retenido, lo percibido y el excedente anterior; el total a pagar suma el IVA de terceros.
+- **El excedente del mes anterior es obligatorio** para declarar y cerrar (0.00 si no tiene). Se toma del mes anterior si se cerró con esta regla (`f07_regla` = 2); si no, lo indica el contador.
+- Los meses cerrados con la regla anterior no se recalculan y muestran «—» en los datos que no existían.
+- El panel muestra el total a pagar o, si no hay nada que pagar, el remanente y el excedente.
+- `indicar_remanente_anterior` acepta `excedente`; la bitácora nombra siempre los dos saldos.
+
+**Comprobado:**
+- Fuera del repositorio, la función da los mismos resultados que las 20 liquidaciones reales del material del auditor, al centavo.
+- Suite completa: 1.572 pruebas, 0 fallos, 23 omitidas (esquemas de Hacienda, como siempre).
+- Fallos a propósito: 30 de 30 detectados (14 de cálculo, bloqueos y panel; 16 de cierre, reapertura, bitácora y protección).
+
+**Para KF-14.3b:** un mes cerrado **sin acuse** (anterior a KF-14.1) se recalcularía con la regla nueva. Hoy no existe ninguno y no se puede cerrar sin acuse; tenerlo en cuenta en la migración.
+
+**Menor pendiente:** con IVA de terceros por pagar, el panel muestra solo «A pagar» y no los saldos que pasan al mes siguiente. El detalle va en KF-14.1 parte 2b.
+
+`demo.localhost` se migró con KF-29.2 (copia previa del 2026-12-28); le falta migrar esta parte.
+
 ### KF-29.2 · Entrega y revisión · 2026-12-28 · publicada (`242be0a`)
 
 **Ejecutores:** Gemini (`gemini-4-neon-medium`) y, para la sincronización de la franja, Opus 5.6 en alto. **Revisores (a prueba en esta tarea y fijos desde entonces):** `gemini-helium-high` y `gpt-6.3-astra` en bajo, cinco rondas sobre lo corregido cada vez. Última ronda: Helium aprueba; Astra deja un detalle menor.
@@ -462,7 +484,7 @@ Anotada a pedido de la persona responsable, sin diseño todavía. Problemas cono
 - Suite completa: 1.550 pruebas, 0 fallos, 23 omitidas (esquemas de Hacienda, como siempre), sin restos.
 - Fallos a propósito: 32 distintos, todos detectados. Uno se escapó al principio (períodos destino de un DTE) y se añadió su prueba.
 - Simulador de la franja: 35 de 35 casos (24 de 35 antes de la última corrección).
-- Navegador, en una copia de la demo: selector obligatorio, dos pestañas, documento de otra empresa, X y Escape, cambios seguidos con red lenta, corte y reconexión, reportes, pérdida de acceso, usuario con una sola empresa y Administrator. `demo.localhost` no se tocó: le falta `bench migrate`.
+- Navegador, en una copia de la demo: selector obligatorio, dos pestañas, documento de otra empresa, X y Escape, cambios seguidos con red lenta, corte y reconexión, reportes, pérdida de acceso, usuario con una sola empresa y Administrator. `demo.localhost` se migró después, el mismo día, con copia previa.
 
 **Menores pendientes (ninguno muestra ni guarda datos en otra empresa):**
 1. Tras un cambio fallido, si otra pestaña elige esa misma empresa sin conexión, la franja se corrige pero no avisa (`empresa_sin_respuesta`).

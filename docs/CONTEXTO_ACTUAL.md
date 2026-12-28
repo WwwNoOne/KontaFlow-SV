@@ -4,7 +4,7 @@ Actualizado el 28 de diciembre de 2026. Punto de entrada para una sesión nueva 
 
 ## Dónde continuar
 
-- **Sesión del 2026-12-28:** llegaron las respuestas del auditor sobre el IVA y los meses atrasados. Se reordenaron los encargos y se redactaron KF-14.3, KF-31, KF-32, KF-21.3 y KF-30, más la interfaz de KF-14.1 (§9.8). **KF-29.2 publicada (`242be0a`)**; siguiente: KF-14.3a. El orden completo está en «Orden de trabajo vigente» del [tablero](ARRANQUE.md).
+- **Sesión del 2026-12-28:** llegaron las respuestas del auditor sobre el IVA y los meses atrasados. Se reordenaron los encargos y se redactaron KF-14.3, KF-31, KF-32, KF-21.3 y KF-30, más la interfaz de KF-14.1 (§9.8). **KF-29.2 publicada (`242be0a`)**; **KF-14.3a publicada**; en curso: KF-14.3b, con Opus. El orden completo está en «Orden de trabajo vigente» del [tablero](ARRANQUE.md).
 - **Sesión del 2026-12-18 (cierre):** publicados en `origin/main`:
   - KF-14.1 parte 1, anexos 1, 2, 3 y 5 del F-07 (`1ffb69e`);
   - KF-14.1 parte 2a, sala de impuestos en el servidor (`9f345b2`);

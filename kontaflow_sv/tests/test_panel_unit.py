@@ -18,6 +18,7 @@ from kontaflow_sv.anexos_f07.resumen import (
 from kontaflow_sv.panel import servicio as panel_servicio
 from kontaflow_sv.panel.reglas import (
 	TEXTO_AL_DIA,
+	TEXTO_FALTA_EXCEDENTE,
 	TEXTO_FALTA_REMANENTE,
 	TEXTO_GUION,
 	evaluar_meses_atrasados,
@@ -188,6 +189,70 @@ class TestTextoIvaMes(unittest.TestCase):
 		}
 		res = formatear_iva_mes(estado)
 		self.assertEqual(res, {"texto": TEXTO_FALTA_REMANENTE, "nivel": "bloqueo"})
+
+	def test_falta_excedente_es_bloqueo(self):
+		"""Mutación que detecta: mostrar «A pagar $0.00» en el panel cuando falta indicar el excedente anterior."""
+		estado = {
+			"remanente": {"falta_indicar": False},
+			"excedente": {"falta_indicar": True},
+			"resumen": {
+				"iva_mes": "100.00",
+				"iva_a_pagar": None,
+				"remanente_siguiente": "0.00",
+				"excedente_siguiente": None,
+				"total_a_pagar": None,
+			},
+		}
+		res = formatear_iva_mes(estado)
+		self.assertEqual(res, {"texto": TEXTO_FALTA_EXCEDENTE, "nivel": "bloqueo"})
+
+	def test_total_a_pagar_con_iva_terceros_prevalece_en_panel(self):
+		"""Mutación que detecta: ignorar total_a_pagar (IVA de terceros) cuando iva_a_pagar es 0.00."""
+		estado = {
+			"remanente": {"falta_indicar": False},
+			"excedente": {"falta_indicar": False},
+			"resumen": {
+				"iva_mes": "-20.00",
+				"iva_a_pagar": "0.00",
+				"remanente_siguiente": "20.00",
+				"excedente_siguiente": "5.00",
+				"total_a_pagar": "12.50",
+			},
+		}
+		res = formatear_iva_mes(estado)
+		self.assertEqual(res, {"texto": "A pagar $12.50", "nivel": "normal"})
+
+	def test_excedente_siguiente_sin_remanente_ni_pago(self):
+		"""Mutación que detecta: mostrar «A pagar $0.00» cuando queda excedente siguiente sin remanente."""
+		estado = {
+			"remanente": {"falta_indicar": False},
+			"excedente": {"falta_indicar": False},
+			"resumen": {
+				"iva_mes": "10.00",
+				"iva_a_pagar": "0.00",
+				"remanente_siguiente": "0.00",
+				"excedente_siguiente": "15.00",
+				"total_a_pagar": "0.00",
+			},
+		}
+		res = formatear_iva_mes(estado)
+		self.assertEqual(res, {"texto": "Excedente $15.00", "nivel": "normal"})
+
+	def test_remanente_y_excedente_positivos_con_total_cero_muestra_ambos(self):
+		"""Mutación que detecta: ocultar el excedente siguiente en el panel cuando también hay remanente siguiente y total a pagar 0.00."""
+		estado = {
+			"remanente": {"falta_indicar": False},
+			"excedente": {"falta_indicar": False},
+			"resumen": {
+				"iva_mes": "-45.00",
+				"iva_a_pagar": "0.00",
+				"remanente_siguiente": "45.00",
+				"excedente_siguiente": "15.00",
+				"total_a_pagar": "0.00",
+			},
+		}
+		res = formatear_iva_mes(estado)
+		self.assertEqual(res, {"texto": "Remanente $45.00 · Excedente $15.00", "nivel": "normal"})
 
 
 class TestOrdenFilas(unittest.TestCase):
